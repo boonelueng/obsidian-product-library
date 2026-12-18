@@ -620,3 +620,90 @@
   .pl-mode-label { display: none; }
   .pl-search { flex-basis: 100%; }
 }
+
+/* ---------- 明细弹窗 ---------- */
+.pl-detail {
+  min-width: min(860px, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+}
+.pl-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--size-4-3, 12px);
+}
+.pl-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1, 4px);
+  margin-bottom: var(--size-4-3, 12px);
+}
+.pl-detail-tags { margin-top: var(--size-4-2, 8px); }
+.pl-detail-label {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-weight: var(--font-semibold, 600);
+  margin-bottom: var(--size-4-1, 4px);
+}
+.pl-detail-text {
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  padding: var(--size-4-2, 8px);
+  background-color: var(--background-secondary-alt);
+  border-radius: var(--pl-radius);
+}
+.pl-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-ui-smaller);
+  margin-bottom: var(--size-4-2, 8px);
+}
+.pl-detail-table td,
+.pl-detail-table th {
+  padding: var(--size-2-1, 3px) var(--size-4-2, 8px);
+  border: 1px solid var(--background-modifier-border);
+  text-align: left;
+  vertical-align: top;
+}
+.pl-detail-table th {
+  color: var(--text-muted);
+  font-weight: var(--font-semibold, 600);
+  background-color: var(--background-secondary);
+  white-space: nowrap;
+}
+.pl-detail-key {
+  width: 120px;
+  color: var(--text-muted);
+  font-weight: var(--font-semibold, 600);
+  background-color: var(--background-secondary-alt);
+  white-space: nowrap;
+}
+.pl-detail-val { color: var(--text-normal); white-space: pre-wrap; }
+.pl-detail-video {
+  width: 100%;
+  max-width: 480px;
+  margin-top: var(--size-4-2, 8px);
+  border-radius: var(--pl-radius);
+}
+.pl-detail-sku {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--pl-radius);
+  padding: var(--size-4-3, 12px);
+  margin-bottom: var(--size-4-3, 12px);
+  background-color: var(--background-primary-alt);
+}
+.pl-detail-sku-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1, 4px);
+  margin-bottom: var(--size-4-2, 8px);
+}
+.pl-detail-price-table {
+  display: block;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.pl-detail-price-table td { font-variant-numeric: tabular-nums; text-align: right; }
+.pl-detail-price-table th { text-align: right; }
