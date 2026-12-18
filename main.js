@@ -1,0 +1,1169 @@
+'use strict';
+
+const obsidian = require('obsidian');
+const {
+  Plugin,
+  ItemView,
+  Modal,
+  Notice,
+  Menu,
+  TFile,
+  FuzzySuggestModal,
+  normalizePath,
+} = obsidian;
+
+const VIEW_TYPE = 'product-library-view';
+
+const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif'];
+const VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v', 'ogv'];
+
+const FACES = [
+  { key: 'front', label: '正面' },
+  { key: 'back', label: '背面' },
+  { key: 'left', label: '左侧' },
+  { key: 'right', label: '右侧' },
+  { key: 'top', label: '顶部' },
+  { key: 'bottom', label: '底部' },
+];
+
+// 取值域（来自 产品库.xlsx 实际枚举）
+const ENUMS = {
+  status: ['在售', '下架'],
+  priority: ['A', 'B', 'C'],
+  category: ['OTC', '保健品', '中成药', '维生素'],
+  brand: ['喜蛙', '皇漢堂', '皇汉堂', '东光', '药仙'],
+  form: ['丸剂', '软膏', '栓剂', '颗粒'],
+  unit: ['盒', '瓶', '支'],
+  audience: ['成人', '15岁及以上', '12岁及以上', '11岁及以上', '3岁及以上'],
+  usage: ['内服', '外用'],
+};
+
+// 产品级字段（表格 C-Q 中同一产品共享的列）
+const PRODUCT_TEXT_FIELDS = [
+  { key: 'priority', label: '优先级', enum: 'priority' },
+  { key: 'category', label: '品类', enum: 'category' },
+  { key: 'brand', label: '品牌', enum: 'brand' },
+  { key: 'shelfLife', label: '有效期(天)' },
+  { key: 'form', label: '剂型', enum: 'form' },
+  { key: 'unit', label: '计量单位', enum: 'unit' },
+  { key: 'audience', label: '人群', enum: 'audience' },
+  { key: 'usage', label: '服用方式', enum: 'usage' },
+  { key: 'symptom', label: '适用症状', wide: true },
+  { key: 'effect', label: '功效', wide: true },
+  { key: 'ingredient', label: '成分(中文)', wide: true },
+  { key: 'dosage', label: '用法用量', wide: true },
+];
+
+// 计算列（公式逻辑来自表格，界面只显示中文名，不暴露列字母）
+const CALC_COLS = [
+  { key: 'U', label: '红线均价', formula: '红线价 ÷ 件数' },
+  { key: 'AB', label: '单品宝标价', formula: '(天猫售价 + 优惠券) ÷ 折扣' },
+  { key: 'AC', label: '成本', formula: '供货价×件数 + 运税费 + 天猫售价×平台扣点' },
+  { key: 'AE', label: '天猫均价', formula: '天猫售价 ÷ 件数' },
+  { key: 'AF', label: '利润', formula: '天猫售价 − 成本' },
+  { key: 'AG', label: '利润含提成推广费', formula: '天猫售价 − 成本 − 提成 − 推广费' },
+  { key: 'AH', label: '推广成本', formula: '天猫售价 × 25%' },
+  { key: 'AK', label: '折后价', formula: '单品宝标价 × 0.88 向下取整' },
+  { key: 'AL', label: '折让额', formula: '单品宝标价 − 折后价' },
+  { key: 'AM', label: '最终差额', formula: '折让额 − 天猫售价' },
+];
+
+const DEFAULT_DATA = { products: [], viewMode: 'masonry' };
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function num(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  if (v == null || v === '') return 0;
+  const n = parseFloat(String(v).replace(/,/g, ''));
+  return isFinite(n) ? n : 0;
+}
+
+function roundDown0(x) {
+  return x >= 0 ? Math.floor(x) : Math.ceil(x);
+}
+
+function fmt(v, digits) {
+  if (v == null || (typeof v === 'number' && !isFinite(v))) return '';
+  if (typeof v !== 'number') return String(v);
+  const d = typeof digits === 'number' ? digits : 2;
+  return Number(v.toFixed(d)).toString();
+}
+
+function emptyRow() {
+  return {
+    qty: 1,
+    redLine: 0,
+    coupon: 0,
+    discount: 0.8,
+    tmallPrice: 0,
+    shipping: 15,
+    commission: 0.05,
+    overrides: {},
+  };
+}
+
+function emptySku() {
+  return {
+    id: uid(),
+    status: '在售',
+    spec: '',
+    code: '',
+    barcode: '',
+    supplyPrice: 0,
+    rows: [emptyRow()],
+  };
+}
+
+function emptyProduct() {
+  const images = {};
+  FACES.forEach((f) => (images[f.key] = ''));
+  return {
+    id: uid(),
+    name: '',
+    description: '',
+    tags: [],
+    images,
+    video: '',
+    priority: '',
+    category: '',
+    brand: '',
+    shelfLife: '',
+    form: '',
+    unit: '',
+    audience: '',
+    usage: '',
+    symptom: '',
+    effect: '',
+    ingredient: '',
+    dosage: '',
+    skus: [emptySku()],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+function normalizeRow(raw) {
+  const r = Object.assign(emptyRow(), raw || {});
+  ['qty', 'redLine', 'coupon', 'discount', 'tmallPrice', 'shipping', 'commission'].forEach(
+    (k) => (r[k] = num(r[k]))
+  );
+  if (r.qty <= 0) r.qty = 1;
+  r.overrides = r.overrides && typeof r.overrides === 'object' ? r.overrides : {};
+  return r;
+}
+
+function normalizeSku(raw) {
+  const s = Object.assign(emptySku(), raw || {});
+  s.id = s.id || uid();
+  s.supplyPrice = num(s.supplyPrice);
+  s.status = typeof s.status === 'string' ? s.status : '';
+  s.spec = typeof s.spec === 'string' ? s.spec : '';
+  s.code = typeof s.code === 'string' ? s.code : '';
+  s.barcode = typeof s.barcode === 'string' ? s.barcode : '';
+  s.rows = Array.isArray(s.rows) && s.rows.length ? s.rows.map(normalizeRow) : [emptyRow()];
+  return s;
+}
+
+function pickTag(tags, candidates) {
+  for (const c of candidates) {
+    if (tags.includes(c)) return c;
+  }
+  return '';
+}
+
+function pickSpec(tags) {
+  return tags.filter((t) => /\d+\s*(粒|片|包|克|g|ml|条|袋|支|盒|锭)/i.test(t));
+}
+
+// 旧扁平产品 -> 新三层结构，保留全部原有信息
+function migrateLegacy(raw) {
+  const p = emptyProduct();
+  p.id = raw.id || uid();
+  p.name = typeof raw.name === 'string' ? raw.name : '';
+  p.description = typeof raw.description === 'string' ? raw.description : '';
+  p.tags = Array.isArray(raw.tags) ? raw.tags.slice() : [];
+  p.images = Object.assign({}, p.images, raw.images || {});
+  p.video = typeof raw.video === 'string' ? raw.video : '';
+  p.createdAt = num(raw.createdAt) || Date.now();
+  p.updatedAt = num(raw.updatedAt) || Date.now();
+
+  const tags = p.tags;
+  p.priority = pickTag(tags, ENUMS.priority);
+  p.category = pickTag(tags, ENUMS.category);
+  p.brand = pickTag(tags, ENUMS.brand);
+  p.form = pickTag(tags, ENUMS.form);
+  p.unit = pickTag(tags, ENUMS.unit);
+  p.audience = pickTag(tags, ENUMS.audience);
+  p.usage = pickTag(tags, ENUMS.usage);
+  p.shelfLife = '';
+
+  const specs = pickSpec(tags);
+  const status = pickTag(tags, ENUMS.status) || '在售';
+  p.skus = specs.length
+    ? specs.map((sp) => {
+        const s = emptySku();
+        s.status = status;
+        s.spec = sp;
+        return s;
+      })
+    : [emptySku()];
+  return p;
+}
+
+function normalizeProduct(raw) {
+  const p = Object.assign(emptyProduct(), raw || {});
+  p.tags = Array.isArray(p.tags) ? p.tags.slice() : [];
+  const imgs = Object.assign({}, p.images);
+  FACES.forEach((f) => {
+    if (typeof imgs[f.key] !== 'string') imgs[f.key] = '';
+  });
+  p.images = imgs;
+  p.video = typeof p.video === 'string' ? p.video : '';
+  ['name', 'description', 'priority', 'category', 'brand', 'shelfLife', 'form', 'unit',
+   'audience', 'usage', 'symptom', 'effect', 'ingredient', 'dosage'].forEach((k) => {
+    p[k] = typeof p[k] === 'string' ? p[k] : '';
+  });
+  if (!Array.isArray(p.skus) || !p.skus.length) {
+    return migrateLegacy(p);
+  }
+  p.skus = p.skus.map(normalizeSku);
+  p.createdAt = num(p.createdAt) || Date.now();
+  p.updatedAt = num(p.updatedAt) || Date.now();
+  return p;
+}
+
+// ============ 价格公式计算引擎（严格对应表格 T:AM）============
+// T 红线价, U 红线均价, V 供货价, W 运税费, X 平台扣点, Y sku件数,
+// Z 优惠券, AA 折扣, AB 单品宝标价, AC 成本, AD 天猫售价,
+// AE 天猫均价, AF 利润, AG 利润含提成推广费, AH 推广成本,
+// AK = ROUNDDOWN(AB*0.88,0), AL = AB-AK, AM = AL-AD
+function calcRow(row, sku) {
+  const Y = num(row.qty) || 1;
+  const T = num(row.redLine);
+  const V = num(sku.supplyPrice);
+  const W = num(row.shipping);
+  const X = num(row.commission);
+  const Z = num(row.coupon);
+  const AA = num(row.discount);
+  const AD = num(row.tmallPrice);
+
+  const U = Y ? T / Y : 0;
+  const AB = AA ? (AD + Z) / AA : 0;
+  const AC = V * Y + W + AD * X;
+  const AE = Y ? AD / Y : 0;
+
+  const ov = row.overrides || {};
+  // 历史例外：AF 部分行 = AD/0.8，用 overrides.AF = { mode:'div', divisor:0.8 }
+  const AF = ov.AF && ov.AF.mode === 'div' ? AD / (num(ov.AF.divisor) || 0.8) : AD - AC;
+  const AH = AD * 0.25;
+  // 历史例外：AG 部分行推广费用绝对引用 $AD$108，用 overrides.AG.promoRefValue
+  const promoBase = ov.AG && typeof ov.AG.promoRefValue === 'number' ? ov.AG.promoRefValue : AD;
+  const promoRate = ov.AG && typeof ov.AG.promoRate === 'number' ? ov.AG.promoRate : 0.25;
+  const AG = AD - AC - AD * 0.1 - promoBase * promoRate;
+
+  const AK = roundDown0(AB * 0.88);
+  // 历史例外：AL36 = AK-AD，用 overrides.AL = { mode:'akMinusAd' }
+  const AL = ov.AL && ov.AL.mode === 'akMinusAd' ? AK - AD : AB - AK;
+  const AM = AL - AD;
+
+  return { T, U, V, W, X, Y, Z, AA, AB, AC, AD, AE, AF, AG, AH, AK, AL, AM };
+}
+
+function resolveSrc(app, src) {
+  if (!src || typeof src !== 'string') return '';
+  const s = src.trim();
+  if (!s) return '';
+  if (/^(https?:\/\/|data:|blob:|file:\/\/|app:\/\/)/i.test(s)) return s;
+  try {
+    const file = app.vault.getAbstractFileByPath(normalizePath(s));
+    if (file instanceof TFile) return app.vault.adapter.getResourcePath(file.path);
+  } catch (e) {
+    /* fall through */
+  }
+  return s;
+}
+
+class MediaPickerModal extends FuzzySuggestModal {
+  constructor(app, extensions, onPick) {
+    super(app);
+    this.extensions = extensions.map((e) => e.toLowerCase());
+    this.onPick = onPick;
+    this.setPlaceholder('选择当前仓库中的媒体文件…');
+  }
+  getItems() {
+    return this.app.vault
+      .getFiles()
+      .filter((f) => this.extensions.includes(f.extension.toLowerCase()))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+  getItemText(file) {
+    return file.path;
+  }
+  onChooseItem(file) {
+    this.onPick(file.path);
+  }
+}
+
+class TagEditor {
+  constructor(container, tags, onChange) {
+    this.tags = tags;
+    this.onChange = onChange;
+    this.root = container.createEl('div', { cls: 'pl-tag-editor' });
+    this.chips = this.root.createEl('div', { cls: 'pl-chips' });
+    const row = this.root.createEl('div', { cls: 'pl-tag-input-row' });
+    this.input = row.createEl('input', {
+      type: 'text',
+      attr: { placeholder: '输入标签后回车添加…' },
+    });
+    const add = row.createEl('button', { cls: 'pl-tag-add', text: '添加' });
+    add.addEventListener('click', () => this.commit());
+    this.input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.commit();
+      }
+    });
+    this.render();
+  }
+  commit() {
+    const value = this.input.value.trim();
+    if (!value) return;
+    const parts = value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+    let added = false;
+    parts.forEach((tag) => {
+      if (!this.tags.includes(tag)) {
+        this.tags.push(tag);
+        added = true;
+      }
+    });
+    this.input.value = '';
+    if (added) {
+      this.render();
+      this.onChange();
+    }
+  }
+  render() {
+    this.chips.empty();
+    if (this.tags.length === 0) {
+      this.chips.createEl('span', { cls: 'pl-chip-empty', text: '暂无标签' });
+    }
+    this.tags.forEach((tag, i) => {
+      const chip = this.chips.createEl('span', { cls: 'pl-chip' });
+      chip.createEl('span', { cls: 'pl-chip-label', text: tag });
+      const rm = chip.createEl('button', {
+        cls: 'pl-chip-remove',
+        attr: { 'aria-label': '删除标签', title: '删除标签' },
+      });
+      rm.setText('×');
+      rm.addEventListener('click', () => {
+        this.tags.splice(i, 1);
+        this.render();
+        this.onChange();
+      });
+    });
+  }
+}
+
+class ProductEditorModal extends Modal {
+  constructor(app, plugin, product, onSave) {
+    super(app);
+    this.plugin = plugin;
+    this.isNew = !product;
+    this.draft = product ? normalizeProduct(product) : emptyProduct();
+    this.onSave = onSave;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    this.titleEl.setText(this.isNew ? '新增产品' : '编辑产品');
+    contentEl.addClass('pl-editor');
+
+    // ---- 基础信息 ----
+    this.section('基础信息', (body) => {
+      this.makeField(body, '产品名称', (f) => {
+        const input = f.createEl('input', { type: 'text', attr: { placeholder: '例如：醉解清' } });
+        input.value = this.draft.name;
+        input.addEventListener('input', () => (this.draft.name = input.value));
+        this.nameInput = input;
+      });
+      this.makeField(body, '功效使用说明', (f) => {
+        const ta = f.createEl('textarea', {
+          cls: 'pl-textarea',
+          attr: { placeholder: '填写功效、成分、用法用量等使用说明…', rows: '3' },
+        });
+        ta.value = this.draft.description;
+        ta.addEventListener('input', () => (this.draft.description = ta.value));
+      });
+      this.makeField(body, '标签', (f) => new TagEditor(f, this.draft.tags, () => {}));
+    });
+
+    // ---- 表格产品级字段 ----
+    this.section('产品属性（表格字段）', (body) => {
+      const grid = body.createEl('div', { cls: 'pl-form-grid' });
+      PRODUCT_TEXT_FIELDS.forEach((meta) => {
+        this.gridField(grid, meta, this.draft[meta.key], (v) => (this.draft[meta.key] = v));
+      });
+    });
+
+    // ---- 媒体 ----
+    this.section('图片与视频', (body) => {
+      this.makeField(body, '六面图', (f) => {
+        const grid = f.createEl('div', { cls: 'pl-face-grid' });
+        FACES.forEach((face) => {
+          const cell = grid.createEl('div', { cls: 'pl-face-cell' });
+          cell.createEl('div', { cls: 'pl-face-title', text: face.label });
+          const preview = cell.createEl('div', { cls: 'pl-face-preview' });
+          const img = preview.createEl('img');
+          const ph = preview.createEl('span', { cls: 'pl-ph', text: '无图片' });
+          const update = () => {
+            const src = resolveSrc(this.app, this.draft.images[face.key]);
+            if (src) {
+              img.src = src; img.style.display = ''; ph.style.display = 'none';
+            } else {
+              img.src = ''; img.style.display = 'none'; ph.style.display = '';
+            }
+          };
+          const input = cell.createEl('input', { type: 'text', attr: { placeholder: '仓库路径或图片链接' } });
+          input.value = this.draft.images[face.key];
+          input.addEventListener('input', () => {
+            this.draft.images[face.key] = input.value;
+            update();
+          });
+          const pick = cell.createEl('button', { cls: 'pl-face-pick', text: '选择图片' });
+          pick.addEventListener('click', () => {
+            new MediaPickerModal(this.app, IMAGE_EXT, (path) => {
+              this.draft.images[face.key] = path;
+              input.value = path;
+              update();
+            }).open();
+          });
+          update();
+        });
+      });
+      this.makeField(body, '产品视频', (f) => {
+        const wrap = f.createEl('div', { cls: 'pl-video-field' });
+        const videoBox = wrap.createEl('div', { cls: 'pl-video-preview' });
+        const video = videoBox.createEl('video', { attr: { controls: 'controls', playsinline: 'playsinline' } });
+        const ph = videoBox.createEl('span', { cls: 'pl-ph', text: '无视频' });
+        const update = () => {
+          const src = resolveSrc(this.app, this.draft.video);
+          if (src) { video.src = src; video.style.display = ''; ph.style.display = 'none'; }
+          else { video.removeAttribute('src'); video.style.display = 'none'; ph.style.display = ''; }
+        };
+        const row = wrap.createEl('div', { cls: 'pl-media-input-row' });
+        const input = row.createEl('input', { type: 'text', attr: { placeholder: '仓库路径或视频链接' } });
+        input.value = this.draft.video;
+        input.addEventListener('input', () => { this.draft.video = input.value; update(); });
+        const pick = row.createEl('button', { cls: 'pl-face-pick', text: '选择视频' });
+        pick.addEventListener('click', () => {
+          new MediaPickerModal(this.app, VIDEO_EXT, (path) => {
+            this.draft.video = path; input.value = path; update();
+          }).open();
+        });
+        update();
+      });
+    });
+
+    // ---- SKU 与件数档 ----
+    this.section('SKU 与价格档（支持多规格 × 多件数）', (body) => {
+      body.createEl('div', {
+        cls: 'pl-hint',
+        text: 'SKU 以「編碼」区分；每个 SKU 可添加多个件数档。价格列自动计算：红线均价＝红线价÷件数，单品宝标价＝(天猫售价＋优惠券)÷折扣，成本＝供货价×件数＋运税费＋天猫售价×平台扣点，天猫均价＝天猫售价÷件数，利润＝天猫售价−成本，利润含提成推广费＝天猫售价−成本−提成−推广费。',
+      });
+      this.skuWrap = body.createEl('div', { cls: 'pl-sku-list' });
+      this.renderSkus();
+      const addSku = body.createEl('button', { cls: 'pl-btn pl-add-sku', text: '+ 添加 SKU' });
+      addSku.addEventListener('click', () => {
+        this.draft.skus.push(emptySku());
+        this.renderSkus();
+      });
+    });
+
+    const actions = contentEl.createEl('div', { cls: 'pl-editor-actions' });
+    const cancel = actions.createEl('button', { cls: 'pl-btn', text: '取消' });
+    cancel.addEventListener('click', () => this.close());
+    const save = actions.createEl('button', {
+      cls: 'pl-btn pl-btn-primary',
+      text: this.isNew ? '添加产品' : '保存修改',
+    });
+    save.addEventListener('click', () => {
+      if (!this.draft.name.trim()) {
+        new Notice('请填写产品名称');
+        this.nameInput.focus();
+        return;
+      }
+      this.draft.updatedAt = Date.now();
+      this.onSave(normalizeProduct(this.draft));
+      this.close();
+    });
+  }
+
+  section(title, build) {
+    const sec = this.contentEl.createEl('div', { cls: 'pl-section' });
+    sec.createEl('div', { cls: 'pl-section-title', text: title });
+    const body = sec.createEl('div', { cls: 'pl-section-body' });
+    build(body);
+  }
+
+  makeField(parent, label, build) {
+    const field = parent.createEl('div', { cls: 'pl-field' });
+    field.createEl('label', { cls: 'pl-field-label', text: label });
+    const body = field.createEl('div', { cls: 'pl-field-body' });
+    build(body);
+  }
+
+  gridField(grid, meta, value, onChange) {
+    const cell = grid.createEl('div', { cls: 'pl-grid-field' + (meta.wide ? ' is-wide' : '') });
+    cell.createEl('label', { cls: 'pl-field-label', text: meta.label });
+    let input;
+    if (meta.enum) {
+      input = cell.createEl('select', { cls: 'pl-select' });
+      input.createEl('option', { value: '', text: '—' });
+      ENUMS[meta.enum].forEach((opt) => input.createEl('option', { value: opt, text: opt }));
+      input.value = value || '';
+      input.addEventListener('change', () => onChange(input.value));
+    } else if (meta.wide) {
+      input = cell.createEl('textarea', { cls: 'pl-textarea', attr: { rows: '2' } });
+      input.value = value || '';
+      input.addEventListener('input', () => onChange(input.value));
+    } else {
+      input = cell.createEl('input', { type: 'text' });
+      input.value = value || '';
+      input.addEventListener('input', () => onChange(input.value));
+    }
+  }
+
+  renderSkus() {
+    const wrap = this.skuWrap;
+    wrap.empty();
+    this.draft.skus.forEach((sku, si) => {
+      const box = wrap.createEl('div', { cls: 'pl-sku' });
+      const head = box.createEl('div', { cls: 'pl-sku-head' });
+      const title = head.createEl('span', {
+        cls: 'pl-sku-title',
+        text: `SKU ${si + 1}${sku.code ? ' · ' + sku.code : ''}${sku.spec ? ' · ' + sku.spec : ''}`,
+      });
+      const delSku = head.createEl('button', { cls: 'pl-btn pl-btn-danger pl-sku-del', text: '删除 SKU' });
+      delSku.addEventListener('click', () => {
+        this.draft.skus.splice(si, 1);
+        this.renderSkus();
+      });
+
+      const fields = box.createEl('div', { cls: 'pl-sku-fields' });
+      const addText = (label, key, placeholder) => {
+        const c = fields.createEl('div', { cls: 'pl-grid-field' });
+        c.createEl('label', { cls: 'pl-field-label', text: label });
+        const inp = c.createEl('input', { type: 'text', attr: { placeholder: placeholder || '' } });
+        inp.value = sku[key] == null ? '' : String(sku[key]);
+        inp.addEventListener('input', () => {
+          sku[key] = inp.value;
+          title.setText(
+            `SKU ${si + 1}${sku.code ? ' · ' + sku.code : ''}${sku.spec ? ' · ' + sku.spec : ''}`
+          );
+        });
+      };
+      const addNum = (label, key) => {
+        const c = fields.createEl('div', { cls: 'pl-grid-field' });
+        c.createEl('label', { cls: 'pl-field-label', text: label });
+        const inp = c.createEl('input', { type: 'number', attr: { step: 'any' } });
+        inp.value = sku[key] == null ? '' : String(sku[key]);
+        inp.addEventListener('input', () => { sku[key] = num(inp.value); this.refreshAllCalcs(box, sku); });
+      };
+      const st = fields.createEl('div', { cls: 'pl-grid-field' });
+      st.createEl('label', { cls: 'pl-field-label', text: '状态' });
+      const stSel = st.createEl('select', { cls: 'pl-select' });
+      stSel.createEl('option', { value: '', text: '—' });
+      ENUMS.status.forEach((o) => stSel.createEl('option', { value: o, text: o }));
+      stSel.value = sku.status || '';
+      stSel.addEventListener('change', () => (sku.status = stSel.value));
+      addText('规格', 'spec', '如 16粒');
+      addText('編碼', 'code', '如 858');
+      addText('条形码', 'barcode', '13位条码');
+      addNum('供货价', 'supplyPrice');
+
+      const rowsWrap = box.createEl('div', { cls: 'pl-rows' });
+      sku.rows.forEach((row, ri) => this.renderRow(rowsWrap, sku, row, ri));
+      const addRow = box.createEl('button', { cls: 'pl-btn pl-add-row', text: '+ 添加件数档' });
+      addRow.addEventListener('click', () => {
+        sku.rows.push(emptyRow());
+        this.renderSkus();
+      });
+    });
+  }
+
+  renderRow(parent, sku, row, ri) {
+    const wrap = parent.createEl('div', { cls: 'pl-row' });
+    const head = wrap.createEl('div', { cls: 'pl-row-head' });
+    head.createEl('span', { cls: 'pl-row-title', text: `件数档 ${ri + 1}` });
+    const del = head.createEl('button', { cls: 'pl-btn pl-btn-danger pl-row-del', text: '删除' });
+    del.addEventListener('click', () => {
+      if (sku.rows.length <= 1) {
+        new Notice('每个 SKU 至少保留一个件数档');
+        return;
+      }
+      sku.rows.splice(ri, 1);
+      this.renderSkus();
+    });
+
+    const grid = wrap.createEl('div', { cls: 'pl-row-inputs' });
+    const numField = (label, key, opts) => {
+      const c = grid.createEl('div', { cls: 'pl-grid-field' });
+      c.createEl('label', { cls: 'pl-field-label', text: label });
+      const inp = c.createEl('input', {
+        type: 'number',
+        attr: Object.assign({ step: 'any' }, opts || {}),
+      });
+      inp.value = row[key] == null ? '' : String(row[key]);
+      inp.addEventListener('input', () => {
+        row[key] = num(inp.value);
+        this.refreshRowCalc(wrap, sku, row);
+      });
+    };
+    numField('件数', 'qty', { min: '1', step: '1' });
+    numField('红线价', 'redLine');
+    numField('优惠券', 'coupon');
+    numField('折扣', 'discount', { step: '0.01' });
+    numField('天猫售价', 'tmallPrice');
+    numField('运税费', 'shipping');
+    numField('平台扣点', 'commission', { step: '0.001' });
+
+    this.refreshRowCalc(wrap, sku, row);
+  }
+
+  refreshRowCalc(wrap, sku, row) {
+    let calc = wrap.querySelector('.pl-calc');
+    if (!calc) calc = wrap.createEl('div', { cls: 'pl-calc' });
+    calc.empty();
+    const c = calcRow(row, sku);
+    CALC_COLS.forEach((col) => {
+      const cell = calc.createEl('div', { cls: 'pl-calc-cell', attr: { title: col.formula } });
+      cell.createEl('span', { cls: 'pl-calc-key', text: col.label });
+      cell.createEl('span', { cls: 'pl-calc-val', text: fmt(c[col.key]) });
+    });
+  }
+
+  refreshAllCalcs(skuBox, sku) {
+    skuBox.querySelectorAll('.pl-row').forEach((rowEl, i) => {
+      if (sku.rows[i]) this.refreshRowCalc(rowEl, sku, sku.rows[i]);
+    });
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+function csvCell(v) {
+  const s = v == null ? '' : String(v);
+  if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+function buildExportCsv(products) {
+  const head = [
+    '产品', '状态', '优先级', '品类', '品牌', '规格', '编码', '条形码',
+    '有效期(天)', '剂型', '计量单位', '人群', '服用方式', '适用症状', '功效',
+    '成分(中文)', '用法用量', '件数', '红线价', '红线均价', '供货价',
+    '运税费', '平台扣点', '优惠券', '单品立减折扣', '单品宝标价',
+    '成本', '天猫售价', '天猫均价', '利润', '利润含提成推广费',
+    '推广成本', '折后价', '折让额', '最终差额', '描述', '标签', '六面图', '视频',
+  ];
+  const lines = [head.map(csvCell).join(',')];
+  products.forEach((p) => {
+    p.skus.forEach((sku) => {
+      sku.rows.forEach((row) => {
+        const c = calcRow(row, sku);
+        const faces = FACES.map((f) => p.images[f.key]).filter(Boolean).join(' | ');
+        const cells = [
+          p.name, sku.status, p.priority, p.category, p.brand, sku.spec, sku.code, sku.barcode,
+          p.shelfLife, p.form, p.unit, p.audience, p.usage, p.symptom, p.effect,
+          p.ingredient, p.dosage, row.qty, c.T, fmt(c.U), c.V, c.W, c.X, c.Z, c.AA,
+          fmt(c.AB), fmt(c.AC), c.AD, fmt(c.AE), fmt(c.AF), fmt(c.AG), fmt(c.AH),
+          c.AK, fmt(c.AL), fmt(c.AM), p.description, p.tags.join(' | '), faces, p.video,
+        ];
+        lines.push(cells.map(csvCell).join(','));
+      });
+    });
+  });
+  return '\uFEFF' + lines.join('\r\n');
+}
+
+class ProductLibraryView extends ItemView {
+  constructor(leaf, plugin) {
+    super(leaf);
+    this.plugin = plugin;
+    this.viewMode = this.plugin.data.viewMode || 'masonry';
+    this.query = '';
+    this.filter = { status: '', priority: '', category: '', brand: '', form: '', audience: '', skuQuery: '' };
+  }
+
+  getViewType() { return VIEW_TYPE; }
+  getDisplayText() { return '产品库'; }
+  getIcon() { return 'library-big'; }
+
+  async onOpen() {
+    this.contentEl.addClass('pl-root');
+    this.buildToolbar();
+    this.grid = this.contentEl.createEl('div', { cls: 'pl-stage' });
+    this.renderStage();
+  }
+
+  async onClose() {
+    this.contentEl.empty();
+  }
+
+  buildToolbar() {
+    const bar = this.contentEl.createEl('div', { cls: 'pl-toolbar' });
+    const title = bar.createEl('div', { cls: 'pl-toolbar-title' });
+    title.createEl('span', { cls: 'pl-toolbar-icon', text: '▦' });
+    title.createEl('span', { text: '产品库' });
+    this.countEl = title.createEl('span', { cls: 'pl-count' });
+
+    const actions = bar.createEl('div', { cls: 'pl-toolbar-actions' });
+    const search = actions.createEl('input', {
+      type: 'text', cls: 'pl-search', attr: { placeholder: '搜索名称 / 描述 / 标签 / 编码…' },
+    });
+    search.value = this.query;
+    search.addEventListener('input', () => {
+      this.query = search.value.trim().toLowerCase();
+      this.renderStage();
+    });
+
+    const addBtn = actions.createEl('button', { cls: 'pl-btn pl-btn-primary', text: '+ 新增产品' });
+    addBtn.addEventListener('click', () => this.openEditor(null));
+
+    this.filterBtn = actions.createEl('button', { cls: 'pl-btn', text: '⚑ 筛选' });
+    this.filterBtn.addEventListener('click', (e) => this.showFilterMenu(e));
+
+    const modes = actions.createEl('div', { cls: 'pl-mode-group' });
+    [
+      { key: 'masonry', label: '卡片', icon: '▤' },
+      { key: 'grid', label: '网格', icon: '▦' },
+      { key: 'list', label: '列表', icon: '☰' },
+    ].forEach((m) => {
+      const b = modes.createEl('button', {
+        cls: 'pl-mode-btn' + (this.viewMode === m.key ? ' is-active' : ''),
+        attr: { title: m.label + '模式' },
+      });
+      b.createEl('span', { cls: 'pl-mode-icon', text: m.icon });
+      b.createEl('span', { cls: 'pl-mode-label', text: m.label });
+      b.addEventListener('click', () => {
+        this.viewMode = m.key;
+        this.plugin.data.viewMode = m.key;
+        this.plugin.saveSettings();
+        modes.querySelectorAll('.pl-mode-btn').forEach((el) => el.removeClass('is-active'));
+        b.addClass('is-active');
+        this.renderStage();
+      });
+    });
+
+    const exportBtn = actions.createEl('button', { cls: 'pl-btn', text: '⇩ 导出表格' });
+    exportBtn.addEventListener('click', (e) => this.showExportMenu(e));
+
+    const more = actions.createEl('button', { cls: 'pl-btn', text: '⋮', attr: { title: '更多' } });
+    more.addEventListener('click', (e) => this.showMoreMenu(e));
+    this.updateFilterIndicator();
+  }
+
+  updateFilterIndicator() {
+    const active = Object.keys(this.filter).some((k) => this.filter[k]);
+    if (this.filterBtn) this.filterBtn.toggleClass('is-filtered', !!active);
+  }
+
+  // 点击筛选按钮直接弹出筛选菜单，选中即过滤产品（不是排序）
+  showFilterMenu(evt) {
+    const menu = new Menu();
+    const groups = [
+      { key: 'status', label: '状态', options: ENUMS.status },
+      { key: 'priority', label: '优先级', options: ENUMS.priority },
+      { key: 'category', label: '品类', options: ENUMS.category },
+      { key: 'brand', label: '品牌', options: ENUMS.brand },
+      { key: 'form', label: '剂型', options: ENUMS.form },
+      { key: 'audience', label: '人群', options: ENUMS.audience },
+    ];
+    groups.forEach((g) => {
+      menu.addItem((item) => item.setTitle(g.label).setDisabled(true));
+      g.options.forEach((opt) => {
+        const active = this.filter[g.key] === opt;
+        menu.addItem((item) =>
+          item
+            .setTitle((active ? '✓ ' : '    ') + opt)
+            .setChecked(active)
+            .onClick(() => {
+              this.filter[g.key] = active ? '' : opt;
+              this.renderStage();
+            })
+        );
+      });
+      menu.addSeparator();
+    });
+    menu.addItem((item) =>
+      item.setTitle('清除全部筛选').setIcon('x').onClick(() => {
+        this.filter = { status: '', priority: '', category: '', brand: '', form: '', audience: '', skuQuery: '' };
+        this.renderStage();
+      })
+    );
+    menu.showAtMouseEvent(evt);
+  }
+
+  showExportMenu(evt) {
+    const menu = new Menu();
+    menu.addItem((item) =>
+      item.setTitle('导出为表格 (CSV)').setIcon('table').onClick(() => this.exportCsv())
+    );
+    menu.addItem((item) =>
+      item.setTitle('导出 JSON').setIcon('export').onClick(() => this.exportJson())
+    );
+    menu.showAtMouseEvent(evt);
+  }
+
+  showMoreMenu(evt) {
+    const menu = new Menu();
+    menu.addItem((item) =>
+      item.setTitle('导入 JSON').setIcon('import').onClick(() => this.importData())
+    );
+    menu.addItem((item) =>
+      item.setTitle('载入示例数据').setIcon('sparkles').onClick(() => {
+        const samples = buildSampleProducts();
+        this.plugin.data.products = samples.concat(
+          this.plugin.data.products.filter((p) => !String(p.id).startsWith('sample-'))
+        );
+        this.plugin.saveSettings().then(() => this.renderStage());
+        new Notice('已载入示例数据');
+      })
+    );
+    menu.showAtMouseEvent(evt);
+  }
+
+  productMatches(p) {
+    const f = this.filter;
+    if (f.status && !p.skus.some((s) => s.status === f.status)) return false;
+    if (f.priority && p.priority !== f.priority) return false;
+    if (f.category && p.category !== f.category) return false;
+    if (f.brand && p.brand !== f.brand) return false;
+    if (f.form && p.form !== f.form) return false;
+    if (f.audience && p.audience !== f.audience) return false;
+    if (f.skuQuery) {
+      const hay = p.skus.map((s) => [s.code, s.barcode, s.spec].join(' ')).join(' ').toLowerCase();
+      if (!hay.includes(f.skuQuery)) return false;
+    }
+    return true;
+  }
+
+  getFiltered() {
+    let list = this.plugin.data.products.slice();
+    if (this.query) {
+      list = list.filter((p) => {
+        const skuText = p.skus.map((s) => [s.code, s.barcode, s.spec].join(' ')).join(' ');
+        const hay = [p.name, p.description, p.brand, p.category, skuText].concat(p.tags).join(' ').toLowerCase();
+        return hay.includes(this.query);
+      });
+    }
+    return list.filter((p) => this.productMatches(p));
+  }
+
+  firstImage(product) {
+    for (const f of FACES) {
+      if (product.images[f.key]) return resolveSrc(this.app, product.images[f.key]);
+    }
+    return '';
+  }
+
+  renderStage() {
+    if (!this.grid) return;
+    this.updateFilterIndicator();
+    this.grid.setAttribute('data-mode', this.viewMode);
+    this.grid.empty();
+    const products = this.getFiltered();
+    this.countEl.setText(`${products.length} / ${this.plugin.data.products.length}`);
+    if (products.length === 0) {
+      const empty = this.grid.createEl('div', { cls: 'pl-empty' });
+      empty.createEl('div', { cls: 'pl-empty-icon', text: '▧' });
+      const hasFilter = this.query || Object.keys(this.filter).some((k) => this.filter[k]);
+      empty.createEl('div', {
+        cls: 'pl-empty-title',
+        text: hasFilter ? '没有匹配的产品' : '还没有产品',
+      });
+      empty.createEl('div', {
+        cls: 'pl-empty-desc',
+        text: '点击「+ 新增产品」开始录入，或调整筛选条件。',
+      });
+      return;
+    }
+    products.forEach((p) => this.renderCard(p));
+  }
+
+  renderPrice(parent, product) {
+    const prices = [];
+    const profits = [];
+    product.skus.forEach((s) => {
+      s.rows.forEach((r) => {
+        const c = calcRow(r, s);
+        if (c.AD > 0) prices.push(c.AD);
+        profits.push(c.AF);
+      });
+    });
+    if (!prices.length && !profits.length) return;
+
+    const box = parent.createEl('div', { cls: 'pl-price' });
+    const main = box.createEl('div', { cls: 'pl-price-main' });
+    if (prices.length) {
+      const min = Math.min(...prices);
+      const max = Math.max(...prices);
+      const label = prices.length > 1 ? '¥' + fmt(min) + ' 起' : '¥' + fmt(min);
+      main.createEl('span', { cls: 'pl-price-value', text: label });
+      if (max > min) main.createEl('span', { cls: 'pl-price-range', text: '— ¥' + fmt(max) });
+    } else {
+      main.createEl('span', { cls: 'pl-price-empty', text: '暂无售价' });
+    }
+
+    const sub = box.createEl('div', { cls: 'pl-price-sub' });
+    if (profits.length) {
+      const total = profits.reduce((a, b) => a + b, 0);
+      const profit = total / profits.length;
+      const cls = profit >= 0 ? 'pl-profit-pos' : 'pl-profit-neg';
+      sub.createEl('span', { cls: 'pl-profit ' + cls, text: '利润 ' + (profit >= 0 ? '+' : '') + fmt(profit) });
+    }
+    if (product.skus.length > 1) {
+      sub.createEl('span', { cls: 'pl-price-count', text: product.skus.length + ' SKU' });
+    }
+  }
+
+  renderCard(product) {
+    const card = this.grid.createEl('div', { cls: 'pl-card', attr: { 'data-id': product.id } });
+    const media = card.createEl('div', { cls: 'pl-card-media' });
+    const cover = this.firstImage(product);
+    if (cover) {
+      const img = media.createEl('img', { attr: { loading: 'lazy' } });
+      img.src = cover;
+    } else {
+      media.createEl('div', { cls: 'pl-card-ph', text: '暂无图片' });
+    }
+    const skuCount = product.skus.length;
+    const rowCount = product.skus.reduce((n, s) => n + s.rows.length, 0);
+    if (skuCount) media.createEl('span', { cls: 'pl-badge', text: `${skuCount} SKU` });
+    if (rowCount) media.createEl('span', { cls: 'pl-badge pl-badge-rows', text: `${rowCount} 档` });
+    if (product.video) media.createEl('span', { cls: 'pl-badge pl-badge-video', text: '▶ 视频' });
+
+    const overlay = media.createEl('div', { cls: 'pl-card-overlay' });
+    const edit = overlay.createEl('button', { cls: 'pl-overlay-btn', text: '编辑' });
+    edit.addEventListener('click', (e) => { e.stopPropagation(); this.openEditor(product); });
+    const del = overlay.createEl('button', { cls: 'pl-overlay-btn pl-overlay-del', text: '删除' });
+    del.addEventListener('click', (e) => { e.stopPropagation(); this.deleteProduct(product); });
+
+    const body = card.createEl('div', { cls: 'pl-card-body' });
+    body.createEl('div', { cls: 'pl-card-name', text: product.name || '未命名产品' });
+
+    // 属性：在售状态（SKU 级）+ 产品级字段，全部作为属性标签显示
+    const statuses = [];
+    product.skus.forEach((s) => {
+      if (s.status && !statuses.includes(s.status)) statuses.push(s.status);
+    });
+    const meta = body.createEl('div', { cls: 'pl-card-meta' });
+    [
+      statuses.length === 1 ? { label: '', value: statuses[0] } : null,
+      statuses.length > 1 ? { label: '', value: statuses.join('/') } : null,
+      product.priority && { label: '', value: product.priority },
+      product.category && { label: '', value: product.category },
+      product.brand && { label: '', value: product.brand },
+      product.form && { label: '', value: product.form },
+      product.audience && { label: '', value: product.audience },
+    ].filter(Boolean).forEach((m) => {
+      meta.createEl('span', {
+        cls: 'pl-meta-chip' + (ENUMS.status.includes(m.value) ? ' is-status' : ''),
+        text: m.value,
+      });
+    });
+
+    // 价格：所有展示模式都显示（卡片 / 网格 / 列表）
+    this.renderPrice(body, product);
+
+    if (product.tags.length) {
+      const tagRow = body.createEl('div', { cls: 'pl-card-tags' });
+      product.tags.slice(0, 6).forEach((t) => tagRow.createEl('span', { cls: 'pl-chip pl-chip-static', text: t }));
+      if (product.tags.length > 6) {
+        tagRow.createEl('span', { cls: 'pl-chip-more', text: `+${product.tags.length - 6}` });
+      }
+    }
+
+    card.addEventListener('dblclick', () => this.openEditor(product));
+    card.addEventListener('contextmenu', (e) => {
+      const menu = new Menu();
+      menu.addItem((item) => item.setTitle('编辑产品').setIcon('pencil').onClick(() => this.openEditor(product)));
+      menu.addItem((item) => item.setTitle('删除产品').setIcon('trash').onClick(() => this.deleteProduct(product)));
+      menu.showAtMouseEvent(e);
+    });
+  }
+
+  openEditor(product) {
+    new ProductEditorModal(this.app, this.plugin, product, (saved) => {
+      const list = this.plugin.data.products;
+      const idx = list.findIndex((p) => p.id === saved.id);
+      if (idx >= 0) list[idx] = saved;
+      else list.unshift(saved);
+      this.plugin.saveSettings().then(() => this.renderStage());
+      new Notice(product ? '产品已更新' : '产品已添加');
+    }).open();
+  }
+
+  deleteProduct(product) {
+    if (!window.confirm(`确定删除「${product.name || '未命名产品'}」吗？`)) return;
+    this.plugin.data.products = this.plugin.data.products.filter((p) => p.id !== product.id);
+    this.plugin.saveSettings().then(() => this.renderStage());
+    new Notice('产品已删除');
+  }
+
+  download(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  stamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+  }
+
+  exportCsv() {
+    const csv = buildExportCsv(this.getFiltered());
+    this.download(csv, `产品库-${this.stamp()}.csv`, 'text/csv;charset=utf-8');
+    new Notice('已导出为表格 (CSV)');
+  }
+
+  exportJson() {
+    const json = JSON.stringify({ products: this.plugin.data.products }, null, 2);
+    this.download(json, 'product-library.json', 'application/json');
+    new Notice('已导出 JSON');
+  }
+
+  importData() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          const incoming = Array.isArray(parsed) ? parsed : Array.isArray(parsed.products) ? parsed.products : [];
+          const map = new Map(this.plugin.data.products.map((p) => [p.id, p]));
+          incoming.forEach((raw) => {
+            const p = normalizeProduct(raw);
+            if (!p.id || String(p.id).startsWith('sample-')) p.id = uid();
+            map.set(p.id, p);
+          });
+          this.plugin.data.products = Array.from(map.values());
+          this.plugin.saveSettings().then(() => this.renderStage());
+          new Notice(`已导入 ${incoming.length} 件产品`);
+        } catch (err) {
+          new Notice('导入失败：JSON 格式不正确');
+        }
+      };
+      reader.readAsText(file);
+    });
+    input.click();
+  }
+}
+
+function buildSampleProducts() {
+  const mk = (id, name, description, tags, code, spec, tmallPrice, supplyPrice) => {
+    const p = emptyProduct();
+    p.id = 'sample-' + id;
+    p.name = name;
+    p.description = description;
+    p.tags = tags;
+    const s = emptySku();
+    s.code = code; s.spec = spec; s.status = '在售'; s.supplyPrice = supplyPrice;
+    s.rows = [1, 2, 3].map((q) => {
+      const r = emptyRow();
+      r.qty = q;
+      r.redLine = tmallPrice * 1.2 * q;
+      r.tmallPrice = tmallPrice * q;
+      r.coupon = 9;
+      r.discount = 0.8;
+      return r;
+    });
+    p.skus = [s];
+    return p;
+  };
+  return [
+    mk('1', '便携咖啡机 Pro', '一键萃取，随行随饮。', ['咖啡', '便携', '新品'], 'CF001', '标准装', 138, 99),
+    mk('2', '降噪蓝牙耳机 X2', '主动降噪 42dB，续航 36 小时。', ['数码', '音频'], 'EA002', '基础版', 268, 180),
+  ];
+}
+
+class ProductLibraryPlugin extends Plugin {
+  async onload() {
+    await this.loadSettings();
+    this.registerView(VIEW_TYPE, (leaf) => new ProductLibraryView(leaf, this));
+    this.addRibbonIcon('library-big', '打开产品库', () => this.activateView());
+    this.addCommand({ id: 'open-product-library', name: '打开产品库', callback: () => this.activateView() });
+    this.addCommand({
+      id: 'add-product', name: '新增产品',
+      callback: () => {
+        this.activateView().then(() => {
+          const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE);
+          if (leaves.length && leaves[0].view && leaves[0].view.openEditor) leaves[0].view.openEditor(null);
+        });
+      },
+    });
+    this.registerEvent(
+      this.app.workspace.on('file-menu', (menu, file) => {
+        if (!(file instanceof TFile)) return;
+        const ext = file.extension.toLowerCase();
+        if (!IMAGE_EXT.includes(ext) && !VIDEO_EXT.includes(ext)) return;
+        menu.addItem((item) =>
+          item.setTitle('添加到产品库').setIcon('library-big').onClick(() => {
+            const product = emptyProduct();
+            if (IMAGE_EXT.includes(ext)) product.images.front = file.path;
+            else product.video = file.path;
+            const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE);
+            const open = (v) => v && v.openEditor && v.openEditor(product);
+            if (leaves.length) open(leaves[0].view);
+            else this.activateView().then(() => {
+              const ls = this.app.workspace.getLeavesOfType(VIEW_TYPE);
+              if (ls.length) open(ls[0].view);
+            });
+          })
+        );
+      })
+    );
+  }
+
+  async loadSettings() {
+    const loaded = await this.loadData();
+    this.data = Object.assign({}, DEFAULT_DATA, loaded || {});
+    if (!Array.isArray(this.data.products)) this.data.products = [];
+    this.data.products = this.data.products.map(normalizeProduct);
+  }
+
+  async saveSettings() {
+    await this.saveData(this.data);
+  }
+
+  async activateView() {
+    const workspace = this.app.workspace;
+    let leaf = null;
+    workspace.getLeavesOfType(VIEW_TYPE).forEach((l) => { if (!leaf) leaf = l; });
+    if (!leaf) {
+      leaf = workspace.getRightLeaf(false) || workspace.getLeaf(true);
+      await leaf.setViewState({ type: VIEW_TYPE, active: true });
+    }
+    workspace.revealLeaf(leaf);
+    return leaf;
+  }
+
+  onunload() {}
+}
+
+module.exports = ProductLibraryPlugin;
