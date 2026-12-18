@@ -505,7 +505,7 @@
   border-bottom: 1px solid var(--background-modifier-border);
 }
 .pl-sku-title { font-weight: var(--font-semibold, 600); color: var(--text-normal); font-size: var(--font-ui-small); }
-.pl-sku-fields { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--size-4-2, 8px); margin-bottom: var(--size-4-3, 12px); }
+.pl-sku-fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--size-4-2, 8px); margin-bottom: var(--size-4-3, 12px); }
 .pl-sku-fields .pl-field-body input,
 .pl-sku-fields input[type='text'],
 .pl-sku-fields input[type='number'] {
