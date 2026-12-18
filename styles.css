@@ -399,6 +399,10 @@
   align-self: flex-start;
 }
 .pl-face-pick:hover { background-color: var(--background-modifier-border-hover); }
+.pl-face-pick:disabled { opacity: 0.6; cursor: wait; }
+.pl-face-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pl-face-actions .pl-face-pick { align-self: center; }
+.pl-file-input { display: none; }
 
 .pl-video-field { display: flex; flex-direction: column; gap: var(--size-4-2, 8px); }
 .pl-video-preview {
@@ -414,6 +418,7 @@
 .pl-video-preview video { width: 100%; height: 100%; object-fit: contain; }
 .pl-media-input-row { display: flex; gap: var(--size-4-2, 8px); align-items: center; }
 .pl-media-input-row input { flex: 1; }
+.pl-media-input-row .pl-face-pick { align-self: center; white-space: nowrap; }
 .pl-editor-actions {
   display: flex;
   justify-content: flex-end;
