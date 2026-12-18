@@ -1,0 +1,4449 @@
+{
+  "products": [
+    {
+      "id": "excel-001",
+      "name": "醉解清",
+      "description": "醉酒及酒后之不适；解酒护肝，增强酒量，减轻醉酒后之不适；半胱氨酸泛酸；每次2-4锭。建议于饮酒前\n30分钟 及 饮酒后各服1次，以达至更佳解酒效果；丸剂；15岁及以上；内服",
+      "tags": [
+        "在售",
+        "下架",
+        "A",
+        "保健品",
+        "喜蛙",
+        "丸剂",
+        "15岁及以上",
+        "内服",
+        "16粒",
+        "36粒",
+        "8粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "保健品",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "15岁及以上",
+      "usage": "内服",
+      "symptom": "醉酒及酒后之不适",
+      "effect": "解酒护肝，增强酒量，减轻醉酒后之不适",
+      "ingredient": "半胱氨酸泛酸",
+      "dosage": "每次2-4锭。建议于饮酒前\n30分钟 及 饮酒后各服1次，以达至更佳解酒效果",
+      "skus": [
+        {
+          "id": "sku-858",
+          "status": "在售",
+          "spec": "16粒",
+          "code": "858",
+          "barcode": "4934*****0937",
+          "supplyPrice": 99,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 168,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 138,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {
+                "AF": {
+                  "mode": "div",
+                  "divisor": 0.8
+                }
+              }
+            },
+            {
+              "qty": 2,
+              "redLine": 268.8,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 236,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {
+                "AF": {
+                  "mode": "div",
+                  "divisor": 0.8
+                }
+              }
+            },
+            {
+              "qty": 3,
+              "redLine": 378,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 324,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {
+                "AF": {
+                  "mode": "div",
+                  "divisor": 0.8
+                }
+              }
+            },
+            {
+              "qty": 4,
+              "redLine": 378,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 380,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {
+                "AF": {
+                  "mode": "div",
+                  "divisor": 0.8
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "sku-858B",
+          "status": "下架",
+          "spec": "36粒",
+          "code": "858B",
+          "barcode": "4934*****2047",
+          "supplyPrice": 36,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 88,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 108,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 149,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 188,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 207,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 238,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 260,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 288,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-858A",
+          "status": "下架",
+          "spec": "8粒",
+          "code": "858A",
+          "barcode": "",
+          "supplyPrice": 55,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 98,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 98,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 156.8,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 156.8,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 220.5,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 220.5,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-002",
+      "name": "膏药贴",
+      "description": "",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "东光",
+        "7片"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "东光",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-13003",
+          "status": "在售",
+          "spec": "7片",
+          "code": "13003",
+          "barcode": "4987*****6509",
+          "supplyPrice": 15,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 59,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 78,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 98,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 118,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 6,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 158,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 9,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 218,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 10,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 208,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 11,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 0,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 12,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 228,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-003",
+      "name": "化痰止咳",
+      "description": "咳嗽痰多；化痰止咳；盐酸氨溴索；每次2粒，每日3次；丸剂；成人；内服",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "丸剂",
+        "成人",
+        "内服",
+        "30粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "成人",
+      "usage": "内服",
+      "symptom": "咳嗽痰多",
+      "effect": "化痰止咳",
+      "ingredient": "盐酸氨溴索",
+      "dosage": "每次2粒，每日3次",
+      "skus": [
+        {
+          "id": "sku-860",
+          "status": "在售",
+          "spec": "30粒",
+          "code": "860",
+          "barcode": "4987*****5703",
+          "supplyPrice": 60,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 97.8,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 115,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 144.2,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 216.3,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 258,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 296,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 328,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-004",
+      "name": "祛痘膏",
+      "description": "",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "24g"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-24g_26",
+          "status": "在售",
+          "spec": "24g",
+          "code": "24g_26",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 88,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24g_27",
+          "status": "在售",
+          "spec": "24g",
+          "code": "24g_27",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 108,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24g_28",
+          "status": "在售",
+          "spec": "24g",
+          "code": "24g_28",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 138,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24g_29",
+          "status": "在售",
+          "spec": "24g",
+          "code": "24g_29",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 4,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 178,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24g_30",
+          "status": "在售",
+          "spec": "24g",
+          "code": "24g_30",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 5,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 222.5,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24g_31",
+          "status": "在售",
+          "spec": "24g",
+          "code": "24g_31",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 6,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 267,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-005",
+      "name": "宿一消",
+      "description": "便秘，腹胀；治疗便秘；比沙可啶\n番泻叶；15岁或以上：每次2至3粒；11至14岁：每次1至2粒；每日1次，睡前或空\n腹服用。初服宜用最少剂量，然后按排便情况逐渐增加或减少。；丸剂；11岁及以上；内服",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "丸剂",
+        "11岁及以上",
+        "内服",
+        "50粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "1825",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "11岁及以上",
+      "usage": "内服",
+      "symptom": "便秘，腹胀",
+      "effect": "治疗便秘",
+      "ingredient": "比沙可啶\n番泻叶",
+      "dosage": "15岁或以上：每次2至3粒；11至14岁：每次1至2粒；每日1次，睡前或空\n腹服用。初服宜用最少剂量，然后按排便情况逐渐增加或减少。",
+      "skus": [
+        {
+          "id": "sku-852",
+          "status": "在售",
+          "spec": "50粒",
+          "code": "852",
+          "barcode": "4934*****0623",
+          "supplyPrice": 82,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 116,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 108,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 203,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 290,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 255,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 290,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 330,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-006",
+      "name": "胃吞酸",
+      "description": "胃酸倒流/过多、胃痛、胃溃疡、胃灼热；分泌抑制治疗各种胃不适症状；法莫替丁；治疗胃酸倒流引致胃酸过多、胃痛、胃灼热等症状：每次1粒，每日两次，持续服用6至12星期；治疗胃溃疡：每晚睡前服用2粒，持续服用4至8星期。；丸剂；成人；内服",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "丸剂",
+        "成人",
+        "内服",
+        "20粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "成人",
+      "usage": "内服",
+      "symptom": "胃酸倒流/过多、胃痛、胃溃疡、胃灼热",
+      "effect": "分泌抑制治疗各种胃不适症状",
+      "ingredient": "法莫替丁",
+      "dosage": "治疗胃酸倒流引致胃酸过多、胃痛、胃灼热等症状：每次1粒，每日两次，持续服用6至12星期；治疗胃溃疡：每晚睡前服用2粒，持续服用4至8星期。",
+      "skus": [
+        {
+          "id": "sku-859",
+          "status": "在售",
+          "spec": "20粒",
+          "code": "859",
+          "barcode": "4987*****5016",
+          "supplyPrice": 68,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 98,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 115,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 185.4,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 248,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 268,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 6,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 500,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-007",
+      "name": "小粉丸",
+      "description": "便秘，腹胀；治疗便秘；比沙可啶；建议空腹服用，温水吞服。15岁以上1天1次，1次2-3粒，睡前服用，初次先服用少量，之后根据具体情况增加药量；11岁以上15岁未满1天1次，一次1-2粒，睡前服用，11岁未满建议不要服用。；丸剂；成人；内服",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "皇漢堂",
+        "丸剂",
+        "成人",
+        "内服",
+        "100粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "皇漢堂",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "成人",
+      "usage": "内服",
+      "symptom": "便秘，腹胀",
+      "effect": "治疗便秘",
+      "ingredient": "比沙可啶",
+      "dosage": "建议空腹服用，温水吞服。15岁以上1天1次，1次2-3粒，睡前服用，初次先服用少量，之后根据具体情况增加药量；11岁以上15岁未满1天1次，一次1-2粒，睡前服用，11岁未满建议不要服用。",
+      "skus": [
+        {
+          "id": "sku-3040",
+          "status": "在售",
+          "spec": "100粒",
+          "code": "3040",
+          "barcode": "4987*****9412",
+          "supplyPrice": 33.5,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 45,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-008",
+      "name": "小粉丸港版",
+      "description": "便秘，腹胀；治疗便秘；比沙可啶；建议空腹服用，温水吞服。15岁以上1天1次，1次2-3粒，睡前服用，初次先服用少量，之后根据具体情况增加药量；11岁以上15岁未满1天1次，一次1-2粒，睡前服用，11岁未满建议不要服用。；丸剂；成人；内服",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "皇漢堂",
+        "丸剂",
+        "成人",
+        "内服",
+        "400粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "皇漢堂",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "成人",
+      "usage": "内服",
+      "symptom": "便秘，腹胀",
+      "effect": "治疗便秘",
+      "ingredient": "比沙可啶",
+      "dosage": "建议空腹服用，温水吞服。15岁以上1天1次，1次2-3粒，睡前服用，初次先服用少量，之后根据具体情况增加药量；11岁以上15岁未满1天1次，一次1-2粒，睡前服用，11岁未满建议不要服用。",
+      "skus": [
+        {
+          "id": "sku-3030",
+          "status": "在售",
+          "spec": "400粒",
+          "code": "3030",
+          "barcode": "4987*****9436",
+          "supplyPrice": 38,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 56,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 105,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 148,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 184.2,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 5,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 229.2,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 6,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 260.7,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-009",
+      "name": "小粉丸日版",
+      "description": "便秘，腹胀；治疗便秘；比沙可啶；建议空腹服用，温水吞服。15岁以上1天1次，1次2-3粒，睡前服用，初次先服用少量，之后根据具体情况增加药量；11岁以上15岁未满1天1次，一次1-2粒，睡前服用，11岁未满建议不要服用。；丸剂；成人；内服",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "皇漢堂",
+        "丸剂",
+        "成人",
+        "内服",
+        "400粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "皇漢堂",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "成人",
+      "usage": "内服",
+      "symptom": "便秘，腹胀",
+      "effect": "治疗便秘",
+      "ingredient": "比沙可啶",
+      "dosage": "建议空腹服用，温水吞服。15岁以上1天1次，1次2-3粒，睡前服用，初次先服用少量，之后根据具体情况增加药量；11岁以上15岁未满1天1次，一次1-2粒，睡前服用，11岁未满建议不要服用。",
+      "skus": [
+        {
+          "id": "sku-3050",
+          "status": "在售",
+          "spec": "400粒",
+          "code": "3050",
+          "barcode": "4987*****1645",
+          "supplyPrice": 38,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 53.9,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 105,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 148,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 0,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 5,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 0,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 6,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 249,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-010",
+      "name": "癣断清",
+      "description": "真菌、股癣、香港脚；治疗断灭真菌，减少及预防复发；TRB；使用前先将患处清洁及抹干，将适量药膏薄涂于患处及周围部位；用于香港脚：每日1至2次，连续使用7天；用于股癣：每日1至2次，连续使用7至14天；软膏；12岁及以上；外用",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "软膏",
+        "12岁及以上",
+        "外用",
+        "30克"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "软膏",
+      "unit": "支",
+      "audience": "12岁及以上",
+      "usage": "外用",
+      "symptom": "真菌、股癣、香港脚",
+      "effect": "治疗断灭真菌，减少及预防复发",
+      "ingredient": "TRB",
+      "dosage": "使用前先将患处清洁及抹干，将适量药膏薄涂于患处及周围部位；用于香港脚：每日1至2次，连续使用7天；用于股癣：每日1至2次，连续使用7至14天",
+      "skus": [
+        {
+          "id": "sku-853",
+          "status": "在售",
+          "spec": "30克",
+          "code": "853",
+          "barcode": "4987*****5016",
+          "supplyPrice": 68,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 99.3,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 108,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-30克_54",
+          "status": "在售",
+          "spec": "30克",
+          "code": "30克_54",
+          "barcode": "",
+          "supplyPrice": 68,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 145.4,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-30克_55",
+          "status": "在售",
+          "spec": "30克",
+          "code": "30克_55",
+          "barcode": "",
+          "supplyPrice": 68,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 213,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 248,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-011",
+      "name": "止痛药",
+      "description": "",
+      "tags": [
+        "在售",
+        "下架",
+        "A",
+        "OTC",
+        "皇汉堂",
+        "48",
+        "24"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "皇汉堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-48_56",
+          "status": "在售",
+          "spec": "48",
+          "code": "48_56",
+          "barcode": "",
+          "supplyPrice": 32,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 49,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-48_57",
+          "status": "在售",
+          "spec": "48",
+          "code": "48_57",
+          "barcode": "",
+          "supplyPrice": 32,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 109,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 88,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-48_58",
+          "status": "在售",
+          "spec": "48",
+          "code": "48_58",
+          "barcode": "",
+          "supplyPrice": 32,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 163.5,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 118,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24_138",
+          "status": "下架",
+          "spec": "24",
+          "code": "24_138",
+          "barcode": "",
+          "supplyPrice": 17,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 39,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 29.9,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24_139",
+          "status": "下架",
+          "spec": "24",
+          "code": "24_139",
+          "barcode": "",
+          "supplyPrice": 17,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 65,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 93,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24_140",
+          "status": "下架",
+          "spec": "24",
+          "code": "24_140",
+          "barcode": "",
+          "supplyPrice": 17,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 90.2,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 108,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-48_141",
+          "status": "下架",
+          "spec": "48",
+          "code": "48_141",
+          "barcode": "",
+          "supplyPrice": 32,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 64,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 49,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-48_142",
+          "status": "下架",
+          "spec": "48",
+          "code": "48_142",
+          "barcode": "",
+          "supplyPrice": 32,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 109,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 88,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-48_143",
+          "status": "下架",
+          "spec": "48",
+          "code": "48_143",
+          "barcode": "",
+          "supplyPrice": 32,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 163.5,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 118,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-012",
+      "name": "痔疮膏",
+      "description": "内痔、外痔、血痔、盲痔；舒缓疼痛/肿胀及出血症状，减少痕痒；利多卡因，醋酸潑尼松龍，異丙基甲基苯酚，尿囊素，醋酸生育酚；每日1-3次，把适量痔疮膏涂于肛门患处；软膏；成人；外用",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "软膏",
+        "成人",
+        "外用",
+        "25克"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "软膏",
+      "unit": "支",
+      "audience": "成人",
+      "usage": "外用",
+      "symptom": "内痔、外痔、血痔、盲痔",
+      "effect": "舒缓疼痛/肿胀及出血症状，减少痕痒",
+      "ingredient": "利多卡因，醋酸潑尼松龍，異丙基甲基苯酚，尿囊素，醋酸生育酚",
+      "dosage": "每日1-3次，把适量痔疮膏涂于肛门患处",
+      "skus": [
+        {
+          "id": "sku-10003",
+          "status": "在售",
+          "spec": "25克",
+          "code": "10003",
+          "barcode": "4987*****0581",
+          "supplyPrice": 58,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 84.2,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 99,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 133,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 168,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 199.5,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 237,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 266,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 298,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 5,
+              "redLine": 332,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 370,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-013",
+      "name": "痔疮栓",
+      "description": "内痔、外痔、血痔、盲痔；舒缓疼痛/肿胀及出血症状，减少痕痒；利多卡因，醋酸潑尼松龍，異丙基甲基苯酚，尿囊素，醋酸生育酚；每日1-3次，每次1个，把痔疮塞直接插入肛门内；栓剂；成人；外用",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "栓剂",
+        "成人",
+        "外用",
+        "10个"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "栓剂",
+      "unit": "盒",
+      "audience": "成人",
+      "usage": "外用",
+      "symptom": "内痔、外痔、血痔、盲痔",
+      "effect": "舒缓疼痛/肿胀及出血症状，减少痕痒",
+      "ingredient": "利多卡因，醋酸潑尼松龍，異丙基甲基苯酚，尿囊素，醋酸生育酚",
+      "dosage": "每日1-3次，每次1个，把痔疮塞直接插入肛门内",
+      "skus": [
+        {
+          "id": "sku-10004",
+          "status": "在售",
+          "spec": "10个",
+          "code": "10004",
+          "barcode": "4987*****0567",
+          "supplyPrice": 58,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 84.2,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 99,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 133,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 168,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 199.5,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 237,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 266,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 298,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 5,
+              "redLine": 332,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 370,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-014",
+      "name": "壮阳药",
+      "description": "",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "16粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-16粒_69",
+          "status": "在售",
+          "spec": "16粒",
+          "code": "16粒_69",
+          "barcode": "",
+          "supplyPrice": 250,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 499,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-015",
+      "name": "足筋适",
+      "description": "",
+      "tags": [
+        "在售",
+        "A",
+        "OTC",
+        "喜蛙",
+        "50g"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-50g_70",
+          "status": "在售",
+          "spec": "50g",
+          "code": "50g_70",
+          "barcode": "",
+          "supplyPrice": 85,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 105.9,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 128,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-50g_71",
+          "status": "在售",
+          "spec": "50g",
+          "code": "50g_71",
+          "barcode": "",
+          "supplyPrice": 85,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 163.5,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 188,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-50g_72",
+          "status": "在售",
+          "spec": "50g",
+          "code": "50g_72",
+          "barcode": "",
+          "supplyPrice": 85,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 240.2,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 258,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-016",
+      "name": "八味喜蛙",
+      "description": "",
+      "tags": [
+        "在售",
+        "A",
+        "中成药",
+        "喜蛙",
+        "270粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-10011",
+          "status": "在售",
+          "spec": "270粒",
+          "code": "10011",
+          "barcode": "4987*****7583",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 238,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 368,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 517,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-017",
+      "name": "葛根汤",
+      "description": "",
+      "tags": [
+        "在售",
+        "A",
+        "中成药",
+        "喜蛙",
+        "30包"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "A",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-30包_76",
+          "status": "在售",
+          "spec": "30包",
+          "code": "30包_76",
+          "barcode": "",
+          "supplyPrice": 23.4,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 95,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 98,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-30包_77",
+          "status": "在售",
+          "spec": "30包",
+          "code": "30包_77",
+          "barcode": "",
+          "supplyPrice": 23.4,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 168,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-30包_78",
+          "status": "在售",
+          "spec": "30包",
+          "code": "30包_78",
+          "barcode": "",
+          "supplyPrice": 23.4,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 238,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-30包_79",
+          "status": "在售",
+          "spec": "30包",
+          "code": "30包_79",
+          "barcode": "",
+          "supplyPrice": 23.4,
+          "rows": [
+            {
+              "qty": 4,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 315,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-30包_80",
+          "status": "在售",
+          "spec": "30包",
+          "code": "30包_80",
+          "barcode": "",
+          "supplyPrice": 23.4,
+          "rows": [
+            {
+              "qty": 5,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.7,
+              "tmallPrice": 378,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-018",
+      "name": "EX",
+      "description": "",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "喜蛙",
+        "145粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-145粒_81",
+          "status": "下架",
+          "spec": "145粒",
+          "code": "145粒_81",
+          "barcode": "",
+          "supplyPrice": 53,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 99,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-019",
+      "name": "肝脏水解保肝丸",
+      "description": "熬夜饮酒应酬；养肝护肝排毒；肝脏水解物、维生素B15/B2、醋酸生育酚；1次两片，每日1次；丸剂；15岁及以上；内服",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "喜蛙",
+        "丸剂",
+        "15岁及以上",
+        "内服",
+        "180粒",
+        "50粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "瓶",
+      "audience": "15岁及以上",
+      "usage": "内服",
+      "symptom": "熬夜饮酒应酬",
+      "effect": "养肝护肝排毒",
+      "ingredient": "肝脏水解物、维生素B15/B2、醋酸生育酚",
+      "dosage": "1次两片，每日1次",
+      "skus": [
+        {
+          "id": "sku-3036",
+          "status": "下架",
+          "spec": "180粒",
+          "code": "3036",
+          "barcode": "4987*****6228",
+          "supplyPrice": 138,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 157,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 208,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 267.8,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 316,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 401.6,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 435,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-3035A",
+          "status": "下架",
+          "spec": "50粒",
+          "code": "3035A",
+          "barcode": "",
+          "supplyPrice": 45,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 99,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 118,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 178.2,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 237.6,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 268,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-020",
+      "name": "高量維生素C片",
+      "description": "",
+      "tags": [
+        "下架",
+        "C",
+        "维生素",
+        "皇漢堂",
+        "240粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "维生素",
+      "brand": "皇漢堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-3009",
+          "status": "下架",
+          "spec": "240粒",
+          "code": "3009",
+          "barcode": "4987*****6488",
+          "supplyPrice": 50,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 87,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 97,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 164.1,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 175,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 246.15,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 257,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-021",
+      "name": "芦荟丸",
+      "description": "",
+      "tags": [
+        "在售",
+        "C",
+        "保健品",
+        "喜蛙",
+        "100粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-100粒_91",
+          "status": "在售",
+          "spec": "100粒",
+          "code": "100粒_91",
+          "barcode": "",
+          "supplyPrice": 44,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 73,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 88,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-100粒_92",
+          "status": "在售",
+          "spec": "100粒",
+          "code": "100粒_92",
+          "barcode": "",
+          "supplyPrice": 44,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 132.6,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 158,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-100粒_93",
+          "status": "在售",
+          "spec": "100粒",
+          "code": "100粒_93",
+          "barcode": "",
+          "supplyPrice": 44,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 198.9,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 225,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-022",
+      "name": "美白180",
+      "description": "",
+      "tags": [
+        "在售",
+        "C",
+        "保健品",
+        "皇汉堂",
+        "180粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "皇汉堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-180粒_94",
+          "status": "在售",
+          "spec": "180粒",
+          "code": "180粒_94",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-180粒_95",
+          "status": "在售",
+          "spec": "180粒",
+          "code": "180粒_95",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 136,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-180粒_96",
+          "status": "在售",
+          "spec": "180粒",
+          "code": "180粒_96",
+          "barcode": "",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 204,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-023",
+      "name": "牡蠣精",
+      "description": "",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "120粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-6053",
+          "status": "下架",
+          "spec": "120粒",
+          "code": "6053",
+          "barcode": "",
+          "supplyPrice": 68,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 158,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-024",
+      "name": "葡萄糖胺软骨素丸",
+      "description": "",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "喜蛙",
+        "145"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-145_98",
+          "status": "下架",
+          "spec": "145",
+          "code": "145_98",
+          "barcode": "",
+          "supplyPrice": 98,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 99,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-145_99",
+          "status": "下架",
+          "spec": "145",
+          "code": "145_99",
+          "barcode": "",
+          "supplyPrice": 98,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-145_100",
+          "status": "下架",
+          "spec": "145",
+          "code": "145_100",
+          "barcode": "",
+          "supplyPrice": 98,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 297,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-025",
+      "name": "家加鈣咀嚼片",
+      "description": "",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "皇漢堂",
+        "100"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "皇漢堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-100_101",
+          "status": "下架",
+          "spec": "100",
+          "code": "100_101",
+          "barcode": "",
+          "supplyPrice": 45,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 91.5,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 98,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-100_102",
+          "status": "下架",
+          "spec": "100",
+          "code": "100_102",
+          "barcode": "",
+          "supplyPrice": 45,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 150.4,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 163,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-100_103",
+          "status": "下架",
+          "spec": "100",
+          "code": "100_103",
+          "barcode": "",
+          "supplyPrice": 45,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 225.6,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 238,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-026",
+      "name": "維生素BB+",
+      "description": "",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "皇漢堂",
+        "70",
+        "140粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "皇漢堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-70_104",
+          "status": "下架",
+          "spec": "70",
+          "code": "70_104",
+          "barcode": "",
+          "supplyPrice": 48,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 94.9,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 108,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-70_105",
+          "status": "下架",
+          "spec": "70",
+          "code": "70_105",
+          "barcode": "",
+          "supplyPrice": 48,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 187.81,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-70_106",
+          "status": "下架",
+          "spec": "70",
+          "code": "70_106",
+          "barcode": "",
+          "supplyPrice": 48,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 281.71,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 293,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-027",
+      "name": "新EX丸",
+      "description": "身体新陈代谢慢，焦虑感；促进新陈代谢，缓解焦虑；维生素B1/B5/B6/B12/E、谷维素；每次2-3粒，每日1次；饭后服用，以水吞食；丸剂；15岁及以上；内服",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "皇漢堂",
+        "丸剂",
+        "15岁及以上",
+        "内服",
+        "270",
+        "60"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "皇漢堂",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "瓶",
+      "audience": "15岁及以上",
+      "usage": "内服",
+      "symptom": "身体新陈代谢慢，焦虑感",
+      "effect": "促进新陈代谢，缓解焦虑",
+      "ingredient": "维生素B1/B5/B6/B12/E、谷维素",
+      "dosage": "每次2-3粒，每日1次；饭后服用，以水吞食",
+      "skus": [
+        {
+          "id": "sku-3029",
+          "status": "下架",
+          "spec": "270",
+          "code": "3029",
+          "barcode": "4987*****1612",
+          "supplyPrice": 115,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 170.9,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 191,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 309.4,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 330,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 464.1,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 485,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-3012",
+          "status": "下架",
+          "spec": "60",
+          "code": "3012",
+          "barcode": "4987*****1568",
+          "supplyPrice": 48,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 89.9,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 100,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 161.8,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 172,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 242.7,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 253,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-028",
+      "name": "滋養強壮丸",
+      "description": "",
+      "tags": [
+        "下架",
+        "C",
+        "保健品",
+        "皇漢堂",
+        "60"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "保健品",
+      "brand": "皇漢堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-60_113",
+          "status": "下架",
+          "spec": "60",
+          "code": "60_113",
+          "barcode": "",
+          "supplyPrice": 90,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 113,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 126,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-60_114",
+          "status": "下架",
+          "spec": "60",
+          "code": "60_114",
+          "barcode": "",
+          "supplyPrice": 90,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 168.9,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 183,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-60_115",
+          "status": "下架",
+          "spec": "60",
+          "code": "60_115",
+          "barcode": "",
+          "supplyPrice": 90,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 253.4,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 266,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-60_116",
+          "status": "下架",
+          "spec": "60",
+          "code": "60_116",
+          "barcode": "",
+          "supplyPrice": 20,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 60,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-029",
+      "name": "八味药仙",
+      "description": "",
+      "tags": [
+        "在售",
+        "C",
+        "中成药",
+        "药仙",
+        "270粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "C",
+      "category": "中成药",
+      "brand": "药仙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-10011A",
+          "status": "在售",
+          "spec": "270粒",
+          "code": "10011A",
+          "barcode": "",
+          "supplyPrice": 250,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 189,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 348,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 499,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-030",
+      "name": "鼻炎喷雾",
+      "description": "",
+      "tags": [
+        "下架",
+        "OTC",
+        "30ml"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "OTC",
+      "brand": "",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-5011",
+          "status": "下架",
+          "spec": "30ml",
+          "code": "5011",
+          "barcode": "4987*****3942",
+          "supplyPrice": 17,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 58,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 81,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 88,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 112,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 118,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 4,
+              "redLine": 133,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 138,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 5,
+              "redLine": 148,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 158,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 6,
+              "redLine": 168,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 179.4,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-031",
+      "name": "感冒药A",
+      "description": "感冒及感冒引起流涕/鼻塞/喷嚏/咽痛/头痛等；舒缓感冒及起症状；布洛芬、氯苯那敏、提培匹定、盐酸消旋甲基麻黄、愈创木酚；每次3粒，每日3次，饭后30分钟内开水送服；丸剂；15岁及以上；内服",
+      "tags": [
+        "下架",
+        "OTC",
+        "喜蛙",
+        "丸剂",
+        "15岁及以上",
+        "内服",
+        "24粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "盒",
+      "audience": "15岁及以上",
+      "usage": "内服",
+      "symptom": "感冒及感冒引起流涕/鼻塞/喷嚏/咽痛/头痛等",
+      "effect": "舒缓感冒及起症状",
+      "ingredient": "布洛芬、氯苯那敏、提培匹定、盐酸消旋甲基麻黄、愈创木酚",
+      "dosage": "每次3粒，每日3次，饭后30分钟内开水送服",
+      "skus": [
+        {
+          "id": "sku-7002K",
+          "status": "下架",
+          "spec": "24粒",
+          "code": "7002K",
+          "barcode": "4934*****0616",
+          "supplyPrice": 30,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 75,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 78,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 2,
+              "redLine": 118,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 168,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            },
+            {
+              "qty": 3,
+              "redLine": 168,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 198,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-032",
+      "name": "眼药水",
+      "description": "",
+      "tags": [
+        "下架",
+        "OTC",
+        "喜蛙"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-_129",
+          "status": "下架",
+          "spec": "",
+          "code": "_129",
+          "barcode": "",
+          "supplyPrice": 15,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 45,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-_130",
+          "status": "下架",
+          "spec": "",
+          "code": "_130",
+          "barcode": "",
+          "supplyPrice": 15,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 76,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-_131",
+          "status": "下架",
+          "spec": "",
+          "code": "_131",
+          "barcode": "",
+          "supplyPrice": 15,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 102,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-_132",
+          "status": "下架",
+          "spec": "",
+          "code": "_132",
+          "barcode": "",
+          "supplyPrice": 15,
+          "rows": [
+            {
+              "qty": 4,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 120,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-_133",
+          "status": "下架",
+          "spec": "",
+          "code": "_133",
+          "barcode": "",
+          "supplyPrice": 15,
+          "rows": [
+            {
+              "qty": 5,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 145,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-_134",
+          "status": "下架",
+          "spec": "",
+          "code": "_134",
+          "barcode": "",
+          "supplyPrice": 15,
+          "rows": [
+            {
+              "qty": 6,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 165,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-033",
+      "name": "晕车药",
+      "description": "",
+      "tags": [
+        "下架",
+        "OTC",
+        "喜蛙"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-_135",
+          "status": "下架",
+          "spec": "",
+          "code": "_135",
+          "barcode": "",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-_136",
+          "status": "下架",
+          "spec": "",
+          "code": "_136",
+          "barcode": "",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-_137",
+          "status": "下架",
+          "spec": "",
+          "code": "_137",
+          "barcode": "",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-034",
+      "name": "止泻丸",
+      "description": "",
+      "tags": [
+        "下架",
+        "OTC",
+        "皇汉堂",
+        "12粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "OTC",
+      "brand": "皇汉堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-12粒_144",
+          "status": "下架",
+          "spec": "12粒",
+          "code": "12粒_144",
+          "barcode": "4987*****0511",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-12粒_145",
+          "status": "下架",
+          "spec": "12粒",
+          "code": "12粒_145",
+          "barcode": "4987*****0511",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-12粒_146",
+          "status": "下架",
+          "spec": "12粒",
+          "code": "12粒_146",
+          "barcode": "4987*****0511",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 68,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-035",
+      "name": "综合感冒药",
+      "description": "",
+      "tags": [
+        "下架",
+        "OTC",
+        "喜蛙",
+        "24粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "OTC",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-24粒_147",
+          "status": "下架",
+          "spec": "24粒",
+          "code": "24粒_147",
+          "barcode": "",
+          "supplyPrice": 20,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 88,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24粒_148",
+          "status": "下架",
+          "spec": "24粒",
+          "code": "24粒_148",
+          "barcode": "",
+          "supplyPrice": 20,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 138,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24粒_149",
+          "status": "下架",
+          "spec": "24粒",
+          "code": "24粒_149",
+          "barcode": "",
+          "supplyPrice": 20,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 158,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24粒_150",
+          "status": "下架",
+          "spec": "24粒",
+          "code": "24粒_150",
+          "barcode": "",
+          "supplyPrice": 20,
+          "rows": [
+            {
+              "qty": 4,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 228,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24粒_151",
+          "status": "下架",
+          "spec": "24粒",
+          "code": "24粒_151",
+          "barcode": "",
+          "supplyPrice": 20,
+          "rows": [
+            {
+              "qty": 5,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 228,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-24粒_152",
+          "status": "下架",
+          "spec": "24粒",
+          "code": "24粒_152",
+          "barcode": "",
+          "supplyPrice": 20,
+          "rows": [
+            {
+              "qty": 6,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 208,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-036",
+      "name": "安静锭",
+      "description": "",
+      "tags": [
+        "在售",
+        "中成药",
+        "喜蛙",
+        "300粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-300粒_153",
+          "status": "在售",
+          "spec": "300粒",
+          "code": "300粒_153",
+          "barcode": "4987*****7243",
+          "supplyPrice": 120,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 178,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-037",
+      "name": "柴胡龙骨",
+      "description": "",
+      "tags": [
+        "下架",
+        "中成药",
+        "喜蛙",
+        "360粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-360粒_154",
+          "status": "下架",
+          "spec": "360粒",
+          "code": "360粒_154",
+          "barcode": "4987*****7224",
+          "supplyPrice": 190,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 168,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-038",
+      "name": "当归芍药",
+      "description": "",
+      "tags": [
+        "下架",
+        "中成药",
+        "喜蛙"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-_155",
+          "status": "下架",
+          "spec": "",
+          "code": "_155",
+          "barcode": "4987*****0212",
+          "supplyPrice": 130,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 158,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-039",
+      "name": "防风通圣",
+      "description": "",
+      "tags": [
+        "下架",
+        "中成药",
+        "喜蛙",
+        "360粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-360粒_156",
+          "status": "下架",
+          "spec": "360粒",
+          "code": "360粒_156",
+          "barcode": "4987*****4238",
+          "supplyPrice": 110,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 163,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-040",
+      "name": "桂枝茯苓",
+      "description": "",
+      "tags": [
+        "在售",
+        "中成药",
+        "喜蛙"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-_157",
+          "status": "在售",
+          "spec": "",
+          "code": "_157",
+          "barcode": "4987*****5243",
+          "supplyPrice": 110,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 9,
+              "discount": 0.8,
+              "tmallPrice": 168,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-041",
+      "name": "酸枣仁",
+      "description": "",
+      "tags": [
+        "在售",
+        "中成药",
+        "喜蛙"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-_158",
+          "status": "在售",
+          "spec": "",
+          "code": "_158",
+          "barcode": "4987*****9239",
+          "supplyPrice": 260,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 468,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-042",
+      "name": "五苓散",
+      "description": "",
+      "tags": [
+        "在售",
+        "中成药",
+        "喜蛙",
+        "360粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-360粒_159",
+          "status": "在售",
+          "spec": "360粒",
+          "code": "360粒_159",
+          "barcode": "4987*****1216",
+          "supplyPrice": 150,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 178,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-360粒_160",
+          "status": "在售",
+          "spec": "360粒",
+          "code": "360粒_160",
+          "barcode": "4987*****1216",
+          "supplyPrice": 150,
+          "rows": [
+            {
+              "qty": 2,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 356,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        },
+        {
+          "id": "sku-360粒_161",
+          "status": "在售",
+          "spec": "360粒",
+          "code": "360粒_161",
+          "barcode": "4987*****1216",
+          "supplyPrice": 150,
+          "rows": [
+            {
+              "qty": 3,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 0,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-043",
+      "name": "猪苓冲剂",
+      "description": "颗粒",
+      "tags": [
+        "在售",
+        "中成药",
+        "喜蛙",
+        "颗粒",
+        "21包"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "颗粒",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-21包_162",
+          "status": "在售",
+          "spec": "21包",
+          "code": "21包_162",
+          "barcode": "4987*****2266",
+          "supplyPrice": 70,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 158,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-044",
+      "name": "猪苓药丸",
+      "description": "丸剂",
+      "tags": [
+        "在售",
+        "中成药",
+        "喜蛙",
+        "丸剂",
+        "90粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "中成药",
+      "brand": "喜蛙",
+      "shelfLife": "",
+      "form": "丸剂",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-90粒_163",
+          "status": "在售",
+          "spec": "90粒",
+          "code": "90粒_163",
+          "barcode": "4987*****1122",
+          "supplyPrice": 60,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 10,
+              "discount": 0.8,
+              "tmallPrice": 138,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-045",
+      "name": "菲滋寶咀嚼片",
+      "description": "上火、暗疮、口腔溃疡；补充维生素B2/B6/C，改善因缺少维生素而引起身体症状；维生素B2/B6/C；成人（15岁及以上）每次2粒，每日1至3次：\n11岁至15岁每次2粒，每日1至2次；\n7岁至10岁每次1粒，每日1至3次；\n3岁至6岁每次1粒每日1至2次；\n建议饭后服食，咀嚼或含于口中让其溶解。；丸剂；3岁及以上；内服",
+      "tags": [
+        "下架",
+        "维生素",
+        "喜蛙",
+        "丸剂",
+        "3岁及以上",
+        "内服",
+        "90粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "维生素",
+      "brand": "喜蛙",
+      "shelfLife": "1095",
+      "form": "丸剂",
+      "unit": "瓶",
+      "audience": "3岁及以上",
+      "usage": "内服",
+      "symptom": "上火、暗疮、口腔溃疡",
+      "effect": "补充维生素B2/B6/C，改善因缺少维生素而引起身体症状",
+      "ingredient": "维生素B2/B6/C",
+      "dosage": "成人（15岁及以上）每次2粒，每日1至3次：\n11岁至15岁每次2粒，每日1至2次；\n7岁至10岁每次1粒，每日1至3次；\n3岁至6岁每次1粒每日1至2次；\n建议饭后服食，咀嚼或含于口中让其溶解。",
+      "skus": [
+        {
+          "id": "sku-empty",
+          "status": "下架",
+          "spec": "",
+          "code": "",
+          "barcode": "",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 0,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-046",
+      "name": "鼻炎药",
+      "description": "",
+      "tags": [
+        "下架",
+        "OTC"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "OTC",
+      "brand": "",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-empty",
+          "status": "下架",
+          "spec": "",
+          "code": "",
+          "barcode": "",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 0,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    },
+    {
+      "id": "excel-047",
+      "name": "BBL",
+      "description": "",
+      "tags": [
+        "下架",
+        "保健品",
+        "皇漢堂",
+        "90粒"
+      ],
+      "images": {
+        "front": "",
+        "back": "",
+        "left": "",
+        "right": "",
+        "top": "",
+        "bottom": ""
+      },
+      "video": "",
+      "priority": "",
+      "category": "保健品",
+      "brand": "皇漢堂",
+      "shelfLife": "",
+      "form": "",
+      "unit": "",
+      "audience": "",
+      "usage": "",
+      "symptom": "",
+      "effect": "",
+      "ingredient": "",
+      "dosage": "",
+      "skus": [
+        {
+          "id": "sku-empty",
+          "status": "下架",
+          "spec": "",
+          "code": "",
+          "barcode": "",
+          "supplyPrice": 0,
+          "rows": [
+            {
+              "qty": 1,
+              "redLine": 0,
+              "coupon": 0,
+              "discount": 0.8,
+              "tmallPrice": 0,
+              "shipping": 15,
+              "commission": 0.05,
+              "overrides": {}
+            }
+          ]
+        }
+      ],
+      "createdAt": 1766000000000,
+      "updatedAt": 1766000000000
+    }
+  ],
+  "viewMode": "list"
+}
