@@ -286,6 +286,59 @@ function resolveSrc(app, src) {
   return s;
 }
 
+// ---------- 本地上传到仓库 ----------
+function sanitizeFileName(name) {
+  const base = String(name || 'file')
+    .replace(/[\\/:*?"<>|#^\[\]]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return base || 'file';
+}
+
+function getUploadFolder(app) {
+  let cfg = '';
+  try {
+    cfg = app.vault.getConfig ? app.vault.getConfig('attachmentFolderPath') : '';
+  } catch (e) {
+    /* ignore */
+  }
+  cfg = typeof cfg === 'string' ? cfg.trim() : '';
+  if (!cfg || cfg === '.' || cfg === './' || cfg === '/') return 'attachments';
+  cfg = cfg.replace(/^\.?\//, '').replace(/^\/+|\/+$/g, '');
+  return cfg || 'attachments';
+}
+
+async function ensureVaultFolder(app, folder) {
+  const path = normalizePath(folder);
+  if (app.vault.getAbstractFileByPath(path)) return path;
+  try {
+    const exists = await app.vault.adapter.exists(path);
+    if (!exists) await app.vault.createFolder(path);
+  } catch (e) {
+    const ok = app.vault.getAbstractFileByPath(path) || (await app.vault.adapter.exists(path).catch(() => false));
+    if (!ok) throw e;
+  }
+  return path;
+}
+
+async function saveLocalFileToVault(app, file, folder) {
+  const dir = await ensureVaultFolder(app, folder || getUploadFolder(app));
+  const original = sanitizeFileName(file.name || 'file');
+  const dot = original.lastIndexOf('.');
+  const rawBase = (dot > 0 ? original.slice(0, dot) : original).slice(0, 80) || 'file';
+  const ext = dot > 0 ? original.slice(dot).toLowerCase() : '';
+  let path = normalizePath(`${dir}/${rawBase}${ext}`);
+  let attempt = 0;
+  while (app.vault.getAbstractFileByPath(path) || (await app.vault.adapter.exists(path).catch(() => false))) {
+    const suffix = uid().slice(-5);
+    path = normalizePath(`${dir}/${rawBase}-${suffix}${ext}`);
+    if (++attempt > 20) throw new Error('无法生成唯一文件名');
+  }
+  const data = await file.arrayBuffer();
+  await app.vault.createBinary(path, data);
+  return path;
+}
+
 class MediaPickerModal extends FuzzySuggestModal {
   constructor(app, extensions, onPick) {
     super(app);
@@ -554,6 +607,67 @@ class ProductEditorModal extends Modal {
     this.isNew = !product;
     this.draft = product ? normalizeProduct(product) : emptyProduct();
     this.onSave = onSave;
+    this.pendingUploads = [];
+    this.committed = false;
+  }
+
+  async removeUploaded(path) {
+    try {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (file) await this.app.vault.delete(file);
+      else if (await this.app.vault.adapter.exists(path)) await this.app.vault.adapter.remove(path);
+    } catch (e) {
+      /* 清理失败不影响主流程 */
+    }
+  }
+
+  async discardPending() {
+    const paths = this.pendingUploads.slice();
+    this.pendingUploads = [];
+    for (const path of paths) await this.removeUploaded(path);
+  }
+
+  collectMediaPaths() {
+    const set = new Set();
+    FACES.forEach((f) => {
+      const v = this.draft.images[f.key];
+      if (v) set.add(String(v).trim());
+    });
+    if (this.draft.video) set.add(String(this.draft.video).trim());
+    return set;
+  }
+
+  async cleanupPending() {
+    if (!this.pendingUploads.length) return;
+    const used = this.collectMediaPaths();
+    const keep = [];
+    for (const path of this.pendingUploads) {
+      if (used.has(path)) {
+        keep.push(path);
+        continue;
+      }
+      await this.removeUploaded(path);
+    }
+    this.pendingUploads = keep;
+  }
+
+  async uploadLocal(file, btn, apply) {
+    if (!file) return;
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '上传中…';
+    try {
+      const path = await saveLocalFileToVault(this.app, file);
+      this.pendingUploads.push(path);
+      apply(path);
+      await this.cleanupPending();
+      new Notice('已上传：' + path);
+    } catch (e) {
+      new Notice('上传失败：' + (e && e.message ? e.message : e));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = oldText;
+    }
   }
 
   onOpen() {
@@ -611,14 +725,39 @@ class ProductEditorModal extends Modal {
           input.addEventListener('input', () => {
             this.draft.images[face.key] = input.value;
             update();
+            this.cleanupPending();
           });
-          const pick = cell.createEl('button', { cls: 'pl-face-pick', text: '选择图片' });
+          const actions = cell.createEl('div', { cls: 'pl-face-actions' });
+          const pick = actions.createEl('button', { cls: 'pl-face-pick', text: '选择图片' });
           pick.addEventListener('click', () => {
             new MediaPickerModal(this.app, IMAGE_EXT, (path) => {
               this.draft.images[face.key] = path;
               input.value = path;
               update();
+              this.cleanupPending();
             }).open();
+          });
+          const localBtn = actions.createEl('button', { cls: 'pl-face-pick', text: '本地上传' });
+          const fileInput = actions.createEl('input', {
+            type: 'file',
+            cls: 'pl-file-input',
+            attr: { accept: 'image/*' },
+          });
+          localBtn.addEventListener('click', () => fileInput.click());
+          fileInput.addEventListener('change', () => {
+            const file = fileInput.files && fileInput.files[0];
+            fileInput.value = '';
+            if (!file) return;
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (!IMAGE_EXT.includes(ext) && !/^image\//i.test(file.type || '')) {
+              new Notice('请选择图片文件（' + IMAGE_EXT.join(' / ') + '）');
+              return;
+            }
+            this.uploadLocal(file, localBtn, (path) => {
+              this.draft.images[face.key] = path;
+              input.value = path;
+              update();
+            });
           });
           update();
         });
@@ -636,12 +775,33 @@ class ProductEditorModal extends Modal {
         const row = wrap.createEl('div', { cls: 'pl-media-input-row' });
         const input = row.createEl('input', { type: 'text', attr: { placeholder: '仓库路径或视频链接' } });
         input.value = this.draft.video;
-        input.addEventListener('input', () => { this.draft.video = input.value; update(); });
+        input.addEventListener('input', () => { this.draft.video = input.value; update(); this.cleanupPending(); });
         const pick = row.createEl('button', { cls: 'pl-face-pick', text: '选择视频' });
         pick.addEventListener('click', () => {
           new MediaPickerModal(this.app, VIDEO_EXT, (path) => {
             this.draft.video = path; input.value = path; update();
+            this.cleanupPending();
           }).open();
+        });
+        const localBtn = row.createEl('button', { cls: 'pl-face-pick', text: '本地上传' });
+        const fileInput = row.createEl('input', {
+          type: 'file',
+          cls: 'pl-file-input',
+          attr: { accept: 'video/*' },
+        });
+        localBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', () => {
+          const file = fileInput.files && fileInput.files[0];
+          fileInput.value = '';
+          if (!file) return;
+          const ext = (file.name.split('.').pop() || '').toLowerCase();
+          if (!VIDEO_EXT.includes(ext) && !/^video\//i.test(file.type || '')) {
+            new Notice('请选择视频文件（' + VIDEO_EXT.join(' / ') + '）');
+            return;
+          }
+          this.uploadLocal(file, localBtn, (path) => {
+            this.draft.video = path; input.value = path; update();
+          });
         });
         update();
       });
@@ -676,6 +836,7 @@ class ProductEditorModal extends Modal {
         return;
       }
       this.draft.updatedAt = Date.now();
+      this.committed = true;
       this.onSave(normalizeProduct(this.draft));
       this.close();
     });
@@ -832,6 +993,7 @@ class ProductEditorModal extends Modal {
   }
 
   onClose() {
+    if (!this.committed) this.discardPending();
     this.contentEl.empty();
   }
 }
