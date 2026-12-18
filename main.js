@@ -40,6 +40,7 @@ const ENUMS = {
 
 // 产品级字段（表格 C-Q 中同一产品共享的列）
 const PRODUCT_TEXT_FIELDS = [
+  { key: 'status', label: '状态', enum: 'status' },
   { key: 'priority', label: '优先级', enum: 'priority' },
   { key: 'category', label: '品类', enum: 'category' },
   { key: 'brand', label: '品牌', enum: 'brand' },
@@ -108,7 +109,6 @@ function emptyRow() {
 function emptySku() {
   return {
     id: uid(),
-    status: '在售',
     spec: '',
     code: '',
     barcode: '',
@@ -124,6 +124,7 @@ function emptyProduct() {
     id: uid(),
     name: '',
     description: '',
+    status: '在售',
     images,
     video: '',
     priority: '',
@@ -156,9 +157,9 @@ function normalizeRow(raw) {
 
 function normalizeSku(raw) {
   const s = Object.assign(emptySku(), raw || {});
+  delete s.status;
   s.id = s.id || uid();
   s.supplyPrice = num(s.supplyPrice);
-  s.status = typeof s.status === 'string' ? s.status : '';
   s.spec = typeof s.spec === 'string' ? s.spec : '';
   s.code = typeof s.code === 'string' ? s.code : '';
   s.barcode = typeof s.barcode === 'string' ? s.barcode : '';
@@ -218,11 +219,10 @@ function migrateLegacy(raw) {
   p.shelfLife = '';
 
   const specs = pickSpec(tags);
-  const status = pickTag(tags, ENUMS.status) || '在售';
+  p.status = pickTag(tags, ENUMS.status) || '在售';
   p.skus = specs.length
     ? specs.map((sp) => {
         const s = emptySku();
-        s.status = status;
         s.spec = sp;
         return s;
       })
@@ -239,10 +239,16 @@ function normalizeProduct(raw) {
    'audience', 'usage', 'symptom', 'effect', 'ingredient', 'dosage'].forEach((k) => {
     p[k] = typeof p[k] === 'string' ? p[k] : '';
   });
-  if (!Array.isArray(raw && raw.skus) || !raw.skus.length) {
+  // 状态属于产品级：旧数据曾把状态挂在每个 SKU 上，这里迁移到产品并移除 SKU 状态
+  const rawSkus = Array.isArray(raw && raw.skus) ? raw.skus : [];
+  const legacyStatuses = rawSkus.map((s) => s && s.status).filter((v) => ENUMS.status.includes(v));
+  const derived = legacyStatuses.includes('在售') ? '在售' : legacyStatuses[0] || '在售';
+  const rawStatus = raw && ENUMS.status.includes(raw.status) ? raw.status : '';
+  p.status = rawStatus || derived;
+  if (!rawSkus.length) {
     return migrateLegacy(Object.assign({}, raw, { images: p.images }));
   }
-  p.skus = p.skus.map(normalizeSku);
+  p.skus = rawSkus.map(normalizeSku);
   p.createdAt = num(p.createdAt) || Date.now();
   p.updatedAt = num(p.updatedAt) || Date.now();
   return p;
@@ -393,14 +399,10 @@ class ProductDetailModal extends Modal {
       if (this.onEdit) this.onEdit(p);
     });
 
-    // 概览：产品属性芯片（不再展示标签）
+    // 概览：产品属性芯片（状态为产品级；不再展示标签）
     this.detailSection('概览', (body) => {
-      const statuses = [];
-      p.skus.forEach((s) => {
-        if (s.status && !statuses.includes(s.status)) statuses.push(s.status);
-      });
       const meta = body.createEl('div', { cls: 'pl-detail-meta' });
-      statuses.concat([
+      [p.status].concat([
         p.priority, p.category, p.brand, p.form, p.unit, p.audience, p.usage,
       ]).filter(Boolean).forEach((v) => {
         meta.createEl('span', {
@@ -419,7 +421,7 @@ class ProductDetailModal extends Modal {
     // 产品属性逐项
     this.detailSection('产品属性', (body) => {
       const rows = [
-        ['优先级', p.priority], ['品类', p.category], ['品牌', p.brand],
+        ['状态', p.status], ['优先级', p.priority], ['品类', p.category], ['品牌', p.brand],
         ['有效期(天)', p.shelfLife], ['剂型', p.form], ['计量单位', p.unit],
         ['人群', p.audience], ['服用方式', p.usage], ['适用症状', p.symptom],
         ['功效', p.effect], ['成分(中文)', p.ingredient], ['用法用量', p.dosage],
@@ -509,12 +511,12 @@ class ProductDetailModal extends Modal {
         const head = sku.createEl('div', { cls: 'pl-sku-head' });
         head.createEl('span', {
           cls: 'pl-sku-title',
-          text: `SKU ${si + 1}${s.status ? ' · ' + s.status : ''}${s.spec ? ' · ' + s.spec : ''}${s.code ? ' · ' + s.code : ''}`,
+          text: `SKU ${si + 1}${s.spec ? ' · ' + s.spec : ''}${s.code ? ' · ' + s.code : ''}`,
         });
         const info = sku.createEl('div', { cls: 'pl-detail-sku-info' });
         [
           ['规格', s.spec], ['编码', s.code], ['条形码', s.barcode],
-          ['状态', s.status], ['供货价', s.supplyPrice != null ? fmt(s.supplyPrice) : ''],
+          ['供货价', s.supplyPrice != null ? fmt(s.supplyPrice) : ''],
         ].filter((r) => r[1]).forEach(([k, v]) => {
           info.createEl('span', { cls: 'pl-meta-chip', text: `${k}: ${v}` });
         });
@@ -910,13 +912,6 @@ class ProductEditorModal extends Modal {
         inp.value = sku[key] == null ? '' : String(sku[key]);
         inp.addEventListener('input', () => { sku[key] = num(inp.value); this.refreshAllCalcs(box, sku); });
       };
-      const st = fields.createEl('div', { cls: 'pl-grid-field' });
-      st.createEl('label', { cls: 'pl-field-label', text: '状态' });
-      const stSel = st.createEl('select', { cls: 'pl-select' });
-      stSel.createEl('option', { value: '', text: '—' });
-      ENUMS.status.forEach((o) => stSel.createEl('option', { value: o, text: o }));
-      stSel.value = sku.status || '';
-      stSel.addEventListener('change', () => (sku.status = stSel.value));
       addText('规格', 'spec', '如 16粒');
       addText('編碼', 'code', '如 858');
       addText('条形码', 'barcode', '13位条码');
@@ -1020,7 +1015,7 @@ function buildExportCsv(products) {
           .filter(Boolean)
           .join(' | ');
         const cells = [
-          p.name, sku.status, p.priority, p.category, p.brand, sku.spec, sku.code, sku.barcode,
+          p.name, p.status, p.priority, p.category, p.brand, sku.spec, sku.code, sku.barcode,
           p.shelfLife, p.form, p.unit, p.audience, p.usage, p.symptom, p.effect,
           p.ingredient, p.dosage, row.qty, c.T, fmt(c.U), c.V, c.W, c.X, c.Z, c.AA,
           fmt(c.AB), fmt(c.AC), c.AD, fmt(c.AE), fmt(c.AF), fmt(c.AG), fmt(c.AH),
@@ -1182,7 +1177,7 @@ class ProductLibraryView extends ItemView {
 
   productMatches(p) {
     const f = this.filter;
-    if (f.status && !p.skus.some((s) => s.status === f.status)) return false;
+    if (f.status && p.status !== f.status) return false;
     if (f.priority && p.priority !== f.priority) return false;
     if (f.category && p.category !== f.category) return false;
     if (f.brand && p.brand !== f.brand) return false;
@@ -1295,7 +1290,6 @@ class ProductLibraryView extends ItemView {
       if (s.spec) parts.push(s.spec);
       if (s.code) parts.push(s.code);
       label.createEl('span', { cls: 'pl-sku-price-name', text: parts.length ? parts.join(' · ') : 'SKU ' + (si + 1) });
-      if (s.status) label.createEl('span', { cls: 'pl-sku-price-status', text: s.status });
       let priceText = '暂无售价';
       if (skuPrices.length) {
         const mn = Math.min(...skuPrices);
@@ -1364,15 +1358,10 @@ class ProductLibraryView extends ItemView {
     const body = card.createEl('div', { cls: 'pl-card-body' });
     body.createEl('div', { cls: 'pl-card-name', text: product.name || '未命名产品' });
 
-    // 属性：在售状态（SKU 级）+ 产品级字段，全部作为属性标签显示
-    const statuses = [];
-    product.skus.forEach((s) => {
-      if (s.status && !statuses.includes(s.status)) statuses.push(s.status);
-    });
+    // 属性：在售/下架为产品级状态 + 产品级字段
     const meta = body.createEl('div', { cls: 'pl-card-meta' });
     [
-      statuses.length === 1 ? { label: '', value: statuses[0] } : null,
-      statuses.length > 1 ? { label: '', value: statuses.join('/') } : null,
+      product.status && { label: '', value: product.status },
       product.priority && { label: '', value: product.priority },
       product.category && { label: '', value: product.category },
       product.brand && { label: '', value: product.brand },
@@ -1486,8 +1475,9 @@ function buildSampleProducts() {
     p.id = 'sample-' + id;
     p.name = name;
     p.description = description;
+    p.status = '在售';
     const s = emptySku();
-    s.code = code; s.spec = spec; s.status = '在售'; s.supplyPrice = supplyPrice;
+    s.code = code; s.spec = spec; s.supplyPrice = supplyPrice;
     s.rows = [1, 2, 3].map((q) => {
       const r = emptyRow();
       r.qty = q;
