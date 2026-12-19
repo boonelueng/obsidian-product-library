@@ -1,9 +1,9 @@
 {
   "id": "product-library",
   "name": "产品库 Product Library",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "minAppVersion": "1.4.0",
-  "description": "产品资料库（v1.3 重构）：TypeScript 源码构建；产品支持零个或多个 SKU × 件数档，产品属性手动填写，多图上传与首页手动切换，逐 SKU 价格，按 T:AM 公式计算，筛选/搜索/导出 38 列 CSV，数据版本化迁移与备份。",
+  "description": "产品资料库（v1.3.1 重构）：零 SKU 支持、属性手动填写、多图上传与手动切换、逐 SKU 价格、T:AM 公式计算、38 列 CSV 导出、schemaVersion 迁移与自动备份、原始结构校验与安全附件清理。",
   "author": "",
   "authorUrl": "",
   "isDesktopOnly": false
