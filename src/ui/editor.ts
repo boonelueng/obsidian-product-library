@@ -52,6 +52,9 @@ export class ProductEditorModal extends Modal {
   private saving = false;
   private saved = false;
   private cancelling = false;
+  /** 用户已通过取消按钮 / Esc / 关闭按钮关闭窗口 */
+  private closedByUser = false;
+  private cancelBtn: HTMLButtonElement | null = null;
   private nameInput: HTMLInputElement | null = null;
   private skuWrap: HTMLElement | null = null;
 
@@ -270,7 +273,14 @@ export class ProductEditorModal extends Modal {
 
     const actions = contentEl.createEl('div', { cls: 'pl-editor-actions' });
     const cancel = actions.createEl('button', { cls: 'pl-btn', text: '取消' });
-    cancel.addEventListener('click', () => this.close());
+    this.cancelBtn = cancel;
+    cancel.addEventListener('click', () => {
+      if (this.saving) {
+        new Notice('正在保存，请等待保存结果');
+        return;
+      }
+      this.close();
+    });
     const save = actions.createEl('button', {
       cls: 'pl-btn pl-btn-primary',
       text: this.isNew ? '添加产品' : '保存修改',
@@ -283,7 +293,7 @@ export class ProductEditorModal extends Modal {
   // ---------- 保存 / 取消生命周期 ----------
 
   private async handleSave(saveBtn: HTMLButtonElement): Promise<void> {
-    if (this.saving) return;
+    if (this.saving || this.closedByUser) return;
     if (!this.draft.name.trim()) {
       new Notice('请填写产品名称');
       if (this.nameInput) this.nameInput.focus();
@@ -293,6 +303,7 @@ export class ProductEditorModal extends Modal {
     const oldText = saveBtn.textContent || '';
     saveBtn.disabled = true;
     saveBtn.textContent = '保存中…';
+    if (this.cancelBtn) this.cancelBtn.disabled = true;
     try {
       // 等待进行中的上传全部完成
       await this.session.idle();
@@ -313,17 +324,23 @@ export class ProductEditorModal extends Modal {
         new Notice('保存失败，草稿与附件已保留，可重试');
         return;
       }
+      // 写盘成功才提交附件会话并关闭；保存期间若窗口已关闭，附件仍保留（不清理）
       this.session.commit();
       this.saved = true;
       this.draft = deepClone(candidate);
       new Notice(this.isNew ? '产品已添加' : '产品已更新');
-      this.close();
+      if (!this.closedByUser) this.close();
     } catch (e) {
       new Notice('保存失败：' + (e instanceof Error ? e.message : String(e)));
     } finally {
       this.saving = false;
       saveBtn.disabled = false;
       saveBtn.textContent = oldText;
+      if (this.cancelBtn) this.cancelBtn.disabled = false;
+      // 保存期间窗口已关闭：等保存结果确定后再决定是否清理（仅在未成功保存时清理）
+      if (this.closedByUser && !this.saved) {
+        void this.cancelSession();
+      }
     }
   }
 
@@ -344,8 +361,12 @@ export class ProductEditorModal extends Modal {
   }
 
   onClose(): void {
+    this.closedByUser = true;
     this.contentEl.empty();
-    if (!this.saved) void this.cancelSession();
+    if (this.saved) return;
+    // 保存进行中：不立即清理附件，等 handleSave 的 finally 在保存结果确定后处理
+    if (this.saving) return;
+    void this.cancelSession();
   }
 
   // ---------- 上传 ----------
