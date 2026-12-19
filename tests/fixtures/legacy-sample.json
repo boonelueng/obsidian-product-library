@@ -1,0 +1,54 @@
+{
+  "viewMode": "grid",
+  "products": [
+    {
+      "id": "legacy-flat-1",
+      "name": "旧标签扁平产品",
+      "description": "旧版只有标签与单张面图",
+      "tags": ["在售", "A", "OTC", "喜蛙", "丸剂", "盒", "成人", "内服", "36粒", "16粒"],
+      "images": { "front": "images/f.png" },
+      "video": "video.mp4",
+      "createdAt": 1700000000000,
+      "updatedAt": 1700000000001
+    },
+    {
+      "id": "mixed-status-2",
+      "name": "混合状态产品",
+      "status": "",
+      "brand": "自定义品牌",
+      "priority": "C",
+      "tags": ["A", "OTC", "喜蛙"],
+      "skus": [
+        {
+          "id": "sku-b",
+          "status": "下架",
+          "spec": "16粒",
+          "code": "858B",
+          "barcode": "4934911200937",
+          "supplyPrice": 20,
+          "rows": [
+            { "qty": 1, "redLine": 80, "coupon": 10, "discount": 0.8, "tmallPrice": 90, "shipping": 5, "commission": 0.05, "overrides": { "AF": { "mode": "div", "divisor": 0.8 } } }
+          ]
+        },
+        {
+          "id": "sku-a",
+          "status": "在售",
+          "spec": "36粒",
+          "code": "858A",
+          "barcode": "4934911200938",
+          "supplyPrice": 30,
+          "rows": [
+            { "qty": 2, "redLine": 160, "coupon": 10, "discount": 0.8, "tmallPrice": 180, "shipping": 5, "commission": 0.05, "overrides": { "AG": { "promoRefValue": 50, "promoRate": 0.2 }, "AL": { "mode": "akMinusAd" } } }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "explicit-zero-3",
+      "name": "显式零 SKU 产品",
+      "status": "预售中",
+      "tags": ["在售", "36粒"],
+      "skus": []
+    }
+  ]
+}
