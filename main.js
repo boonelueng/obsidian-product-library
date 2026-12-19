@@ -252,8 +252,46 @@ function normalizeSku(raw) {
     rows
   };
 }
+function validateRawProductShape(raw, opts) {
+  if (!isObject(raw)) return `${opts.labelPrefix || "\u4EA7\u54C1"}\u8BB0\u5F55\u4E0D\u662F\u5BF9\u8C61`;
+  const label = typeof raw.id === "string" && raw.id || typeof raw.name === "string" && raw.name || "\u672A\u77E5\u4EA7\u54C1";
+  const prefix = `${opts.labelPrefix || "\u4EA7\u54C1"} ${label}`;
+  if (!("skus" in raw)) {
+    if (opts.requireSkus) return `${prefix} \u7F3A\u5C11 SKU \u5217\u8868\uFF08\u6570\u636E\u635F\u574F\uFF1B\u5408\u6CD5\u96F6 SKU \u5E94\u4E3A\u7A7A\u6570\u7EC4\uFF09`;
+    return null;
+  }
+  if (!Array.isArray(raw.skus)) {
+    return `${prefix} \u7684 SKU \u5217\u8868\u4E0D\u662F\u6570\u7EC4\uFF08\u6570\u636E\u635F\u574F\uFF09`;
+  }
+  for (let i = 0; i < raw.skus.length; i++) {
+    const sku = raw.skus[i];
+    if (!isObject(sku)) return `${prefix} \u7684\u7B2C ${i + 1} \u4E2A SKU \u4E0D\u662F\u5BF9\u8C61\uFF08\u6570\u636E\u635F\u574F\uFF09`;
+    if ("rows" in sku) {
+      if (!Array.isArray(sku.rows)) {
+        return `${prefix} \u7684\u7B2C ${i + 1} \u4E2A SKU \u4EF6\u6570\u6863\u4E0D\u662F\u6570\u7EC4\uFF08\u6570\u636E\u635F\u574F\uFF09`;
+      }
+      for (let j = 0; j < sku.rows.length; j++) {
+        if (!isObject(sku.rows[j])) {
+          return `${prefix} \u7684\u7B2C ${i + 1} \u4E2A SKU \u7B2C ${j + 1} \u4E2A\u4EF6\u6570\u6863\u4E0D\u662F\u5BF9\u8C61\uFF08\u6570\u636E\u635F\u574F\uFF09`;
+        }
+      }
+    } else if (opts.requireRows) {
+      return `${prefix} \u7684\u7B2C ${i + 1} \u4E2A SKU \u7F3A\u5C11\u4EF6\u6570\u6863\u6570\u7EC4\uFF08\u6570\u636E\u635F\u574F\uFF09`;
+    }
+  }
+  return null;
+}
+function validateRawProducts(products, opts) {
+  for (const raw of products) {
+    const err = validateRawProductShape(raw, opts);
+    if (err) return err;
+  }
+  return null;
+}
 function normalizeCurrentProduct(raw) {
   const src = isObject(raw) ? raw : {};
+  const shapeError = validateRawProductShape(src, { requireSkus: false, requireRows: true });
+  if (shapeError) throw new Error(shapeError);
   const base = emptyProduct();
   const str = (k) => typeof src[k] === "string" ? src[k] : "";
   let skus;
@@ -290,6 +328,12 @@ function normalizeCurrentProduct(raw) {
 }
 function normalizeLegacyProduct(raw) {
   const src = isObject(raw) ? raw : {};
+  const shapeError = validateRawProductShape(src, {
+    requireSkus: false,
+    requireRows: false,
+    labelPrefix: "\u65E7\u6570\u636E\u4EA7\u54C1"
+  });
+  if (shapeError) throw new Error(shapeError);
   const tags = readLegacyTags(src);
   const explicit = (k) => typeof src[k] === "string" ? src[k].trim() : "";
   const p = normalizeCurrentProduct({ ...src, status: "", skus: [] });
@@ -483,8 +527,20 @@ async function loadAndMigrate(io, dataPath, backupsDir, options = {}) {
     };
   }
   const rawProducts = parsed.products;
+  const rawShapeError = validateRawProducts(rawProducts, {
+    requireSkus: version === SCHEMA_VERSION,
+    requireRows: version === SCHEMA_VERSION
+  });
+  if (rawShapeError) {
+    return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${rawShapeError}` };
+  }
   if (version === SCHEMA_VERSION) {
-    const products = rawProducts.map(normalizeCurrentProduct);
+    let products;
+    try {
+      products = rawProducts.map(normalizeCurrentProduct);
+    } catch (e) {
+      return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${errorMessage(e)}` };
+    }
     const invalid2 = validateProducts(products);
     if (invalid2) return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${invalid2}` };
     return {
@@ -1267,6 +1323,9 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
     this.saving = false;
     this.saved = false;
     this.cancelling = false;
+    /** 用户已通过取消按钮 / Esc / 关闭按钮关闭窗口 */
+    this.closedByUser = false;
+    this.cancelBtn = null;
     this.nameInput = null;
     this.skuWrap = null;
     this.isNew = !product;
@@ -1467,7 +1526,14 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
     });
     const actions = contentEl.createEl("div", { cls: "pl-editor-actions" });
     const cancel = actions.createEl("button", { cls: "pl-btn", text: "\u53D6\u6D88" });
-    cancel.addEventListener("click", () => this.close());
+    this.cancelBtn = cancel;
+    cancel.addEventListener("click", () => {
+      if (this.saving) {
+        new import_obsidian3.Notice("\u6B63\u5728\u4FDD\u5B58\uFF0C\u8BF7\u7B49\u5F85\u4FDD\u5B58\u7ED3\u679C");
+        return;
+      }
+      this.close();
+    });
     const save = actions.createEl("button", {
       cls: "pl-btn pl-btn-primary",
       text: this.isNew ? "\u6DFB\u52A0\u4EA7\u54C1" : "\u4FDD\u5B58\u4FEE\u6539"
@@ -1478,7 +1544,7 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
   }
   // ---------- 保存 / 取消生命周期 ----------
   async handleSave(saveBtn) {
-    if (this.saving) return;
+    if (this.saving || this.closedByUser) return;
     if (!this.draft.name.trim()) {
       new import_obsidian3.Notice("\u8BF7\u586B\u5199\u4EA7\u54C1\u540D\u79F0");
       if (this.nameInput) this.nameInput.focus();
@@ -1488,6 +1554,7 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
     const oldText = saveBtn.textContent || "";
     saveBtn.disabled = true;
     saveBtn.textContent = "\u4FDD\u5B58\u4E2D\u2026";
+    if (this.cancelBtn) this.cancelBtn.disabled = true;
     try {
       await this.session.idle();
       if (this.uploadErrors.length) {
@@ -1509,13 +1576,17 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
       this.saved = true;
       this.draft = deepClone(candidate);
       new import_obsidian3.Notice(this.isNew ? "\u4EA7\u54C1\u5DF2\u6DFB\u52A0" : "\u4EA7\u54C1\u5DF2\u66F4\u65B0");
-      this.close();
+      if (!this.closedByUser) this.close();
     } catch (e) {
       new import_obsidian3.Notice("\u4FDD\u5B58\u5931\u8D25\uFF1A" + (e instanceof Error ? e.message : String(e)));
     } finally {
       this.saving = false;
       saveBtn.disabled = false;
       saveBtn.textContent = oldText;
+      if (this.cancelBtn) this.cancelBtn.disabled = false;
+      if (this.closedByUser && !this.saved) {
+        void this.cancelSession();
+      }
     }
   }
   async cancelSession() {
@@ -1534,8 +1605,11 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
     }
   }
   onClose() {
+    this.closedByUser = true;
     this.contentEl.empty();
-    if (!this.saved) void this.cancelSession();
+    if (this.saved) return;
+    if (this.saving) return;
+    void this.cancelSession();
   }
   // ---------- 上传 ----------
   async uploadLocalFiles(files, btn, applyOne) {
