@@ -1,0 +1,299 @@
+import { ENUMS, FACES } from '../types';
+import type { FaceImages, PriceRow, Product, Sku } from '../types';
+
+export function uid(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+export function emptyRow(): PriceRow {
+  return {
+    qty: 1,
+    redLine: 0,
+    coupon: 0,
+    discount: 0.8,
+    tmallPrice: 0,
+    shipping: 15,
+    commission: 0.05,
+    overrides: {},
+  };
+}
+
+export function emptySku(): Sku {
+  return {
+    id: uid(),
+    spec: '',
+    code: '',
+    barcode: '',
+    supplyPrice: 0,
+    rows: [emptyRow()],
+  };
+}
+
+// Q8：新建产品默认零个 SKU，手动添加
+export function emptyProduct(): Product {
+  return {
+    id: uid(),
+    name: '',
+    description: '',
+    status: '在售',
+    images: emptyImages(),
+    video: '',
+    priority: '',
+    category: '',
+    brand: '',
+    shelfLife: '',
+    form: '',
+    unit: '',
+    audience: '',
+    usage: '',
+    symptom: '',
+    effect: '',
+    ingredient: '',
+    dosage: '',
+    skus: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+export function emptyImages(): FaceImages {
+  const images = {} as FaceImages;
+  FACES.forEach((f) => {
+    images[f.key] = [];
+  });
+  return images;
+}
+
+export function normalizeFaceImages(val: unknown): string[] {
+  if (Array.isArray(val)) {
+    const out: string[] = [];
+    val.forEach((v) => {
+      if (typeof v === 'string') {
+        const s = v.trim();
+        if (s && !out.includes(s)) out.push(s);
+      }
+    });
+    return out;
+  }
+  if (typeof val === 'string') {
+    const s = val.trim();
+    if (s) return [s];
+  }
+  return [];
+}
+
+export function normalizeImages(raw: unknown): FaceImages {
+  const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const out = {} as FaceImages;
+  FACES.forEach((f) => {
+    out[f.key] = normalizeFaceImages(src[f.key]);
+  });
+  return out;
+}
+
+export function collectProductMediaPaths(p: Product): string[] {
+  const out: string[] = [];
+  FACES.forEach((f) => {
+    (p.images[f.key] || []).forEach((v) => {
+      if (v && !out.includes(v)) out.push(v);
+    });
+  });
+  if (p.video) out.push(p.video);
+  return out;
+}
+
+// 读取一个 old/current 产品对象中的旧标签文本（仅迁移时使用）
+export function readLegacyTags(raw: Record<string, unknown>): string[] {
+  if (!Array.isArray(raw.tags)) return [];
+  return raw.tags.filter((t): t is string => typeof t === 'string');
+}
+
+export function pickTag(tags: string[], candidates: string[]): string {
+  for (const c of candidates) {
+    if (tags.includes(c)) return c;
+  }
+  return '';
+}
+
+export function pickSpecs(tags: string[]): string[] {
+  return tags.filter((t) => /\d+\s*(粒|片|包|克|g|ml|条|袋|支|盒|锭)/i.test(t));
+}
+
+// 旧数据状态迁移规则：任一 SKU 在售 -> 在售，其次取首个有效旧状态，默认在售
+export function deriveStatusFromSkus(rawSkus: unknown): string {
+  if (!Array.isArray(rawSkus)) return '';
+  const valid: string[] = [];
+  rawSkus.forEach((s) => {
+    if (s && typeof s === 'object') {
+      const st = (s as Record<string, unknown>).status;
+      if (typeof st === 'string' && ['在售', '下架'].includes(st.trim())) valid.push(st.trim());
+    }
+  });
+  if (valid.includes('在售')) return '在售';
+  return valid[0] || '';
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function cloneOverrides(raw: unknown): PriceRow['overrides'] {
+  if (!isObject(raw)) return {};
+  try {
+    return JSON.parse(JSON.stringify(raw)) as PriceRow['overrides'];
+  } catch {
+    return {};
+  }
+}
+
+export function normalizeRow(raw: unknown): PriceRow {
+  const base = emptyRow();
+  const src = isObject(raw) ? raw : {};
+  const numOr = (v: unknown, fallback: number): number => {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : fallback;
+    if (typeof v === 'string' && v.trim() !== '') {
+      const n = Number.parseFloat(v.replace(/,/g, ''));
+      return Number.isFinite(n) ? n : fallback;
+    }
+    return fallback;
+  };
+  const row: PriceRow = {
+    qty: numOr(src.qty, base.qty),
+    redLine: numOr(src.redLine, base.redLine),
+    coupon: numOr(src.coupon, base.coupon),
+    discount: numOr(src.discount, base.discount),
+    tmallPrice: numOr(src.tmallPrice, base.tmallPrice),
+    shipping: numOr(src.shipping, base.shipping),
+    commission: numOr(src.commission, base.commission),
+    overrides: cloneOverrides(src.overrides),
+  };
+  if (row.qty <= 0) row.qty = 1;
+  return row;
+}
+
+export function normalizeSku(raw: unknown): Sku {
+  const src = isObject(raw) ? raw : {};
+  const id = typeof src.id === 'string' && src.id ? src.id : uid();
+  const rows = Array.isArray(src.rows) && src.rows.length ? src.rows.map(normalizeRow) : [emptyRow()];
+  return {
+    id,
+    spec: typeof src.spec === 'string' ? src.spec : '',
+    code: typeof src.code === 'string' ? src.code : '',
+    barcode: typeof src.barcode === 'string' ? src.barcode : '',
+    supplyPrice: (() => {
+      const v = src.supplyPrice;
+      if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+      if (typeof v === 'string' && v.trim() !== '') {
+        const n = Number.parseFloat(v.replace(/,/g, ''));
+        return Number.isFinite(n) ? n : 0;
+      }
+      return 0;
+    })(),
+    rows,
+  };
+}
+
+/**
+ * 当前格式归一化（普通读取/编辑/导入当前版本）：不做旧标签回填。
+ * - skus 显式为数组（含空数组）时原样保留，空数组代表零 SKU。
+ * - 缺少 skus 数组（非当前格式）时视为零 SKU，由迁移层处理旧格式。
+ */
+export function normalizeCurrentProduct(raw: unknown): Product {
+  const src = isObject(raw) ? raw : {};
+  const base = emptyProduct();
+  const str = (k: keyof Product): string =>
+    typeof src[k] === 'string' ? (src[k] as string) : '';
+
+  let skus: Sku[];
+  if (Array.isArray(src.skus)) {
+    skus = src.skus.map(normalizeSku);
+  } else {
+    skus = [];
+  }
+
+  let status = typeof src.status === 'string' ? src.status.trim() : '';
+  if (!status) status = deriveStatusFromSkus(src.skus) || '在售';
+
+  return {
+    id: typeof src.id === 'string' && src.id ? src.id : base.id,
+    name: str('name'),
+    description: str('description'),
+    status,
+    images: normalizeImages(src.images),
+    video: str('video'),
+    priority: str('priority'),
+    category: str('category'),
+    brand: str('brand'),
+    shelfLife: str('shelfLife'),
+    form: str('form'),
+    unit: str('unit'),
+    audience: str('audience'),
+    usage: str('usage'),
+    symptom: str('symptom'),
+    effect: str('effect'),
+    ingredient: str('ingredient'),
+    dosage: str('dosage'),
+    skus,
+    createdAt: typeof src.createdAt === 'number' && Number.isFinite(src.createdAt) ? src.createdAt : base.createdAt,
+    updatedAt: typeof src.updatedAt === 'number' && Number.isFinite(src.updatedAt) ? src.updatedAt : base.updatedAt,
+  };
+}
+
+/**
+ * 旧格式迁移归一化（仅 storage/migration 调用）：
+ * - 显式填写值优先，旧 tags 仅用于补缺；
+ * - 缺少 skus 时检查旧字段（spec/code/barcode）与标签，有规格证据才生成 SKU，否则零 SKU；
+ * - 已有 SKU 的编码、件数档和历史公式特例 overrides 完整保留；
+ * - 状态：显式产品状态优先；否则按旧 SKU 状态规则推导；再否则旧标签；默认在售。
+ */
+export function normalizeLegacyProduct(raw: unknown): Product {
+  const src = isObject(raw) ? raw : {};
+  const tags = readLegacyTags(src);
+  const explicit = (k: string): string => (typeof src[k] === 'string' ? (src[k] as string).trim() : '');
+
+  const p = normalizeCurrentProduct({ ...src, status: '', skus: [] });
+
+  // 属性：显式优先，旧标签补缺
+  const attrKeys = ['priority', 'category', 'brand', 'form', 'unit', 'audience', 'usage'] as const;
+  attrKeys.forEach((key) => {
+    const explicitVal = explicit(key);
+    (p as unknown as Record<string, string>)[key] = explicitVal || pickTag(tags, ENUMS[key] || []);
+  });
+  // 其他文本属性（symptom/effect/ingredient/dosage/shelfLife）保留显式值
+  (['shelfLife', 'symptom', 'effect', 'ingredient', 'dosage'] as const).forEach((k) => {
+    (p as unknown as Record<string, string>)[k] = explicit(k);
+  });
+
+  // 状态：显式 -> 旧 SKU 规则 -> 旧标签 -> 默认
+  const explicitStatus = explicit('status');
+  p.status =
+    explicitStatus ||
+    deriveStatusFromSkus(src.skus) ||
+    pickTag(tags, ENUMS.status || []) ||
+    '在售';
+
+  // SKU：显式数组（含空数组）原样保留；缺失时检查旧字段与标签
+  if (Array.isArray(src.skus)) {
+    p.skus = src.skus.map(normalizeSku);
+  } else {
+    const specs = pickSpecs(tags);
+    if (specs.length) {
+      p.skus = specs.map((spec) => ({ ...emptySku(), spec }));
+    } else {
+      const oldSpec = explicit('spec');
+      const oldCode = explicit('code');
+      const oldBarcode = explicit('barcode');
+      if (oldSpec || oldCode || oldBarcode) {
+        const s = emptySku();
+        s.spec = oldSpec;
+        s.code = oldCode;
+        s.barcode = oldBarcode;
+        p.skus = [s];
+      } else {
+        p.skus = [];
+      }
+    }
+  }
+
+  return normalizeCurrentProduct(p);
+}
