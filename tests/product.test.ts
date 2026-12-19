@@ -200,6 +200,17 @@ describe('M2 旧数据兼容：显式优先、标签补缺、混合状态、幂�
     expect(p.status).toBe('在售');
     expect(p.images.front).toEqual([]);
   });
+
+  it('P0：标准化遇到异常 SKU 结构直接抛错，不静默清空', () => {
+    expect(() => normalizeCurrentProduct({ name: 'x', skus: { bad: true } })).toThrow(/SKU/);
+    expect(() => normalizeCurrentProduct({ name: 'x', skus: ['bad'] })).toThrow(/SKU/);
+    expect(() => normalizeCurrentProduct({ name: 'x', skus: [{ id: 's', rows: 'bad' }] })).toThrow(/件数档/);
+    expect(() => normalizeCurrentProduct({ name: 'x', skus: [{ id: 's' }] })).toThrow(/件数档/);
+    expect(() => normalizeLegacyProduct({ name: 'x', tags: ['36粒'], skus: 'oops' })).toThrow(/SKU/);
+    expect(() => normalizeLegacyProduct({ name: 'x', tags: ['36粒'], skus: [{ rows: 'bad' }] })).toThrow(/件数档/);
+    // 合法零 SKU 不受影响
+    expect(normalizeCurrentProduct({ name: 'x', skus: [] }).skus).toEqual([]);
+  });
 });
 
 void emptyRow;
