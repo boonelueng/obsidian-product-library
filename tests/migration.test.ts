@@ -92,6 +92,59 @@ describe('M3 / B1 数据加载与迁移', () => {
     expect(await io.read(DATA)).toBe(content);
   });
 
+  it('P0：当前版本异常 SKU 结构在标准化前被拒绝，不静默清空、不备份、不改写', async () => {
+    const baseProduct = { id: 'p1', name: '坏数据产品', status: '在售' };
+    const badCases: Array<[string, unknown]> = [
+      ['skus 是对象', { ...baseProduct, skus: { broken: true } }],
+      ['skus 是 null', { ...baseProduct, skus: null }],
+      ['skus 是字符串', { ...baseProduct, skus: 'oops' }],
+      ['缺少 skus', { ...baseProduct }],
+      ['SKU 不是对象', { ...baseProduct, skus: ['bad-sku'] }],
+      ['SKU 缺少件数档', { ...baseProduct, skus: [{ id: 's1', code: 'c1' }] }],
+      ['件数档不是数组', { ...baseProduct, skus: [{ id: 's1', rows: 'bad' }] }],
+      ['件数档元素不是对象', { ...baseProduct, skus: [{ id: 's1', rows: ['bad'] }] }],
+    ];
+    for (const [label, product] of badCases) {
+      const content = JSON.stringify({ schemaVersion: SCHEMA_VERSION, products: [product], viewMode: 'masonry' });
+      const io = new MemIO({ [DATA]: content });
+      const res = await loadAndMigrate(io, DATA, BACKUPS);
+      expect(res.status, label).toBe('error');
+      expect(res.error, label).toContain('数据文件结构损坏');
+      expect(res.data, label).toBeUndefined();
+      expect(await io.read(DATA), label).toBe(content); // 原文保持不变
+      expect(await io.listFiles(BACKUPS), label).toEqual([]); // 不产生备份/不迁移
+    }
+  });
+
+  it('P0：当前版本合法零 SKU（skus: []）仍正常加载', async () => {
+    const content = JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      products: [{ id: 'z1', name: '零 SKU', status: '在售', skus: [] }],
+      viewMode: 'grid',
+    });
+    const io = new MemIO({ [DATA]: content });
+    const res = await loadAndMigrate(io, DATA, BACKUPS);
+    expect(res.status).toBe('ok');
+    expect(res.data?.products[0].skus).toEqual([]);
+    expect(await io.listFiles(BACKUPS)).toEqual([]);
+    expect(await io.read(DATA)).toBe(content);
+  });
+
+  it('P0：旧版异常 skus 数据同样拒绝，不被旧标签推断结果覆盖', async () => {
+    const badLegacy = [
+      { id: 'l1', name: '旧坏数据', tags: ['A', '36粒'], skus: { bad: true } },
+      { id: 'l2', name: '旧坏数据2', tags: ['A', '36粒'], skus: ['not-object'] },
+      { id: 'l3', name: '旧坏数据3', tags: ['A', '36粒'], skus: [{ id: 's1', rows: 'bad' }] },
+    ];
+    const content = JSON.stringify({ products: badLegacy, viewMode: 'masonry' });
+    const io = new MemIO({ [DATA]: content });
+    const res = await loadAndMigrate(io, DATA, BACKUPS);
+    expect(res.status).toBe('error');
+    expect(res.error).toContain('数据文件结构损坏');
+    expect(await io.read(DATA)).toBe(content);
+    expect(await io.listFiles(BACKUPS)).toEqual([]);
+  });
+
   it('备份写入失败：停止迁移，原文不变', async () => {
     const io = new MemIO({ [DATA]: fixtureText });
     io.failWrite = (p) => p.startsWith(BACKUPS);
