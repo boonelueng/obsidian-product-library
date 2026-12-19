@@ -1544,6 +1544,12 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
       cls: "pl-btn pl-btn-primary",
       text: this.isNew ? "\u6DFB\u52A0\u4EA7\u54C1" : "\u4FDD\u5B58\u4FEE\u6539"
     });
+    save.title = "Ctrl / \u2318 + Enter";
+    this.scope.register(["Mod"], "Enter", (evt) => {
+      if (evt.isComposing) return;
+      save.click();
+      return false;
+    });
     save.addEventListener("click", () => {
       void this.handleSave(save);
     });
@@ -1801,6 +1807,14 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
 var ProductLibraryView = class extends import_obsidian4.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
+    this.groups = [
+      { key: "status", label: "\u72B6\u6001" },
+      { key: "priority", label: "\u4F18\u5148\u7EA7" },
+      { key: "category", label: "\u54C1\u7C7B" },
+      { key: "brand", label: "\u54C1\u724C" },
+      { key: "form", label: "\u5242\u578B" },
+      { key: "audience", label: "\u4EBA\u7FA4" }
+    ];
     this.query = "";
     this.filter = emptyFilter();
     this.grid = null;
@@ -1831,23 +1845,32 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
   buildToolbar() {
     const bar = this.contentEl.createEl("div", { cls: "pl-toolbar" });
     const title = bar.createEl("div", { cls: "pl-toolbar-title" });
-    title.createEl("span", { cls: "pl-toolbar-icon", text: "\u25A6" });
+    (0, import_obsidian4.setIcon)(title.createEl("span", { cls: "pl-toolbar-icon" }), "library-big");
     title.createEl("span", { text: "\u4EA7\u54C1\u5E93" });
-    this.countEl = title.createEl("span", { cls: "pl-count" });
+    this.countEl = title.createEl("span", { cls: "pl-count", attr: { "aria-live": "polite" } });
     const actions = bar.createEl("div", { cls: "pl-toolbar-actions" });
     const search = actions.createEl("input", {
-      type: "text",
+      type: "search",
       cls: "pl-search",
-      attr: { placeholder: "\u641C\u7D22\u540D\u79F0 / \u63CF\u8FF0 / \u54C1\u724C / \u7F16\u7801\u2026" }
+      attr: { "aria-label": "\u641C\u7D22\u4EA7\u54C1", placeholder: "\u641C\u7D22\u4EA7\u54C1\u3001\u54C1\u724C\u6216\u7F16\u7801\u2026" }
     });
+    this.search = search;
     search.value = this.query;
+    search.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.isComposing || !search.value) return;
+      event.preventDefault();
+      event.stopPropagation();
+      search.value = "";
+      this.query = "";
+      this.renderStage();
+    });
     search.addEventListener("input", () => {
       this.query = search.value.trim();
       this.renderStage();
     });
-    const addBtn = actions.createEl("button", { cls: "pl-btn pl-btn-primary", text: "+ \u65B0\u589E\u4EA7\u54C1" });
+    const addBtn = title.createEl("button", { cls: "pl-btn pl-btn-primary", text: "+ \u65B0\u589E\u4EA7\u54C1" });
     addBtn.addEventListener("click", () => this.openEditor(null));
-    this.filterBtn = actions.createEl("button", { cls: "pl-btn", text: "\u2691 \u7B5B\u9009" });
+    this.filterBtn = actions.createEl("button", { cls: "pl-btn", text: "\u7B5B\u9009" });
     this.filterBtn.addEventListener("click", (e) => this.showFilterMenu(e));
     const modes = actions.createEl("div", { cls: "pl-mode-group" });
     const modeDefs = [
@@ -1858,15 +1881,20 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     modeDefs.forEach((m) => {
       const b = modes.createEl("button", {
         cls: "pl-mode-btn" + (this.viewMode === m.key ? " is-active" : ""),
-        attr: { title: m.label + "\u6A21\u5F0F" }
+        attr: { title: m.label + "\u6A21\u5F0F", "aria-label": m.label + "\u6A21\u5F0F", "aria-pressed": String(this.viewMode === m.key) }
       });
       b.createEl("span", { cls: "pl-mode-icon", text: m.icon });
       b.createEl("span", { cls: "pl-mode-label", text: m.label });
       b.addEventListener("click", () => {
+        if (this.viewMode === m.key) return;
         this.viewMode = m.key;
         void this.plugin.repository.setViewMode(m.key);
-        modes.querySelectorAll(".pl-mode-btn").forEach((el) => el.removeClass("is-active"));
+        modes.querySelectorAll(".pl-mode-btn").forEach((el) => {
+          el.removeClass("is-active");
+          el.setAttribute("aria-pressed", "false");
+        });
         b.addClass("is-active");
+        b.setAttribute("aria-pressed", "true");
         this.renderStage();
       });
     });
@@ -1874,24 +1902,40 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     exportBtn.addEventListener("click", (e) => this.showExportMenu(e));
     const more = actions.createEl("button", { cls: "pl-btn", text: "\u22EE", attr: { title: "\u66F4\u591A" } });
     more.addEventListener("click", (e) => this.showMoreMenu(e));
-    this.updateFilterIndicator();
+    this.chips = bar.createEl("div", { cls: "pl-filters" });
   }
   updateFilterIndicator() {
+    this.chips.empty();
+    for (const { key, label } of this.groups) {
+      const value = this.filter[key];
+      if (!value) continue;
+      const chip = this.chips.createEl("button", {
+        cls: "pl-filter-chip",
+        text: label + " \xB7 " + value + " \xD7",
+        attr: { "aria-label": "\u79FB\u9664" + label + "\u7B5B\u9009 " + value }
+      });
+      chip.addEventListener("click", () => {
+        var _a;
+        this.filter[key] = "";
+        this.renderStage();
+        (_a = this.filterBtn) == null ? void 0 : _a.focus();
+      });
+    }
+    if (isFilterActive(this.filter)) {
+      this.chips.createEl("button", { cls: "pl-clear", text: "\u6E05\u9664\u7B5B\u9009" }).onclick = () => {
+        var _a;
+        this.filter = emptyFilter();
+        this.renderStage();
+        (_a = this.filterBtn) == null ? void 0 : _a.focus();
+      };
+    }
     if (this.filterBtn) this.filterBtn.toggleClass("is-filtered", isFilterActive(this.filter));
   }
   showFilterMenu(evt) {
     const menu = new import_obsidian4.Menu();
     const products = this.plugin.repository.data.products;
-    const groups = [
-      { key: "status", enumKey: "status", label: "\u72B6\u6001" },
-      { key: "priority", enumKey: "priority", label: "\u4F18\u5148\u7EA7" },
-      { key: "category", enumKey: "category", label: "\u54C1\u7C7B" },
-      { key: "brand", enumKey: "brand", label: "\u54C1\u724C" },
-      { key: "form", enumKey: "form", label: "\u5242\u578B" },
-      { key: "audience", enumKey: "audience", label: "\u4EBA\u7FA4" }
-    ];
-    groups.forEach((g) => {
-      const options = collectFilterOptions(products, g.key, ENUMS[g.enumKey] || []);
+    this.groups.forEach((g) => {
+      const options = collectFilterOptions(products, g.key, ENUMS[g.key] || []);
       const activeKey = compareKey(this.filter[g.key]);
       menu.addItem((item) => item.setTitle(g.label).setDisabled(true));
       if (!options.length) {
@@ -1950,9 +1994,6 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       new import_obsidian4.Notice("\u8F7D\u5165\u793A\u4F8B\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
     }
   }
-  productMatches(p) {
-    return productMatchesAttributes(p, this.filter);
-  }
   getFiltered() {
     return filterProducts(this.plugin.repository.data.products, this.filter, this.query);
   }
@@ -1984,8 +2025,15 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       });
       empty.createEl("div", {
         cls: "pl-empty-desc",
-        text: "\u70B9\u51FB\u300C+ \u65B0\u589E\u4EA7\u54C1\u300D\u5F00\u59CB\u5F55\u5165\uFF0C\u6216\u8C03\u6574\u7B5B\u9009\u6761\u4EF6\u3002"
+        text: hasFilter ? "\u8BD5\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\uFF0C\u6216\u6E05\u7A7A\u6761\u4EF6\u67E5\u770B\u5168\u90E8\u4EA7\u54C1\u3002" : "\u5148\u6DFB\u52A0\u4EA7\u54C1\u540D\u79F0\uFF0C\u7A0D\u540E\u518D\u8865\u5145\u56FE\u7247\u548C\u4EF7\u683C\u3002"
       });
+      empty.createEl("button", { cls: "pl-btn pl-btn-primary", text: hasFilter ? "\u67E5\u770B\u5168\u90E8\u4EA7\u54C1" : "\u65B0\u589E\u4EA7\u54C1" }).onclick = () => {
+        if (!hasFilter) return this.openEditor(null);
+        this.query = this.search.value = "";
+        this.filter = emptyFilter();
+        this.renderStage();
+        this.search.focus();
+      };
       return;
     }
     products.forEach((p) => this.renderCard(p));
@@ -2062,6 +2110,7 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       const info = media.createEl("span", { cls: "pl-gallery-info" });
       const show = () => {
         const it = gallery[idx];
+        img.alt = product.name + " \xB7 " + it.label;
         img.src = resolveSrc(this.app, it.src);
         info.setText(`${it.label} ${idx + 1}/${total}`);
       };
@@ -2099,19 +2148,8 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     if (skuCount) media.createEl("span", { cls: "pl-badge", text: `${skuCount} SKU` });
     if (rowCount) media.createEl("span", { cls: "pl-badge pl-badge-rows", text: `${rowCount} \u6863` });
     if (product.video) media.createEl("span", { cls: "pl-badge pl-badge-video", text: "\u25B6 \u89C6\u9891" });
-    const overlay = media.createEl("div", { cls: "pl-card-overlay" });
-    const edit = overlay.createEl("button", { cls: "pl-overlay-btn", text: "\u7F16\u8F91" });
-    edit.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.openEditor(product);
-    });
-    const del = overlay.createEl("button", { cls: "pl-overlay-btn pl-overlay-del", text: "\u5220\u9664" });
-    del.addEventListener("click", (e) => {
-      e.stopPropagation();
-      void this.deleteProduct(product);
-    });
     const body = card.createEl("div", { cls: "pl-card-body" });
-    body.createEl("div", { cls: "pl-card-name", text: product.name || "\u672A\u547D\u540D\u4EA7\u54C1" });
+    body.createEl("button", { cls: "pl-card-name", text: product.name || "\u672A\u547D\u540D\u4EA7\u54C1" });
     const meta = body.createEl("div", { cls: "pl-card-meta" });
     [product.status, product.priority, product.category, product.brand, product.form, product.audience].filter(Boolean).forEach((v, i) => {
       meta.createEl("span", {
@@ -2120,6 +2158,17 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       });
     });
     this.renderPrice(body, product);
+    const tools = body.createEl("div", { cls: "pl-card-tools" });
+    const edit = tools.createEl("button", { cls: "pl-tools-btn", text: "\u7F16\u8F91" });
+    edit.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.openEditor(product);
+    });
+    const del = tools.createEl("button", { cls: "pl-tools-btn pl-tools-del", text: "\u5220\u9664" });
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      void this.deleteProduct(product);
+    });
     card.addEventListener("click", () => this.openDetail(product));
     card.addEventListener("contextmenu", (e) => {
       const menu = new import_obsidian4.Menu();

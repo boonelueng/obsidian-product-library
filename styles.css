@@ -7,6 +7,7 @@
 .pl-root {
   --pl-gap: var(--size-4-3, 12px);
   --pl-radius: var(--radius-s, 4px);
+  container: library / inline-size;
   overflow-x: hidden;
 }
 
@@ -16,8 +17,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--size-4-2, 8px);
-  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  gap: 12px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--background-modifier-border);
   position: sticky;
   top: 0;
@@ -28,12 +29,12 @@
   display: flex;
   align-items: center;
   gap: var(--size-4-2, 8px);
-  font-size: var(--font-ui-medium);
+  font-size: var(--font-ui-large, 17px);
   font-weight: var(--font-semibold, 600);
   color: var(--text-normal);
   white-space: nowrap;
 }
-.pl-toolbar-icon { color: var(--text-accent); font-size: 1.1em; }
+.pl-toolbar-icon { display: flex; color: var(--text-accent); font-size: 1.1em; }
 .pl-count {
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-normal, 400);
@@ -47,7 +48,7 @@
   gap: var(--size-4-2, 8px);
 }
 .pl-search {
-  flex: 0 1 220px;
+  flex: 1 1 200px;
   min-width: 120px;
   background-color: var(--background-modifier-form-field);
   color: var(--text-normal);
@@ -103,7 +104,7 @@
 .pl-mode-group {
   display: inline-flex;
   border: 1px solid var(--background-modifier-border);
-  border-radius: var(--pl-radius);
+  border-radius: 8px;
   overflow: hidden;
 }
 .pl-mode-btn {
@@ -135,7 +136,7 @@
 
 /* 卡片模式 = Pinterest 响应式瀑布流 */
 .pl-stage[data-mode='masonry'] {
-  column-count: 4;
+  columns: 4 250px;
   column-gap: var(--pl-gap);
 }
 .pl-stage[data-mode='masonry'] .pl-card {
@@ -150,7 +151,7 @@
 /* 网格模式 = 等高卡片网格 */
 .pl-stage[data-mode='grid'] {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
   gap: var(--pl-gap);
   align-items: start;
 }
@@ -181,19 +182,19 @@
 .pl-stage[data-mode='list'] .pl-card-body { flex: 1; min-width: 0; }
 /* ---------- 产品卡片 ---------- */
 .pl-card {
-  background-color: var(--background-primary-alt);
+  background-color: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m, 6px);
+  border-radius: 12px;
   overflow: hidden;
-  box-shadow: var(--shadow-s);
+  box-shadow: none;
   transition: transform var(--animation-duration, 120ms) ease,
     box-shadow var(--animation-duration, 120ms) ease,
     border-color var(--animation-duration, 120ms) ease;
 }
 .pl-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-1px);
   border-color: var(--interactive-accent);
-  box-shadow: var(--shadow-l);
+  box-shadow: var(--shadow-s);
 }
 .pl-card-media {
   position: relative;
@@ -240,36 +241,7 @@
   background-color: var(--text-accent);
   color: var(--background-primary);
 }
-.pl-card-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: var(--size-4-2, 8px);
-  padding: var(--size-4-2, 8px);
-  background: linear-gradient(to top, var(--background-primary-alt) 0%, transparent 60%);
-  opacity: 0;
-  transition: opacity var(--animation-duration, 120ms) ease;
-}
-.pl-card:hover .pl-card-overlay { opacity: 1; }
-.pl-overlay-btn {
-  padding: var(--size-2-1, 3px) var(--size-4-3, 12px);
-  font-size: var(--font-ui-smaller);
-  color: var(--text-on-accent);
-  background-color: var(--interactive-accent);
-  border: none;
-  border-radius: var(--pl-radius);
-  cursor: pointer;
-  transition: background-color var(--animation-duration, 100ms) ease;
-}
-.pl-overlay-btn:hover { background-color: var(--interactive-accent-hover); }
-.pl-overlay-del { background-color: var(--text-error); }
-.pl-overlay-del:hover { filter: brightness(1.1); }
-
-.pl-card-body {
-  padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
-}
+.pl-card-body { display: flex; flex-direction: column; gap: 6px; padding: 14px; min-width: 0; }
 .pl-card-name {
   font-size: var(--font-ui-medium);
   font-weight: var(--font-semibold, 600);
@@ -314,7 +286,7 @@
 .pl-chip-empty { font-size: var(--font-ui-smaller); color: var(--text-faint); font-style: italic; }
 
 /* ---------- 编辑器弹窗 ---------- */
-.pl-editor { min-width: min(680px, 90vw); max-height: 82vh; overflow-y: auto; }
+.pl-editor { min-width: 0; max-height: 82vh; overflow-y: auto; }
 .pl-field { margin-bottom: var(--size-4-4, 16px); }
 .pl-field-label {
   display: block;
@@ -420,10 +392,14 @@
 .pl-media-input-row input { flex: 1; }
 .pl-media-input-row .pl-face-pick { align-self: center; white-space: nowrap; }
 .pl-editor-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--background-primary);
+  z-index: 5;
   display: flex;
   justify-content: flex-end;
   gap: var(--size-4-2, 8px);
-  padding-top: var(--size-4-2, 8px);
+  padding-block: 12px;
   border-top: 1px solid var(--background-modifier-border);
 }
 
@@ -616,19 +592,17 @@
 }
 
 @media (max-width: 1000px) {
-  .pl-stage[data-mode='masonry'] { column-count: 2; }
   .pl-face-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
-  .pl-stage[data-mode='masonry'] { column-count: 1; }
   .pl-toolbar { position: static; }
-  .pl-mode-label { display: none; }
+
   .pl-search { flex-basis: 100%; }
 }
 
 /* ---------- 明细弹窗 ---------- */
 .pl-detail {
-  min-width: min(860px, 92vw);
+  min-width: 0;
   max-height: 86vh;
   overflow-y: auto;
 }
@@ -824,7 +798,7 @@
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.pl-card-overlay { z-index: 3; }
+
 
 /* ---------- 首页卡片：逐 SKU 价格 ---------- */
 .pl-price-sku-list {
@@ -877,4 +851,42 @@
   font-weight: var(--font-semibold, 600);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* 以工作区分栏宽度为准 */
+.pl-toolbar-title, .pl-toolbar-actions { width: 100%; min-width: 0; }
+.pl-toolbar-title .pl-btn { margin-inline-start: auto; }
+.pl-count { background: var(--background-secondary); border-radius: 20px; padding: 3px 9px; font-variant-numeric: tabular-nums; }
+.pl-root .pl-search, .pl-toolbar .pl-btn, .pl-editor-actions .pl-btn { height: 34px; border-radius: 8px; padding-inline: 12px; }
+.pl-mode-group .pl-mode-btn { height: 32px; border-radius: 0; box-shadow: none; }
+.pl-filters { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.pl-filters:empty { display: none; }
+.pl-filters button, .pl-card-tools button { box-shadow: none; font-size: var(--font-ui-small); }
+.pl-filters .pl-filter-chip { color: var(--text-accent); background: var(--background-secondary); border-radius: 18px; max-width: 100%; height: auto; min-height: 30px; white-space: normal; overflow-wrap: anywhere; }
+.pl-filters .pl-clear, .pl-card-tools button { background: transparent; color: var(--text-muted); }
+.pl-stage:has(> .pl-empty) { display: block; columns: auto; }
+.pl-card-body button.pl-card-name { display: block; height: auto; width: 100%; white-space: normal; text-align: start; padding: 0; background: transparent; box-shadow: none; border: none; }
+.pl-card-name:hover { color: var(--text-accent); }
+.pl-card-tools { margin-top: auto; border-top: 1px solid var(--background-modifier-border); padding-top: 6px; display: flex; justify-content: space-between; flex-wrap: wrap; }
+.pl-card-tools button:hover { background: var(--background-modifier-hover); color: var(--text-accent); }
+.pl-card-tools .pl-tools-del:hover { color: var(--text-error); }
+.pl-root :is(button,input):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.modal:has(.pl-editor), .modal:has(.pl-detail) { width: min(940px, 95vw); }
+@container library (max-width: 760px) {
+  .pl-root .pl-toolbar { padding: 10px; gap: 8px; }
+  .pl-mode-label { display: none; }
+  .pl-toolbar-actions { gap: 5px; }
+  .pl-toolbar-actions .pl-btn, .pl-mode-group .pl-mode-btn { padding-inline: 8px; }
+}
+@container library (max-width: 540px) {
+  .pl-root .pl-search { flex-basis: 100%; }
+  .pl-root .pl-toolbar { position: static; }
+  .pl-stage[data-mode='list'] .pl-card-media { min-width: 0; width: 32%; }
+  .pl-stage[data-mode='list'] .pl-card-body { padding: 9px; }
+}
+@media (pointer: coarse) {
+  .pl-card-tools button, .pl-toolbar button, .pl-editor-actions button, .pl-root .pl-media-nav { min-height: 40px; min-width: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-root .pl-card, .pl-root .pl-card:hover, .pl-root .pl-card .pl-card-media img { transition: none; transform: none; }
 }

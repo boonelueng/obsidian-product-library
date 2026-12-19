@@ -285,6 +285,12 @@ export class ProductEditorModal extends Modal {
       cls: 'pl-btn pl-btn-primary',
       text: this.isNew ? '添加产品' : '保存修改',
     });
+    save.title = 'Ctrl / ⌘ + Enter';
+    this.scope.register(['Mod'], 'Enter', (evt) => {
+      if (evt.isComposing) return;
+      save.click();
+      return false;
+    });
     save.addEventListener('click', () => {
       void this.handleSave(save);
     });

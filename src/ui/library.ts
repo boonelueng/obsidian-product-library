@@ -1,5 +1,5 @@
 import { checkProductData } from '../storage/migration';
-import { ItemView, Menu, Notice, type WorkspaceLeaf } from 'obsidian';
+import { setIcon, ItemView, Menu, Notice, type WorkspaceLeaf } from 'obsidian';
 import {
   ENUMS,
   FACES,
@@ -13,7 +13,7 @@ import {
   emptyFilter,
   filterProducts,
   isFilterActive,
-  productMatchesAttributes,
+  type AttributeFilterKey,
 } from '../domain/filter';
 import { calcRow, fmt } from '../domain/pricing';
 import {
@@ -45,6 +45,16 @@ interface GalleryItem {
 export class ProductLibraryView extends ItemView {
   private plugin: PluginHost;
   private viewMode: ViewMode;
+  private readonly groups: Array<{ key: AttributeFilterKey; label: string }> = [
+    { key: 'status', label: '状态' },
+    { key: 'priority', label: '优先级' },
+    { key: 'category', label: '品类' },
+    { key: 'brand', label: '品牌' },
+    { key: 'form', label: '剂型' },
+    { key: 'audience', label: '人群' },
+  ];
+  private chips!: HTMLElement;
+  private search!: HTMLInputElement;
   private query = '';
   private filter: FilterState = emptyFilter();
   private grid: HTMLElement | null = null;
@@ -84,26 +94,35 @@ export class ProductLibraryView extends ItemView {
   private buildToolbar(): void {
     const bar = this.contentEl.createEl('div', { cls: 'pl-toolbar' });
     const title = bar.createEl('div', { cls: 'pl-toolbar-title' });
-    title.createEl('span', { cls: 'pl-toolbar-icon', text: '▦' });
+    setIcon(title.createEl('span', { cls: 'pl-toolbar-icon' }), 'library-big');
     title.createEl('span', { text: '产品库' });
-    this.countEl = title.createEl('span', { cls: 'pl-count' });
+    this.countEl = title.createEl('span', { cls: 'pl-count', attr: { 'aria-live': 'polite' } });
 
     const actions = bar.createEl('div', { cls: 'pl-toolbar-actions' });
     const search = actions.createEl('input', {
-      type: 'text',
+      type: 'search',
       cls: 'pl-search',
-      attr: { placeholder: '搜索名称 / 描述 / 品牌 / 编码…' },
+      attr: { 'aria-label': '搜索产品', placeholder: '搜索产品、品牌或编码…' },
     });
+    this.search = search;
     search.value = this.query;
+    search.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || event.isComposing || !search.value) return;
+      event.preventDefault();
+      event.stopPropagation();
+      search.value = '';
+      this.query = '';
+      this.renderStage();
+    });
     search.addEventListener('input', () => {
       this.query = search.value.trim();
       this.renderStage();
     });
 
-    const addBtn = actions.createEl('button', { cls: 'pl-btn pl-btn-primary', text: '+ 新增产品' });
+    const addBtn = title.createEl('button', { cls: 'pl-btn pl-btn-primary', text: '+ 新增产品' });
     addBtn.addEventListener('click', () => this.openEditor(null));
 
-    this.filterBtn = actions.createEl('button', { cls: 'pl-btn', text: '⚑ 筛选' });
+    this.filterBtn = actions.createEl('button', { cls: 'pl-btn', text: '筛选' });
     this.filterBtn.addEventListener('click', (e) => this.showFilterMenu(e));
 
     const modes = actions.createEl('div', { cls: 'pl-mode-group' });
@@ -115,15 +134,17 @@ export class ProductLibraryView extends ItemView {
     modeDefs.forEach((m) => {
       const b = modes.createEl('button', {
         cls: 'pl-mode-btn' + (this.viewMode === m.key ? ' is-active' : ''),
-        attr: { title: m.label + '模式' },
+        attr: { title: m.label + '模式', 'aria-label': m.label + '模式', 'aria-pressed': String(this.viewMode === m.key) },
       });
       b.createEl('span', { cls: 'pl-mode-icon', text: m.icon });
       b.createEl('span', { cls: 'pl-mode-label', text: m.label });
       b.addEventListener('click', () => {
+        if (this.viewMode === m.key) return;
         this.viewMode = m.key;
         void this.plugin.repository.setViewMode(m.key);
-        modes.querySelectorAll('.pl-mode-btn').forEach((el) => el.removeClass('is-active'));
+        modes.querySelectorAll('.pl-mode-btn').forEach((el) => { el.removeClass('is-active'); el.setAttribute('aria-pressed', 'false'); });
         b.addClass('is-active');
+        b.setAttribute('aria-pressed', 'true');
         this.renderStage();
       });
     });
@@ -133,26 +154,39 @@ export class ProductLibraryView extends ItemView {
 
     const more = actions.createEl('button', { cls: 'pl-btn', text: '⋮', attr: { title: '更多' } });
     more.addEventListener('click', (e) => this.showMoreMenu(e));
-    this.updateFilterIndicator();
+    this.chips = bar.createEl('div', { cls: 'pl-filters' });
   }
 
   private updateFilterIndicator(): void {
+    this.chips.empty();
+    for (const { key, label } of this.groups) {
+      const value = this.filter[key];
+      if (!value) continue;
+      const chip = this.chips.createEl('button', {
+        cls: 'pl-filter-chip', text: label + ' · ' + value + ' ×',
+        attr: { 'aria-label': '移除' + label + '筛选 ' + value },
+      });
+      chip.addEventListener('click', () => {
+        this.filter[key] = '';
+        this.renderStage();
+        this.filterBtn?.focus();
+      });
+    }
+    if (isFilterActive(this.filter)) {
+      this.chips.createEl('button', { cls: 'pl-clear', text: '清除筛选' }).onclick = () => {
+        this.filter = emptyFilter();
+        this.renderStage();
+        this.filterBtn?.focus();
+      };
+    }
     if (this.filterBtn) this.filterBtn.toggleClass('is-filtered', isFilterActive(this.filter));
   }
 
   private showFilterMenu(evt: MouseEvent): void {
     const menu = new Menu();
     const products = this.plugin.repository.data.products;
-    const groups: Array<{ key: keyof FilterState; enumKey: string; label: string }> = [
-      { key: 'status', enumKey: 'status', label: '状态' },
-      { key: 'priority', enumKey: 'priority', label: '优先级' },
-      { key: 'category', enumKey: 'category', label: '品类' },
-      { key: 'brand', enumKey: 'brand', label: '品牌' },
-      { key: 'form', enumKey: 'form', label: '剂型' },
-      { key: 'audience', enumKey: 'audience', label: '人群' },
-    ];
-    groups.forEach((g) => {
-      const options = collectFilterOptions(products, g.key as never, ENUMS[g.enumKey] || []);
+    this.groups.forEach((g) => {
+      const options = collectFilterOptions(products, g.key, ENUMS[g.key] || []);
       const activeKey = compareKey(this.filter[g.key]);
       menu.addItem((item) => item.setTitle(g.label).setDisabled(true));
       if (!options.length) {
@@ -221,10 +255,6 @@ export class ProductLibraryView extends ItemView {
     }
   }
 
-  private productMatches(p: Product): boolean {
-    return productMatchesAttributes(p, this.filter);
-  }
-
   private getFiltered(): Product[] {
     return filterProducts(this.plugin.repository.data.products, this.filter, this.query);
   }
@@ -258,8 +288,15 @@ export class ProductLibraryView extends ItemView {
       });
       empty.createEl('div', {
         cls: 'pl-empty-desc',
-        text: '点击「+ 新增产品」开始录入，或调整筛选条件。',
+        text: hasFilter ? '试试其他关键词，或清空条件查看全部产品。' : '先添加产品名称，稍后再补充图片和价格。',
       });
+      empty.createEl('button', { cls: 'pl-btn pl-btn-primary', text: hasFilter ? '查看全部产品' : '新增产品' }).onclick = () => {
+        if (!hasFilter) return this.openEditor(null);
+        this.query = this.search.value = '';
+        this.filter = emptyFilter();
+        this.renderStage();
+        this.search.focus();
+      };
       return;
     }
     products.forEach((p) => this.renderCard(p));
@@ -341,6 +378,7 @@ export class ProductLibraryView extends ItemView {
       const info = media.createEl('span', { cls: 'pl-gallery-info' });
       const show = (): void => {
         const it = gallery[idx];
+        img.alt = product.name + ' · ' + it.label;
         img.src = resolveSrc(this.app, it.src);
         info.setText(`${it.label} ${idx + 1}/${total}`);
       };
@@ -380,20 +418,8 @@ export class ProductLibraryView extends ItemView {
     if (rowCount) media.createEl('span', { cls: 'pl-badge pl-badge-rows', text: `${rowCount} 档` });
     if (product.video) media.createEl('span', { cls: 'pl-badge pl-badge-video', text: '▶ 视频' });
 
-    const overlay = media.createEl('div', { cls: 'pl-card-overlay' });
-    const edit = overlay.createEl('button', { cls: 'pl-overlay-btn', text: '编辑' });
-    edit.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.openEditor(product);
-    });
-    const del = overlay.createEl('button', { cls: 'pl-overlay-btn pl-overlay-del', text: '删除' });
-    del.addEventListener('click', (e) => {
-      e.stopPropagation();
-      void this.deleteProduct(product);
-    });
-
     const body = card.createEl('div', { cls: 'pl-card-body' });
-    body.createEl('div', { cls: 'pl-card-name', text: product.name || '未命名产品' });
+    body.createEl('button', { cls: 'pl-card-name', text: product.name || '未命名产品' });
 
     const meta = body.createEl('div', { cls: 'pl-card-meta' });
     [product.status, product.priority, product.category, product.brand, product.form, product.audience]
@@ -406,6 +432,18 @@ export class ProductLibraryView extends ItemView {
       });
 
     this.renderPrice(body, product);
+
+    const tools = body.createEl('div', { cls: 'pl-card-tools' });
+    const edit = tools.createEl('button', { cls: 'pl-tools-btn', text: '编辑' });
+    edit.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openEditor(product);
+    });
+    const del = tools.createEl('button', { cls: 'pl-tools-btn pl-tools-del', text: '删除' });
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void this.deleteProduct(product);
+    });
 
     card.addEventListener('click', () => this.openDetail(product));
     card.addEventListener('contextmenu', (e) => {
