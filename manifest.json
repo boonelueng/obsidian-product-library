@@ -1,9 +1,9 @@
 {
   "id": "product-library",
   "name": "产品库 Product Library",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "minAppVersion": "1.4.0",
-  "description": "产品资料库：产品含多个 SKU × 件数档，恢复优先级/品类/品牌/规格/编码/条码等表格字段，按 T:AG 公式实时计算价格与利润；支持筛选、卡片/列表/网格展示、多图上传与首页手动切换查看各面图片、卡片逐 SKU 价格、列表内编辑保存、导出 CSV 表格，主题自适应。",
+  "description": "产品资料库（v1.3 重构）：TypeScript 源码构建；产品支持零个或多个 SKU × 件数档，产品属性手动填写，多图上传与首页手动切换，逐 SKU 价格，按 T:AM 公式计算，筛选/搜索/导出 38 列 CSV，数据版本化迁移与备份。",
   "author": "",
   "authorUrl": "",
   "isDesktopOnly": false
