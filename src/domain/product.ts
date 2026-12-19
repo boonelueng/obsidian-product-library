@@ -193,13 +193,70 @@ export function normalizeSku(raw: unknown): Sku {
   };
 }
 
+export interface RawShapeOptions {
+  /** 当前格式要求必须存在 skus 数组；旧格式允许缺少（由旧字段/标签推断） */
+  requireSkus: boolean;
+  /** 当前格式要求每个 SKU 必须带件数档数组；旧格式允许缺失 */
+  requireRows: boolean;
+  labelPrefix?: string;
+}
+
+/**
+ * 标准化前的原始结构校验：
+ * - 明确区分合法零 SKU（skus: []）与损坏数据（skus 缺失/非数组、SKU 非对象、件数档非数组等）。
+ * - 发现损坏返回错误信息，由调用方拒绝加载/迁移，绝不静默清空。
+ */
+export function validateRawProductShape(raw: unknown, opts: RawShapeOptions): string | null {
+  if (!isObject(raw)) return `${opts.labelPrefix || '产品'}记录不是对象`;
+  const label =
+    (typeof raw.id === 'string' && raw.id) ||
+    (typeof raw.name === 'string' && raw.name) ||
+    '未知产品';
+  const prefix = `${opts.labelPrefix || '产品'} ${label}`;
+  if (!('skus' in raw)) {
+    if (opts.requireSkus) return `${prefix} 缺少 SKU 列表（数据损坏；合法零 SKU 应为空数组）`;
+    return null;
+  }
+  if (!Array.isArray(raw.skus)) {
+    return `${prefix} 的 SKU 列表不是数组（数据损坏）`;
+  }
+  for (let i = 0; i < raw.skus.length; i++) {
+    const sku = raw.skus[i];
+    if (!isObject(sku)) return `${prefix} 的第 ${i + 1} 个 SKU 不是对象（数据损坏）`;
+    if ('rows' in sku) {
+      if (!Array.isArray(sku.rows)) {
+        return `${prefix} 的第 ${i + 1} 个 SKU 件数档不是数组（数据损坏）`;
+      }
+      for (let j = 0; j < sku.rows.length; j++) {
+        if (!isObject(sku.rows[j])) {
+          return `${prefix} 的第 ${i + 1} 个 SKU 第 ${j + 1} 个件数档不是对象（数据损坏）`;
+        }
+      }
+    } else if (opts.requireRows) {
+      return `${prefix} 的第 ${i + 1} 个 SKU 缺少件数档数组（数据损坏）`;
+    }
+  }
+  return null;
+}
+
+export function validateRawProducts(products: unknown[], opts: RawShapeOptions): string | null {
+  for (const raw of products) {
+    const err = validateRawProductShape(raw, opts);
+    if (err) return err;
+  }
+  return null;
+}
+
 /**
  * 当前格式归一化（普通读取/编辑/导入当前版本）：不做旧标签回填。
  * - skus 显式为数组（含空数组）时原样保留，空数组代表零 SKU。
- * - 缺少 skus 数组（非当前格式）时视为零 SKU，由迁移层处理旧格式。
+ * - skus 非数组 / SKU 结构损坏时抛出异常，不静默清空。
+ * - 缺少 skus 属性仅允许空白对象（内部/兼容构造），由迁移层负责旧格式。
  */
 export function normalizeCurrentProduct(raw: unknown): Product {
   const src = isObject(raw) ? raw : {};
+  const shapeError = validateRawProductShape(src, { requireSkus: false, requireRows: true });
+  if (shapeError) throw new Error(shapeError);
   const base = emptyProduct();
   const str = (k: keyof Product): string =>
     typeof src[k] === 'string' ? (src[k] as string) : '';
@@ -248,6 +305,13 @@ export function normalizeCurrentProduct(raw: unknown): Product {
  */
 export function normalizeLegacyProduct(raw: unknown): Product {
   const src = isObject(raw) ? raw : {};
+  // 旧格式允许缺少 skus，但只要 skus 存在就必须是数组且结构合法，避免损坏数据被标签补缺覆盖
+  const shapeError = validateRawProductShape(src, {
+    requireSkus: false,
+    requireRows: false,
+    labelPrefix: '旧数据产品',
+  });
+  if (shapeError) throw new Error(shapeError);
   const tags = readLegacyTags(src);
   const explicit = (k: string): string => (typeof src[k] === 'string' ? (src[k] as string).trim() : '');
 
