@@ -100,40 +100,9 @@ export async function loadAndMigrate(
     };
   }
 
-  if (!isRecord(parsed) || !Array.isArray(parsed.products)) {
-    return { status: 'error', error: '数据文件结构损坏：缺少 products 数组' };
-  }
-
-  let version: number;
-  if (parsed.schemaVersion === undefined) {
-    version = 0;
-  } else if (
-    typeof parsed.schemaVersion === 'number' &&
-    Number.isInteger(parsed.schemaVersion) &&
-    parsed.schemaVersion >= 0
-  ) {
-    version = parsed.schemaVersion;
-  } else {
-    return { status: 'error', error: '数据文件结构损坏：schemaVersion 非法' };
-  }
-
-  if (version > SCHEMA_VERSION) {
-    return {
-      status: 'error',
-      error: `数据版本 ${version} 高于当前插件支持的版本 ${SCHEMA_VERSION}，已停止加载并拒绝覆盖`,
-    };
-  }
-
-  const rawProducts = parsed.products;
-
-  // 标准化前先校验原始结构：区分合法零 SKU（skus: []）与损坏 SKU 数据
-  const rawShapeError = validateRawProducts(rawProducts, {
-    requireSkus: version === SCHEMA_VERSION,
-    requireRows: version === SCHEMA_VERSION,
-  });
-  if (rawShapeError) {
-    return { status: 'error', error: `数据文件结构损坏：${rawShapeError}` };
-  }
+  const checked = checkProductData(parsed);
+  if (checked.status === 'error') return checked;
+  const { version, products: rawProducts, viewMode } = checked;
 
   if (version === SCHEMA_VERSION) {
     let products: Product[];
@@ -146,7 +115,7 @@ export async function loadAndMigrate(
     if (invalid) return { status: 'error', error: `数据文件结构损坏：${invalid}` };
     return {
       status: 'ok',
-      data: { schemaVersion: SCHEMA_VERSION, products, viewMode: normalizeViewMode(parsed.viewMode) },
+      data: { schemaVersion: SCHEMA_VERSION, products, viewMode: viewMode },
     };
   }
 
@@ -162,7 +131,7 @@ export async function loadAndMigrate(
   const candidate: PluginData = {
     schemaVersion: SCHEMA_VERSION,
     products: candidateProducts,
-    viewMode: normalizeViewMode(parsed.viewMode),
+    viewMode: viewMode,
   };
   const invalid = validateProducts(candidate.products);
   if (invalid) return { status: 'error', error: `迁移结果校验失败：${invalid}` };
@@ -256,4 +225,45 @@ function joinPath(dir: string, name: string): string {
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+export function checkProductData(parsed: unknown):
+  | { status: 'error'; error: string }
+  | { status: 'valid'; version: number; products: unknown[]; viewMode: ViewMode } {
+  if (!isRecord(parsed) || !Array.isArray(parsed.products)) {
+    return { status: 'error', error: '数据文件结构损坏：缺少 products 数组' };
+  }
+
+  let version: number;
+  if (parsed.schemaVersion === undefined) {
+    version = 0;
+  } else if (
+    typeof parsed.schemaVersion === 'number' &&
+    Number.isInteger(parsed.schemaVersion) &&
+    parsed.schemaVersion >= 0
+  ) {
+    version = parsed.schemaVersion;
+  } else {
+    return { status: 'error', error: '数据文件结构损坏：schemaVersion 非法' };
+  }
+
+  if (version > SCHEMA_VERSION) {
+    return {
+      status: 'error',
+      error: `数据版本 ${version} 高于当前插件支持的版本 ${SCHEMA_VERSION}，已停止加载并拒绝覆盖`,
+    };
+  }
+
+  const rawProducts = parsed.products;
+
+  // 标准化前先校验原始结构：区分合法零 SKU（skus: []）与损坏 SKU 数据
+  const rawShapeError = validateRawProducts(rawProducts, {
+    requireSkus: version === SCHEMA_VERSION,
+    requireRows: version === SCHEMA_VERSION,
+  });
+  if (rawShapeError) {
+    return { status: 'error', error: `数据文件结构损坏：${rawShapeError}` };
+  }
+
+  return { status: 'valid', version, products: rawProducts, viewMode: normalizeViewMode(parsed.viewMode) };
 }

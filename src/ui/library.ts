@@ -1,3 +1,4 @@
+import { checkProductData } from '../storage/migration';
 import { ItemView, Menu, Notice, type WorkspaceLeaf } from 'obsidian';
 import {
   ENUMS,
@@ -495,15 +496,16 @@ export class ProductLibraryView extends ItemView {
         void (async () => {
           try {
             const parsed = JSON.parse(String(reader.result)) as unknown;
-            const list = Array.isArray(parsed)
-              ? parsed
-              : parsed && typeof parsed === 'object' && Array.isArray((parsed as { products?: unknown }).products)
-                ? (parsed as { products: unknown[] }).products
-                : [];
-            const incoming = list.map((raw) => {
-              const p = normalizeLegacyProduct(raw);
+            const checked = checkProductData(Array.isArray(parsed) ? { products: parsed } : parsed);
+            if (checked.status === 'error') {
+              new Notice('导入失败：' + checked.error);
+              return;
+            }
+            const normalize = checked.version === 0 ? normalizeLegacyProduct : normalizeCurrentProduct;
+            const incoming = checked.products.map((raw) => {
+              const p = normalize(raw);
               if (!p.id || String(p.id).startsWith('sample-')) p.id = uid();
-              return normalizeCurrentProduct(p);
+              return p;
             });
             const ok = await this.plugin.repository.importProducts(incoming);
             if (!ok) {

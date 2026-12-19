@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION } from '../src/types';
-import { BACKUP_NAME_RE, loadAndMigrate } from '../src/storage/migration';
+import { BACKUP_NAME_RE, checkProductData, loadAndMigrate } from '../src/storage/migration';
 import { MemIO } from './helpers/memio';
 
 const DATA = 'vault/.obsidian/plugins/product-library/data.json';
@@ -236,4 +236,15 @@ describe('M3 / B1 数据加载与迁移', () => {
     // 删除失败 -> 文件可能多于 5，但数据已成功迁移
     expect(JSON.parse(await io.read(DATA)).schemaVersion).toBe(SCHEMA_VERSION);
   });
+});
+
+it('导入前整批拒绝损坏的 SKU、缺失的当前版 SKU 或未来版本，允许零 SKU 与旧数据', () => {
+  const valid = { id: 'a', name: 'A', skus: [] };
+  const current = { schemaVersion: SCHEMA_VERSION, products: [valid] };
+  expect(checkProductData(current).status).toBe('valid');
+  expect(checkProductData({ products: [{ name: 'legacy' }] }).status).toBe('valid');
+  expect(checkProductData({ products: [valid, { id: 'b', skus: {} }] }).status).toBe('error');
+  expect(checkProductData({ ...current, products: [{ id: 'a' }] }).status).toBe('error');
+  expect(checkProductData({ ...current, schemaVersion: SCHEMA_VERSION + 1 }).status).toBe('error');
+  expect(checkProductData({}).status).toBe('error');
 });

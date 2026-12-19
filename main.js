@@ -509,31 +509,9 @@ async function loadAndMigrate(io, dataPath, backupsDir, options = {}) {
       error: `\u6570\u636E\u6587\u4EF6\u635F\u574F\uFF08JSON \u65E0\u6CD5\u89E3\u6790\uFF09\uFF1A${errorMessage(e)}`
     };
   }
-  if (!isRecord(parsed) || !Array.isArray(parsed.products)) {
-    return { status: "error", error: "\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A\u7F3A\u5C11 products \u6570\u7EC4" };
-  }
-  let version;
-  if (parsed.schemaVersion === void 0) {
-    version = 0;
-  } else if (typeof parsed.schemaVersion === "number" && Number.isInteger(parsed.schemaVersion) && parsed.schemaVersion >= 0) {
-    version = parsed.schemaVersion;
-  } else {
-    return { status: "error", error: "\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1AschemaVersion \u975E\u6CD5" };
-  }
-  if (version > SCHEMA_VERSION) {
-    return {
-      status: "error",
-      error: `\u6570\u636E\u7248\u672C ${version} \u9AD8\u4E8E\u5F53\u524D\u63D2\u4EF6\u652F\u6301\u7684\u7248\u672C ${SCHEMA_VERSION}\uFF0C\u5DF2\u505C\u6B62\u52A0\u8F7D\u5E76\u62D2\u7EDD\u8986\u76D6`
-    };
-  }
-  const rawProducts = parsed.products;
-  const rawShapeError = validateRawProducts(rawProducts, {
-    requireSkus: version === SCHEMA_VERSION,
-    requireRows: version === SCHEMA_VERSION
-  });
-  if (rawShapeError) {
-    return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${rawShapeError}` };
-  }
+  const checked = checkProductData(parsed);
+  if (checked.status === "error") return checked;
+  const { version, products: rawProducts, viewMode } = checked;
   if (version === SCHEMA_VERSION) {
     let products;
     try {
@@ -545,7 +523,7 @@ async function loadAndMigrate(io, dataPath, backupsDir, options = {}) {
     if (invalid2) return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${invalid2}` };
     return {
       status: "ok",
-      data: { schemaVersion: SCHEMA_VERSION, products, viewMode: normalizeViewMode(parsed.viewMode) }
+      data: { schemaVersion: SCHEMA_VERSION, products, viewMode }
     };
   }
   let candidateProducts;
@@ -559,7 +537,7 @@ async function loadAndMigrate(io, dataPath, backupsDir, options = {}) {
   const candidate = {
     schemaVersion: SCHEMA_VERSION,
     products: candidateProducts,
-    viewMode: normalizeViewMode(parsed.viewMode)
+    viewMode
   };
   const invalid = validateProducts(candidate.products);
   if (invalid) return { status: "error", error: `\u8FC1\u79FB\u7ED3\u679C\u6821\u9A8C\u5931\u8D25\uFF1A${invalid}` };
@@ -640,6 +618,34 @@ function joinPath(dir, name) {
 }
 function errorMessage(e) {
   return e instanceof Error ? e.message : String(e);
+}
+function checkProductData(parsed) {
+  if (!isRecord(parsed) || !Array.isArray(parsed.products)) {
+    return { status: "error", error: "\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A\u7F3A\u5C11 products \u6570\u7EC4" };
+  }
+  let version;
+  if (parsed.schemaVersion === void 0) {
+    version = 0;
+  } else if (typeof parsed.schemaVersion === "number" && Number.isInteger(parsed.schemaVersion) && parsed.schemaVersion >= 0) {
+    version = parsed.schemaVersion;
+  } else {
+    return { status: "error", error: "\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1AschemaVersion \u975E\u6CD5" };
+  }
+  if (version > SCHEMA_VERSION) {
+    return {
+      status: "error",
+      error: `\u6570\u636E\u7248\u672C ${version} \u9AD8\u4E8E\u5F53\u524D\u63D2\u4EF6\u652F\u6301\u7684\u7248\u672C ${SCHEMA_VERSION}\uFF0C\u5DF2\u505C\u6B62\u52A0\u8F7D\u5E76\u62D2\u7EDD\u8986\u76D6`
+    };
+  }
+  const rawProducts = parsed.products;
+  const rawShapeError = validateRawProducts(rawProducts, {
+    requireSkus: version === SCHEMA_VERSION,
+    requireRows: version === SCHEMA_VERSION
+  });
+  if (rawShapeError) {
+    return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${rawShapeError}` };
+  }
+  return { status: "valid", version, products: rawProducts, viewMode: normalizeViewMode(parsed.viewMode) };
 }
 
 // src/ui/library.ts
@@ -2195,11 +2201,16 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
         void (async () => {
           try {
             const parsed = JSON.parse(String(reader.result));
-            const list = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" && Array.isArray(parsed.products) ? parsed.products : [];
-            const incoming = list.map((raw) => {
-              const p = normalizeLegacyProduct(raw);
+            const checked = checkProductData(Array.isArray(parsed) ? { products: parsed } : parsed);
+            if (checked.status === "error") {
+              new import_obsidian4.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + checked.error);
+              return;
+            }
+            const normalize = checked.version === 0 ? normalizeLegacyProduct : normalizeCurrentProduct;
+            const incoming = checked.products.map((raw) => {
+              const p = normalize(raw);
               if (!p.id || String(p.id).startsWith("sample-")) p.id = uid();
-              return normalizeCurrentProduct(p);
+              return p;
             });
             const ok = await this.plugin.repository.importProducts(incoming);
             if (!ok) {
