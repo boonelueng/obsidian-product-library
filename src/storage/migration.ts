@@ -1,6 +1,10 @@
 import { SCHEMA_VERSION, VIEW_MODES } from '../types';
 import type { PluginData, Product, ViewMode } from '../types';
-import { normalizeCurrentProduct, normalizeLegacyProduct } from '../domain/product';
+import {
+  normalizeCurrentProduct,
+  normalizeLegacyProduct,
+  validateRawProducts,
+} from '../domain/product';
 
 export interface MigrationIO {
   exists(path: string): Promise<boolean>;
@@ -122,8 +126,22 @@ export async function loadAndMigrate(
 
   const rawProducts = parsed.products;
 
+  // 标准化前先校验原始结构：区分合法零 SKU（skus: []）与损坏 SKU 数据
+  const rawShapeError = validateRawProducts(rawProducts, {
+    requireSkus: version === SCHEMA_VERSION,
+    requireRows: version === SCHEMA_VERSION,
+  });
+  if (rawShapeError) {
+    return { status: 'error', error: `数据文件结构损坏：${rawShapeError}` };
+  }
+
   if (version === SCHEMA_VERSION) {
-    const products = rawProducts.map(normalizeCurrentProduct);
+    let products: Product[];
+    try {
+      products = rawProducts.map(normalizeCurrentProduct);
+    } catch (e) {
+      return { status: 'error', error: `数据文件结构损坏：${errorMessage(e)}` };
+    }
     const invalid = validateProducts(products);
     if (invalid) return { status: 'error', error: `数据文件结构损坏：${invalid}` };
     return {
