@@ -100,8 +100,10 @@ describe('E1 导出 38 列与零 SKU 行', () => {
     expect(skuRows.map((r) => r[20])).toEqual(['20', '20', '20', '20']);
     // 天猫售价列 28（0-based 27）
     expect(skuRows.map((r) => r[27])).toEqual(['90', '180', '120', '240']);
-    // 编码为 C1 的行 35 最终差额应有值
-    expect(skuRows[0][34]).not.toBe('');
+    // 手填之前，原计算列均为空
+    expect(skuRows[0].slice(28,35)).toEqual(Array(7).fill(''));
+    two.skus[0].rows[0].AM = -17.5;
+    expect(parseCsv(buildExportCsv([two]))[1][34]).toBe('-17.5');
   });
 
   it('零 SKU 产品不生成虚拟 SKU 行', () => {
@@ -146,7 +148,7 @@ describe('E2 CSV 转义与往返', () => {
     p.skus = [s];
     const rows = parseCsv(buildExportCsv([normalizeCurrentProduct(p)]));
     const r = rows[1];
-    // AB 为 0（零折扣），AC/AD 等为 0 数值列允许 0；但空 SKU 场景不写 0 已由零 SKU 用例覆盖
+    expect(r.slice(25, 28)).toEqual(['', '', '0']);
     expect(r).toHaveLength(38);
     expect(r[5]).toBe('');
     expect(r[17]).toBe('1');

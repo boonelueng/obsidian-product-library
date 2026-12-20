@@ -1,6 +1,7 @@
-import { FACES } from '../types';
-import type { Product } from '../types';
-import { calcRow, fmt } from '../domain/pricing';
+import { isCustom } from '../domain/fields';
+import { FACES, PRODUCT_TEXT_FIELDS, type ProductField } from '../types';
+import type { Product, PriceRow, Sku, SkuField } from '../types';
+import { fieldValue, SKU_FIELDS } from '../domain/sku';
 
 export const CSV_HEADERS: string[] = [
   '产品', '状态', '优先级', '品类', '品牌', '规格', '编码', '条形码',
@@ -25,63 +26,61 @@ function facesText(p: Product): string {
 }
 
 /**
- * 统一导出 38 列。
+ * 默认导出 38 列，自定义字段追加在右侧。
  * 零 SKU 产品输出一行产品级数据，规格/编码/条形码（6-8）与件数及价格列（18-35）留空，
  * 不生成虚拟 SKU，不把空价格写成 0。
  * 多 SKU × 多件数档：每个 SKU 的每个件数档一行。
  */
-export function buildExportCsv(products: Product[]): string {
-  const lines: string[] = [CSV_HEADERS.map(csvCell).join(',')];
-
-  products.forEach((p) => {
-    const productHead = [
-      p.name, p.status, p.priority, p.category, p.brand,
-    ];
-    const productTail = [
-      p.shelfLife, p.form, p.unit, p.audience, p.usage, p.symptom, p.effect,
-      p.ingredient, p.dosage,
-    ];
-    const docCols = [p.description, facesText(p), p.video];
-
-    if (!p.skus.length) {
-      // 零 SKU：列 6-8 空、18-35 空
-      const cells = [
-        ...productHead, '', '', '',
-        ...productTail,
-        '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
-        ...docCols,
-      ];
-      lines.push(cells.map(csvCell).join(','));
-      return;
+export function buildExportCsv(products: Product[], fields: ProductField[] = PRODUCT_TEXT_FIELDS, skuFields?: SkuField[]): string {
+  type Column = {
+    label: string;
+    get: (product: Product, sku?: Sku, row?: PriceRow) => unknown;
+  };
+  const fixed = new Map<string, Column['get']>([
+    ['产品', p => p.name], ['描述', p => p.description], ['六面图', facesText], ['视频', p => p.video],
+  ]);
+  const active = (skuFields ?? SKU_FIELDS).filter(f => !f.removed);
+  const columns: Column[] = [];
+  function addSku(f: SkuField, label = f.label) {
+    columns.push({ label, get: (_, sku, row) => {
+      const record = f.scope === 'sku' ? sku : row;
+      return record ? fieldValue(record, f) : null;
+    } });
+  }
+  for (const header of CSV_HEADERS) {
+    const get = fixed.get(header);
+    if (get) {
+      columns.push({ label: header, get });
+      continue;
     }
-
-    p.skus.forEach((sku) => {
-      const rows = sku.rows.length ? sku.rows : [null];
-      rows.forEach((row) => {
-        if (!row) {
-          const cells = [
-            ...productHead, sku.spec, sku.code, sku.barcode,
-            ...productTail,
-            '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
-            ...docCols,
-          ];
-          lines.push(cells.map(csvCell).join(','));
-          return;
-        }
-        const c = calcRow(row, sku);
-        const cells = [
-          ...productHead, sku.spec, sku.code, sku.barcode,
-          ...productTail,
-          row.qty, c.T, fmt(c.U), c.V, c.W, c.X, c.Z, c.AA,
-          fmt(c.AB), fmt(c.AC), c.AD, fmt(c.AE), fmt(c.AF), fmt(c.AG), fmt(c.AH),
-          c.AK, fmt(c.AL), fmt(c.AM),
-          ...docCols,
-        ];
-        lines.push(cells.map(csvCell).join(','));
-      });
-    });
-  });
-
+    const attr = PRODUCT_TEXT_FIELDS.find(f => f.label === header);
+    if (attr) {
+      const field = fields.find(f => f.key === attr.key && !f.removed);
+      if (field) columns.push({ label: field.label, get: p => p[field.key] });
+      continue;
+    }
+    const key = header === '利润含提成推广费' ? 'AG' : SKU_FIELDS.find(f => f.label === header)?.key;
+    const field = active.find(f => f.key === key);
+    if (field) addSku(field, skuFields ? field.label : header);
+  }
+  for (const f of fields) {
+    if (!f.removed && isCustom(f.key)) columns.push({ label: f.label, get: p => p[f.key] });
+  }
+  if (skuFields) for (const f of active) {
+    if (f.kind === 'rate' || f.key.startsWith('extra_')) addSku(f);
+  }
+  const lines = [columns.map(c => csvCell(c.label)).join(',')];
+  for (const p of products) {
+    const append = (sku?: Sku, row?: PriceRow) => {
+      const values = columns.map(c => c.get(p, sku, row));
+      lines.push(values.map(v => csvCell(typeof v === 'string' && /^\s*[=+@-]/.test(v) ? "'" + v : v)).join(','));
+    };
+    if (!p.skus.length) append();
+    for (const sku of p.skus) {
+      if (!sku.rows.length) append(sku);
+      for (const row of sku.rows) append(sku, row);
+    }
+  }
   return '\uFEFF' + lines.join('\r\n');
 }
 

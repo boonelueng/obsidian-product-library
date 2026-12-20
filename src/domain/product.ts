@@ -1,4 +1,6 @@
-import { ENUMS, FACES } from '../types';
+import { enabled, SKU_FIELDS } from './sku';
+import { customValues } from './fields';
+import { PRODUCT_TEXT_FIELDS, ENUMS, FACES, type ProductField } from '../types';
 import type { FaceImages, PriceRow, Product, Sku } from '../types';
 
 export function uid(): string {
@@ -8,12 +10,12 @@ export function uid(): string {
 export function emptyRow(): PriceRow {
   return {
     qty: 1,
-    redLine: 0,
-    coupon: 0,
-    discount: 0.8,
-    tmallPrice: 0,
-    shipping: 15,
-    commission: 0.05,
+    redLine: null,
+    coupon: null,
+    discount: null,
+    tmallPrice: null,
+    shipping: null,
+    commission: null,
     overrides: {},
   };
 }
@@ -24,7 +26,7 @@ export function emptySku(): Sku {
     spec: '',
     code: '',
     barcode: '',
-    supplyPrice: 0,
+    supplyPrice: null,
     rows: [emptyRow()],
   };
 }
@@ -146,50 +148,37 @@ export function cloneOverrides(raw: unknown): PriceRow['overrides'] {
   }
 }
 
+function storedNumber(v: unknown): number | null {
+  if (typeof v === 'string' && v.trim()) v = Number(v.replace(/,/g, ''));
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function extras(src: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(src).filter(([key]) => /^extra_[\w-]+$/.test(key)));
+}
+
 export function normalizeRow(raw: unknown): PriceRow {
-  const base = emptyRow();
   const src = isObject(raw) ? raw : {};
-  const numOr = (v: unknown, fallback: number): number => {
-    if (typeof v === 'number') return Number.isFinite(v) ? v : fallback;
-    if (typeof v === 'string' && v.trim() !== '') {
-      const n = Number.parseFloat(v.replace(/,/g, ''));
-      return Number.isFinite(n) ? n : fallback;
-    }
-    return fallback;
-  };
-  const row: PriceRow = {
-    qty: numOr(src.qty, base.qty),
-    redLine: numOr(src.redLine, base.redLine),
-    coupon: numOr(src.coupon, base.coupon),
-    discount: numOr(src.discount, base.discount),
-    tmallPrice: numOr(src.tmallPrice, base.tmallPrice),
-    shipping: numOr(src.shipping, base.shipping),
-    commission: numOr(src.commission, base.commission),
-    overrides: cloneOverrides(src.overrides),
-  };
-  if (row.qty <= 0) row.qty = 1;
-  return row;
+  const row = emptyRow();
+  const qty = storedNumber(src.qty);
+  if (qty && qty > 0) row.qty = qty;
+  for (const f of SKU_FIELDS) {
+    if (f.scope === 'row' && f.key !== 'qty' && f.key in src) Reflect.set(row, f.key, storedNumber(src[f.key]));
+  }
+  row.overrides = cloneOverrides(src.overrides);
+  return Object.assign(row, extras(src));
 }
 
 export function normalizeSku(raw: unknown): Sku {
   const src = isObject(raw) ? raw : {};
-  const id = typeof src.id === 'string' && src.id ? src.id : uid();
-  const rows = Array.isArray(src.rows) && src.rows.length ? src.rows.map(normalizeRow) : [emptyRow()];
   return {
-    id,
+    ...extras(src),
+    id: typeof src.id === 'string' && src.id ? src.id : uid(),
     spec: typeof src.spec === 'string' ? src.spec : '',
     code: typeof src.code === 'string' ? src.code : '',
     barcode: typeof src.barcode === 'string' ? src.barcode : '',
-    supplyPrice: (() => {
-      const v = src.supplyPrice;
-      if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-      if (typeof v === 'string' && v.trim() !== '') {
-        const n = Number.parseFloat(v.replace(/,/g, ''));
-        return Number.isFinite(n) ? n : 0;
-      }
-      return 0;
-    })(),
-    rows,
+    supplyPrice: storedNumber(src.supplyPrice),
+    rows: Array.isArray(src.rows) && src.rows.length ? src.rows.map(normalizeRow) : [emptyRow()],
   };
 }
 
@@ -273,6 +262,7 @@ export function normalizeCurrentProduct(raw: unknown): Product {
 
   return {
     id: typeof src.id === 'string' && src.id ? src.id : base.id,
+    ...customValues(src),
     name: str('name'),
     description: str('description'),
     status,
@@ -360,4 +350,40 @@ export function normalizeLegacyProduct(raw: unknown): Product {
   }
 
   return normalizeCurrentProduct(p);
+}
+
+export function copySku(sku: Sku): Sku {
+  return { ...sku, id: uid(), rows: sku.rows.map(copyRow) };
+}
+
+export function copyRow(row: PriceRow): PriceRow {
+  return { ...row, overrides: cloneOverrides(row.overrides) };
+}
+
+export function copyProduct(product: Product): Product {
+  const now = Date.now();
+  return {
+    ...product, id: uid(), name: product.name + '（副本）', createdAt: now, updatedAt: now,
+    images: normalizeImages(product.images), skus: product.skus.map(copySku),
+  };
+}
+
+export function missingFields(p: Product, fields: ProductField[] = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS): string[] {
+  const missing: string[] = [];
+  if (!p.name.trim()) missing.push('名称');
+  for (const field of fields) {
+    if ((field.key === 'brand' || field.key === 'category') && !field.removed && !p[field.key].trim()) {
+      missing.push(field.label);
+    }
+  }
+  if (!FACES.some(f => p.images[f.key].length)) missing.push('图片');
+  if (!p.skus.length) missing.push('SKU');
+  const label = (key: string, original: string) => {
+    const f = skuFields.find(f => f.key === key);
+    return f && f.label !== SKU_FIELDS.find(d => d.key === key)?.label ? f.label : original;
+  };
+  if (enabled('code', skuFields) && p.skus.some(s => !s.code.trim())) missing.push(label('code', 'SKU 编码'));
+  if (enabled('supplyPrice', skuFields) && p.skus.some(s => (s.supplyPrice ?? 0) <= 0)) missing.push(label('supplyPrice', '供货价'));
+  if (enabled('tmallPrice', skuFields) && p.skus.some(s => !s.rows.length || s.rows.some(r => (r.tmallPrice ?? 0) <= 0))) missing.push(label('tmallPrice', '售价'));
+  return missing;
 }

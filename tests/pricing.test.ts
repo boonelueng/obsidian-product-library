@@ -1,124 +1,158 @@
-import { describe, expect, it } from 'vitest';
-import { calcRow, fmt, num, roundDown0 } from '../src/domain/pricing';
-import type { PriceRow } from '../src/types';
+import { expect, it, vi } from 'vitest';
+import { copySku, emptyProduct, emptyRow, emptySku, normalizeCurrentProduct } from '../src/domain/product';
+import { displayValue, parseValue, priceWarning, readSkuFields, SKU_FIELDS } from '../src/domain/sku';
+import { checkProductData, createDefaultData, loadAndMigrate, normalizeStoredProduct } from '../src/storage/migration';
+import { filterProducts, emptyFilter } from '../src/domain/filter';
+import { Repository } from '../src/storage/repository';
+import { MemIO } from './helpers/memio';
+import { buildExportCsv, parseCsv } from '../src/export/csv';
+import { sheetLayout, tableLines } from '../src/ui/table';
 
-function row(partial: Partial<PriceRow> = {}): PriceRow {
-  return {
-    qty: 1,
-    redLine: 0,
-    coupon: 0,
-    discount: 0.8,
-    tmallPrice: 0,
-    shipping: 15,
-    commission: 0.05,
-    overrides: {},
-    ...partial,
-  };
-}
+const size = { key: 'extra_size', scope: 'sku', label: '尺寸', kind: 'text' } as const;
+const cost = { key: 'extra_cost', scope: 'row', label: '包装费用', kind: 'number' } as const;
+const get = (key: string) => SKU_FIELDS.find(f => f.key === key)!;
+const fields = [...SKU_FIELDS, size, cost];
+const product = () => ({ ...emptyProduct(), skus: [{ ...emptySku(), extra_size: '090X', rows: [
+  { ...emptyRow(), extra_cost: 0, tmallPrice: 20, AC: 90, AF: 12.5, AG: -1.25, profitRate: -12, afterRate: 0 },
+  { ...emptyRow(), extra_cost: 8, tmallPrice: 30, AF: null },
+] }] });
 
-describe('pricing P1 基准与历史特例', () => {
-  it('基准样例（件数2 红线80 供货20 运税费5 扣点0.05 优惠券10 折扣0.8 天猫售价90）', () => {
-    const c = calcRow(
-      row({ qty: 2, redLine: 80, coupon: 10, discount: 0.8, tmallPrice: 90, shipping: 5, commission: 0.05 }),
-      { supplyPrice: 20 }
-    );
-    expect(c.U).toBe(40);
-    expect(c.AB).toBe(125);
-    expect(c.AC).toBe(49.5);
-    expect(c.AE).toBe(45);
-    expect(c.AF).toBe(40.5);
-    expect(c.AG).toBe(9);
-    expect(c.AH).toBe(22.5);
-    expect(c.AK).toBe(110);
-    expect(c.AL).toBe(15);
-    expect(c.AM).toBe(-75);
-  });
+it('新增档位只有件数，空白、零和负值在保存后保持不同', () => {
+  const blank = emptyRow();
+  expect(blank).toEqual({ qty: 1, shipping: null, coupon: null, redLine: null, tmallPrice: null, discount: null, commission: null, overrides: {} });
+  const p = product();
+  const sku = copySku(p.skus[0]);
+  sku.rows[0].tmallPrice = 0;
+  sku.supplyPrice = 87;
+  const reloaded = normalizeCurrentProduct(JSON.parse(JSON.stringify({ ...p, skus: [sku] })));
+  expect(reloaded.skus[0].rows[0]).toMatchObject({ AC: 90, tmallPrice: 0, AF: 12.5, AG: -1.25, profitRate: -12, afterRate: 0 });
+  expect(reloaded.skus[0].rows[1].AF).toBeNull();
+  expect(p.skus[0].rows[0].tmallPrice).toBe(20);
+  expect(reloaded.skus[0].rows.map(r => r.qty)).toEqual([1, 1]);
+});
 
-  it('零折扣时 AB 为 0，不发生除零', () => {
-    const c = calcRow(row({ qty: 1, discount: 0, tmallPrice: 90, coupon: 10 }), { supplyPrice: 20 });
-    expect(c.AB).toBe(0);
-    expect(c.AK).toBe(0);
-    expect(c.AL).toBe(0);
-    expect(c.AM).toBe(-90);
-    expect(Number.isFinite(c.AB)).toBe(true);
-  });
+it.each([0, 1, 2])('版本 %i 升级与导入均只保留旧输入，原计算列为空，备份逐字一致', async schemaVersion => {
+  const row = { ...emptyRow(), qty: 2, shipping: 15, commission: .05, discount: .8, tmallPrice: 38,
+    AF: 33, AC: 82, profitRate: 50, overrides: { AF: { mode: 'div' } } };
+  const p = { ...emptyProduct(), skus: [{ ...emptySku(), code: '001', supplyPrice: 9, rows: [row] }] };
+  const raw = JSON.stringify({ schemaVersion, products: [p] });
+  const io = new MemIO({ data: raw });
+  const result = await loadAndMigrate(io, 'data', 'backup');
+  expect(result.status).toBe('migrated');
+  expect(await io.read(result.backupPath!)).toBe(raw);
+  const saved = result.data!.products[0];
+  expect(saved).toEqual(normalizeStoredProduct(p, schemaVersion));
+  expect(saved.skus[0].rows[0]).toEqual({ ...emptyRow(), qty: 2, shipping: 15, commission: .05,
+    discount: .8, tmallPrice: 38, overrides: row.overrides });
+  expect((await loadAndMigrate(io, 'data', 'backup')).data).toEqual(result.data);
+});
 
-  it('负值舍入与正负 AM 随 AL 变化', () => {
-    expect(roundDown0(12.9)).toBe(12);
-    expect(roundDown0(-12.9)).toBe(-12);
-    // tmall=-10 coupon=0 discount=0.8 -> AB=-12.5 -> AK=ceil(-11)=-11 -> AL=-1.5 -> AM=8.5
-    const c = calcRow(row({ qty: 1, tmallPrice: -10, coupon: 0, discount: 0.8 }), { supplyPrice: 0 });
-    expect(c.AB).toBe(-12.5);
-    expect(c.AK).toBe(-11);
-    expect(c.AL).toBe(-1.5);
-    expect(c.AM).toBe(8.5);
-  });
+it.each([
+  ['discount', '8折', .8, '8折'], ['discount', '8.5', .85, '8.5折'], ['discount', '10', 1, '10折'],
+  ['commission', '5％', .05, '5%'], ['commission', '7.5', .075, '7.5%'],
+  ['profitRate', '-13.4%', -13.4, '-13.4%'], ['afterRate', '0', 0, '0%'],
+  ['AF', '', null, ''], ['AC', '0', 0, '0'], ['qty', '8', 8, '8'], ['barcode', '001', '001', '001'],
+] as const)('录入 %s 的 %s', (key, input, value, expected) => {
+  const f = get(key);
+  expect(parseValue(input, f)).toBe(value);
+  expect(displayValue({ ...emptyRow(), [key]: value }, f)).toBe(expected);
+});
 
-  it('AF 历史特例 AD/0.8', () => {
-    const c = calcRow(
-      row({ qty: 1, tmallPrice: 90, discount: 0.8, overrides: { AF: { mode: 'div', divisor: 0.8 } } }),
-      { supplyPrice: 20 }
-    );
-    expect(c.AF).toBe(112.5);
-    // 其它列不受影响
-    expect(c.AC).toBe(20 + 15 + 90 * 0.05);
-  });
+it('拦截小数件数、超限折扣、错误后缀和非法数字', () => {
+  for (const s of ['0', '2.5', '-3', '', '3件']) expect(() => parseValue(s, get('qty'))).toThrow();
+  for (const s of ['11折', '-1', '8%', '8折折']) expect(() => parseValue(s, get('discount'))).toThrow();
+  for (const s of ['101%', 'NaN', '1e999', '%', '=5+1']) expect(() => parseValue(s, get('commission'))).toThrow();
+});
 
-  it('AF 特例除数缺省时回退 0.8', () => {
-    const c = calcRow(row({ tmallPrice: 100, overrides: { AF: { mode: 'div' } } }), { supplyPrice: 0 });
-    expect(c.AF).toBe(125);
-  });
+it('两级自定义字段增删改保持原值，重载、复制、筛选、表格和导出同步', async () => {
+  const io = new MemIO();
+  const repo = new Repository(createDefaultData(), data => io.write('data', JSON.stringify(data)));
+  for (const f of [size, cost]) expect(await repo.saveField(f)).toBe(true);
+  await repo.updateProduct(product());
+  const updated = { ...size, label: '外盒尺寸' };
+  expect(await repo.saveField(updated)).toBe(true);
+  expect(await repo.saveField({ ...updated, removed: true })).toBe(true);
+  const { products, skuFields } = repo.data;
+  expect(filterProducts(products, emptyFilter(), '090x', undefined, skuFields)).toHaveLength(0);
+  expect(buildExportCsv(products, undefined, skuFields)).not.toContain('090X');
+  expect(await repo.saveField(updated)).toBe(true);
+  await repo.setViewMode('table');
+  const data = (await loadAndMigrate(io, 'data', 'backup')).data!;
+  expect(filterProducts(data.products, emptyFilter(), '090x', undefined, data.skuFields)).toHaveLength(1);
+  const columns = sheetLayout([], data.skuFields).columns;
+  const lines = tableLines(data.products, [], data.skuFields);
+  expect(lines.map(l => l.cells[columns.indexOf('包装费用')])).toEqual([0, 8]);
+  const csv = parseCsv(buildExportCsv(data.products, data.fields, data.skuFields));
+  expect(csv[1][csv[0].indexOf('外盒尺寸')]).toBe('090X');
+  expect(csv[2][csv[0].indexOf('利润')]).toBe('');
+  expect(csv[1][csv[0].indexOf('利润率')]).toBe('-12');
+  expect(copySku(data.products[0].skus[0]).rows[1].extra_cost).toBe(8);
+  const imported = new Repository(createDefaultData(), async () => {});
+  expect(await imported.importProducts(data.products, data.fields, data.skuFields)).toBe(true);
+  expect(imported.data.skuFields).toEqual(data.skuFields);
+});
 
-  it('AG 历史特例按绝对引用值计算推广费', () => {
-    const c = calcRow(
-      row({
-        qty: 2,
-        tmallPrice: 90,
-        coupon: 10,
-        discount: 0.8,
-        shipping: 5,
-        commission: 0.05,
-        overrides: { AG: { promoRefValue: 50, promoRate: 0.2 } },
-      }),
-      { supplyPrice: 20 }
-    );
-    expect(c.AC).toBe(49.5);
-    expect(c.AG).toBe(90 - 49.5 - 9 - 10);
-  });
+it('移除原利润后停止预警，隐藏价格不造成待定价，重命名保留原依据', () => {
+  const row = { ...emptyRow(), AF: -10 };
+  const renamed = SKU_FIELDS.map(f => f.key === 'AF' ? { ...f, label: '余额' } : f);
+  expect(priceWarning(row, renamed)).toContain('亏损');
+  const removed = renamed.map(f => ['AF', 'tmallPrice'].includes(f.key) ? { ...f, removed: true } : f);
+  expect(priceWarning(row, removed)).toBe('');
+  expect(sheetLayout([], removed).columns).not.toContain('余额');
+});
 
-  it('AG 特例 promoRate 缺省为 25%', () => {
-    const c = calcRow(
-      row({ qty: 2, tmallPrice: 90, coupon: 10, shipping: 5, commission: 0.05, overrides: { AG: { promoRefValue: 50 } } }),
-      { supplyPrice: 20 }
-    );
-    expect(c.AG).toBe(90 - 49.5 - 9 - 12.5);
-  });
+it('拒绝删除规格或件数、重复字段、伪造类型、无定义或跨层级的值', async () => {
+  const write = vi.fn(async () => {});
+  const repo = new Repository({ ...createDefaultData(), skuFields: fields }, write);
+  for (const key of ['spec', 'qty']) expect(await repo.saveField({ ...get(key), removed: true })).toBe(false);
+  for (const label of ['规格', '尺寸', '品牌', '=2+3', ' ']) expect(await repo.saveField({ ...cost, label })).toBe(false);
+  expect(await repo.saveField({ ...cost, kind: 'text' })).toBe(false);
+  expect(await repo.saveField({ key: 'custom_size', label: '尺寸' })).toBe(false);
+  expect(write).not.toHaveBeenCalled();
+  expect(() => readSkuFields([...fields, { ...size, key: '__proto__' }], [])).toThrow();
+  const data = { ...createDefaultData(), products: [product()], skuFields: fields };
+  expect(checkProductData(data).status).toBe('valid');
+  expect(checkProductData({ ...data, skuFields: SKU_FIELDS }).status).toBe('error');
+  for (const invalid of [{ extra_cost: 'abc' }, { extra_size: '跨层' }, { AF: '1x' }, { qty: 1.5 }]) {
+    const p = product();
+    Object.assign(p.skus[0].rows[0], invalid);
+    expect(checkProductData({ ...data, products: [p] }).status).toBe('error');
+  }
+});
 
-  it('AL 历史特例 akMinusAd 且 AM 随 AL 正确变化', () => {
-    const c = calcRow(
-      row({ tmallPrice: 90, coupon: 10, discount: 0.8, overrides: { AL: { mode: 'akMinusAd' } } }),
-      { supplyPrice: 20 }
-    );
-    expect(c.AK).toBe(110);
-    expect(c.AL).toBe(20); // AK - AD = 110 - 90
-    expect(c.AM).toBe(-70); // AL - AD = 20 - 90
-    expect(c.AL).not.toBe(c.AB - c.AK);
-  });
+it('空库切换视图并重启后，仍从完整 JSON 恢复内置字段名称和移除状态', async () => {
+  const io = new MemIO({ data: JSON.stringify({ ...createDefaultData(), viewMode: 'table' }) });
+  const { data } = await loadAndMigrate(io, 'data', 'backup');
+  const repo = new Repository(data!, async () => {});
+  const attrs = data!.fields!.map(f => f.key === 'brand' ? { ...f, label: '品牌名称' } : f);
+  const incoming = fields.map(f => f.key === 'code' ? { ...f, label: '货品编码' }
+    : f.key === 'shipping' ? { ...f, removed: true } : f);
+  expect(await repo.importProducts([product()], attrs, incoming)).toBe(true);
+  expect(repo.data.fields).toEqual(attrs);
+  expect(repo.data.skuFields).toEqual(incoming);
+  expect(await repo.importProducts([], attrs, fields)).toBe(true);
+  expect(repo.data.skuFields).toEqual(incoming);
+});
 
-  it('qty 缺失或为 0 时按 1 处理', () => {
-    const c = calcRow(row({ qty: 0, redLine: 30, tmallPrice: 90 }), { supplyPrice: 10 });
-    expect(c.Y).toBe(1);
-    expect(c.U).toBe(30);
-    expect(c.AE).toBe(90);
-  });
+it('拒绝无法重载的旧档件数，保持原文不动', async () => {
+  const raw = JSON.stringify({ schemaVersion: 2, products: [{ skus: [{ rows: [{ qty: 1.25 }] }] }] });
+  const io = new MemIO({ data: raw });
+  const result = await loadAndMigrate(io, 'data', 'backup');
+  expect(result.status).toBe('error');
+  expect(await io.read('data')).toBe(raw);
+  expect(await io.listFiles('backup')).toEqual([]);
+});
 
-  it('fmt 显示精度与降尾零', () => {
-    expect(fmt(49.5)).toBe('49.5');
-    expect(fmt(40)).toBe('40');
-    expect(fmt(1 / 3)).toBe('0.33');
-    expect(fmt(1.005, 1)).toBe('1');
-    expect(fmt(undefined)).toBe('');
-    expect(num('1,234.5')).toBe(1234.5);
-    expect(num('abc')).toBe(0);
-  });
+it('表格使用折和百分点，CSV 延用小数存储，文本不会执行公式', () => {
+  const sku = { ...emptySku(), extra_size: '=1+1', rows: [{ ...emptyRow(), discount: 0.85, commission: .07, AF: -7.5 }] };
+  const p = { ...emptyProduct(), skus: [sku] };
+  const {columns} = sheetLayout([], fields);
+  const cells = tableLines([p], [], fields)[0].cells;
+  expect(cells[columns.indexOf('单品立减折扣 (折)')]).toBe(8.5);
+  expect(cells[columns.indexOf('平台扣点 (%)')]).toBe(7);
+  const [header, values] = parseCsv(buildExportCsv([p], [], fields));
+  expect(values[header.indexOf('单品立减折扣')]).toBe('0.85');
+  expect(values[header.indexOf('平台扣点')]).toBe('0.07');
+  expect(values[header.indexOf('尺寸')]).toBe("'=1+1");
+  expect(values[header.indexOf('利润')]).toBe('-7.5');
 });

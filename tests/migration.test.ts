@@ -214,11 +214,11 @@ describe('M3 / B1 数据加载与迁移', () => {
     expect(generated).toHaveLength(5);
     // 最新 5 个（1001..1005），最早的 1000 被清理
     expect(generated).toEqual([
-      'data-v0-to-v1-1001.json',
-      'data-v0-to-v1-1002.json',
-      'data-v0-to-v1-1003.json',
-      'data-v0-to-v1-1004.json',
-      'data-v0-to-v1-1005.json',
+      `data-v0-to-v${SCHEMA_VERSION}-1001.json`,
+      `data-v0-to-v${SCHEMA_VERSION}-1002.json`,
+      `data-v0-to-v${SCHEMA_VERSION}-1003.json`,
+      `data-v0-to-v${SCHEMA_VERSION}-1004.json`,
+      `data-v0-to-v${SCHEMA_VERSION}-1005.json`,
     ]);
     // 非插件生成文件保留
     expect(names).toContain('unrelated.json');

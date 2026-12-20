@@ -1,22 +1,17 @@
 import { App, Modal, Notice } from 'obsidian';
 import {
-  CALC_COLS,
   FACES,
   IMAGE_EXT,
   PRODUCT_TEXT_FIELDS,
   VIDEO_EXT,
 } from '../types';
-import type { FaceImages, PriceRow, Product, Sku } from '../types';
+import type { Product, ProductField, SkuField } from '../types';
 import {
-  cloneOverrides,
   emptyProduct,
-  emptyRow,
-  emptySku,
   normalizeCurrentProduct,
   normalizeFaceImages,
-  uid,
 } from '../domain/product';
-import { calcRow, fmt, num } from '../domain/pricing';
+import { SkuEditor } from './sku-editor';
 import { AttachmentSession, type UploadLike } from '../storage/attachments';
 import {
   MediaPickerModal,
@@ -28,6 +23,9 @@ import {
 } from './media';
 
 export interface EditorOptions {
+  isNew?: boolean;
+  fields?: ProductField[];
+  skuFields?: SkuField[];
   onSave: (product: Product) => Promise<boolean>;
   /** 取消编辑时，外部（其它已保存产品）仍引用的附件路径 */
   getExternalRefs?: () => Iterable<string>;
@@ -44,6 +42,7 @@ function deepClone<T>(v: T): T {
 
 export class ProductEditorModal extends Modal {
   private draft: Product;
+  private fields: ProductField[];
   private isNew: boolean;
   private onSave: (product: Product) => Promise<boolean>;
   private getExternalRefs: () => Iterable<string>;
@@ -56,11 +55,14 @@ export class ProductEditorModal extends Modal {
   private closedByUser = false;
   private cancelBtn: HTMLButtonElement | null = null;
   private nameInput: HTMLInputElement | null = null;
-  private skuWrap: HTMLElement | null = null;
+  private skuFields?: SkuField[];
+  private skuEditor?: SkuEditor;
 
   constructor(app: App, product: Product | null, options: EditorOptions) {
     super(app);
-    this.isNew = !product;
+    this.skuFields = options.skuFields;
+    this.fields = options.fields ?? PRODUCT_TEXT_FIELDS;
+    this.isNew = options.isNew ?? !product;
     this.draft = product ? deepClone(normalizeCurrentProduct(product)) : emptyProduct();
     // 编辑旧数据时补齐 face 数组字段
     FACES.forEach((f) => {
@@ -94,19 +96,14 @@ export class ProductEditorModal extends Modal {
       });
     });
 
-    // ---- 产品属性（全部手动填写，无下拉）----
-    this.section('产品属性（表格字段）', (body) => {
+    if (this.fields.length) this.section('产品属性', (body) => {
       const grid = body.createEl('div', { cls: 'pl-form-grid' });
-      PRODUCT_TEXT_FIELDS.forEach((meta) => {
-        this.gridField(grid, meta, (this.draft as unknown as Record<string, unknown>)[meta.key], (v) => {
-          (this.draft as unknown as Record<string, string>)[meta.key] = v;
-        });
-      });
+      this.fields.forEach(meta => this.gridField(grid, meta));
     });
 
     // ---- 媒体 ----
     this.section('图片与视频', (body) => {
-      this.makeField(body, '六面图（每面可上传多张）', (f) => {
+      this.makeField(body, '六面图（可拖入图片，或选中对应区域后粘贴）', (f) => {
         const grid = f.createEl('div', { cls: 'pl-face-grid' });
         FACES.forEach((face) => {
           if (!Array.isArray(this.draft.images[face.key])) {
@@ -127,6 +124,14 @@ export class ProductEditorModal extends Modal {
               const thumb = thumbs.createEl('div', { cls: 'pl-face-thumb' });
               const img = thumb.createEl('img', { attr: { alt: face.label } });
               img.src = resolveSrc(this.app, src);
+              if (idx > 0) {
+                const first = thumb.createEl('button', { cls: 'pl-first', text: '置顶', attr: { title: '设为该面的第一张图' } });
+                first.onclick = () => {
+                  arr.splice(idx, 1);
+                  arr.unshift(src);
+                  renderList();
+                };
+              }
               const rm = thumb.createEl('button', {
                 cls: 'pl-thumb-del',
                 text: '×',
@@ -147,27 +152,44 @@ export class ProductEditorModal extends Modal {
             attr: { accept: 'image/*', multiple: 'multiple' },
           });
           localBtn.addEventListener('click', () => fileInput.click());
-          fileInput.addEventListener('change', () => {
-            const files = Array.from(fileInput.files || []);
-            fileInput.value = '';
-            if (!files.length) return;
-            const valid = files.filter((file) => isSupportedImageFile(file));
-            if (valid.length < files.length) {
-              new Notice('已跳过非图片文件（支持 ' + IMAGE_EXT.join(' / ') + '）');
+          const addImage = (path: string): void => {
+            const images = this.draft.images[face.key];
+            if (!images.includes(path)) images.push(path);
+            renderList();
+          };
+          const upload = (files: File[]): void => {
+            if (this.saving || localBtn.disabled) {
+              new Notice('请等本次上传或保存完成后重试');
+              return;
             }
-            if (!valid.length) return;
-            void this.uploadLocalFiles(valid, localBtn, (path) => {
-              if (!this.draft.images[face.key].includes(path)) this.draft.images[face.key].push(path);
-              renderList();
-            });
+            const valid = files.filter(isSupportedImageFile);
+            if (valid.length < files.length) new Notice('已跳过非图片文件');
+            if (valid.length) void this.uploadLocalFiles(valid, localBtn, addImage);
+          };
+          fileInput.addEventListener('change', () => {
+            upload(Array.from(fileInput.files || []));
+            fileInput.value = '';
           });
-
+          cell.tabIndex = 0;
+          cell.setAttribute('aria-label', face.label + '图片，可拖入或粘贴');
+          cell.addEventListener('dragover', (e) => {
+            if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+          });
+          cell.addEventListener('drop', (e) => {
+            if (!e.dataTransfer?.files.length) return;
+            e.preventDefault();
+            e.stopPropagation();
+            upload(Array.from(e.dataTransfer.files));
+          });
+          cell.addEventListener('paste', (e) => {
+            if (!e.clipboardData?.files.length) return;
+            e.preventDefault();
+            e.stopPropagation();
+            upload(Array.from(e.clipboardData.files));
+          });
           const pick = actions.createEl('button', { cls: 'pl-face-pick', text: '选择仓库图片' });
           pick.addEventListener('click', () => {
-            new MediaPickerModal(this.app, IMAGE_EXT, (path) => {
-              if (!this.draft.images[face.key].includes(path)) this.draft.images[face.key].push(path);
-              renderList();
-            }).open();
+            new MediaPickerModal(this.app, IMAGE_EXT, addImage).open();
           });
 
           const addRow = cell.createEl('div', { cls: 'pl-face-add-row' });
@@ -179,13 +201,12 @@ export class ProductEditorModal extends Modal {
           const commitInput = (): void => {
             const val = input.value.trim();
             if (!val) return;
-            if (!this.draft.images[face.key].includes(val)) this.draft.images[face.key].push(val);
+            addImage(val);
             input.value = '';
-            renderList();
           };
           addBtn.addEventListener('click', commitInput);
           input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !e.isComposing && !e.ctrlKey && !e.metaKey) {
               e.preventDefault();
               commitInput();
             }
@@ -256,19 +277,8 @@ export class ProductEditorModal extends Modal {
       });
     });
 
-    // ---- SKU 与件数档 ----
-    this.section('SKU 与价格档（支持零 SKU、多规格 × 多件数）', (body) => {
-      body.createEl('div', {
-        cls: 'pl-hint',
-        text: 'SKU 以「編碼」区分；每个 SKU 可添加多个件数档，产品允许没有 SKU。价格列自动计算：红线均价＝红线价÷件数，单品宝标价＝(天猫售价＋优惠券)÷折扣，成本＝供货价×件数＋运税费＋天猫售价×平台扣点，天猫均价＝天猫售价÷件数，利润＝天猫售价−成本，利润含提成推广费＝天猫售价−成本−提成−推广费。',
-      });
-      this.skuWrap = body.createEl('div', { cls: 'pl-sku-list' });
-      this.renderSkus();
-      const addSku = body.createEl('button', { cls: 'pl-btn pl-add-sku', text: '+ 添加 SKU' });
-      addSku.addEventListener('click', () => {
-        this.draft.skus.push(emptySku());
-        this.renderSkus();
-      });
+    this.section('SKU 与价格档', (body) => {
+      this.skuEditor = new SkuEditor(this.app, body, this.draft.skus, this.skuFields);
     });
 
     const actions = contentEl.createEl('div', { cls: 'pl-editor-actions' });
@@ -305,7 +315,9 @@ export class ProductEditorModal extends Modal {
       if (this.nameInput) this.nameInput.focus();
       return;
     }
+    if (this.skuEditor && !this.skuEditor.validate()) return;
     this.saving = true;
+    this.contentEl.inert = true;
     const oldText = saveBtn.textContent || '';
     saveBtn.disabled = true;
     saveBtn.textContent = '保存中…';
@@ -340,6 +352,7 @@ export class ProductEditorModal extends Modal {
       new Notice('保存失败：' + (e instanceof Error ? e.message : String(e)));
     } finally {
       this.saving = false;
+      this.contentEl.inert = false;
       saveBtn.disabled = false;
       saveBtn.textContent = oldText;
       if (this.cancelBtn) this.cancelBtn.disabled = false;
@@ -383,6 +396,7 @@ export class ProductEditorModal extends Modal {
     applyOne: (path: string) => void
   ): Promise<void> {
     if (!files.length) return;
+    if (this.saving) return;
     if (this.session.isClosed) {
       new Notice('编辑器已关闭，无法继续上传');
       return;
@@ -431,155 +445,14 @@ export class ProductEditorModal extends Modal {
     build(body);
   }
 
-  private gridField(
-    grid: HTMLElement,
-    meta: { key: string; label: string; wide?: boolean },
-    value: unknown,
-    onChange: (v: string) => void
-  ): void {
-    const cell = grid.createEl('div', { cls: 'pl-grid-field' + (meta.wide ? ' is-wide' : '') });
-    cell.createEl('label', { cls: 'pl-field-label', text: meta.label });
-    let input: HTMLInputElement | HTMLTextAreaElement;
-    if (meta.wide) {
-      input = cell.createEl('textarea', {
-        cls: 'pl-textarea',
-        attr: { rows: '2', placeholder: '手动填写' },
-      });
-      input.value = typeof value === 'string' ? value : '';
-      input.addEventListener('input', () => onChange(input.value));
-    } else {
-      input = cell.createEl('input', { type: 'text', attr: { placeholder: '手动填写' } });
-      input.value = typeof value === 'string' ? value : '';
-      input.addEventListener('input', () => onChange(input.value));
-    }
-  }
-
-  // ---------- SKU / 件数档 ----------
-
-  private renderSkus(): void {
-    const wrap = this.skuWrap;
-    if (!wrap) return;
-    wrap.empty();
-    if (!this.draft.skus.length) {
-      wrap.createEl('div', { cls: 'pl-hint', text: '当前产品没有 SKU（零 SKU 产品仍可保存与导出）。点击下方「+ 添加 SKU」手动添加。' });
-      return;
-    }
-    this.draft.skus.forEach((sku, si) => {
-      const box = wrap.createEl('div', { cls: 'pl-sku' });
-      const head = box.createEl('div', { cls: 'pl-sku-head' });
-      const title = head.createEl('span', {
-        cls: 'pl-sku-title',
-        text: `SKU ${si + 1}${sku.code ? ' · ' + sku.code : ''}${sku.spec ? ' · ' + sku.spec : ''}`,
-      });
-      const delSku = head.createEl('button', { cls: 'pl-btn pl-btn-danger pl-sku-del', text: '删除 SKU' });
-      delSku.addEventListener('click', () => {
-        this.draft.skus.splice(si, 1);
-        this.renderSkus();
-      });
-
-      const fields = box.createEl('div', { cls: 'pl-sku-fields' });
-      const refreshTitle = (): void => {
-        title.setText(
-          `SKU ${si + 1}${sku.code ? ' · ' + sku.code : ''}${sku.spec ? ' · ' + sku.spec : ''}`
-        );
-      };
-      const addText = (label: string, key: 'spec' | 'code' | 'barcode', placeholder: string): void => {
-        const c = fields.createEl('div', { cls: 'pl-grid-field' });
-        c.createEl('label', { cls: 'pl-field-label', text: label });
-        const inp = c.createEl('input', { type: 'text', attr: { placeholder } });
-        inp.value = sku[key];
-        inp.addEventListener('input', () => {
-          sku[key] = inp.value;
-          refreshTitle();
-        });
-      };
-      const addNum = (label: string, key: 'supplyPrice'): void => {
-        const c = fields.createEl('div', { cls: 'pl-grid-field' });
-        c.createEl('label', { cls: 'pl-field-label', text: label });
-        const inp = c.createEl('input', { type: 'number', attr: { step: 'any' } });
-        inp.value = String(sku[key] ?? '');
-        inp.addEventListener('input', () => {
-          (sku[key] as number) = num(inp.value);
-          this.refreshAllCalcs(box, sku);
-        });
-      };
-      addText('规格', 'spec', '如 16粒');
-      addText('編碼', 'code', '如 858');
-      addText('条形码', 'barcode', '13位条码');
-      addNum('供货价', 'supplyPrice');
-
-      const rowsWrap = box.createEl('div', { cls: 'pl-rows' });
-      sku.rows.forEach((row, ri) => this.renderRow(rowsWrap, sku, row, ri));
-      const addRow = box.createEl('button', { cls: 'pl-btn pl-add-row', text: '+ 添加件数档' });
-      addRow.addEventListener('click', () => {
-        sku.rows.push(emptyRow());
-        this.renderSkus();
-      });
-    });
-  }
-
-  private renderRow(parent: HTMLElement, sku: Sku, row: PriceRow, ri: number): void {
-    const wrap = parent.createEl('div', { cls: 'pl-row' });
-    const head = wrap.createEl('div', { cls: 'pl-row-head' });
-    head.createEl('span', { cls: 'pl-row-title', text: `件数档 ${ri + 1}` });
-    const del = head.createEl('button', { cls: 'pl-btn pl-btn-danger pl-row-del', text: '删除' });
-    del.addEventListener('click', () => {
-      if (sku.rows.length <= 1) {
-        new Notice('每个 SKU 至少保留一个件数档');
-        return;
-      }
-      sku.rows.splice(ri, 1);
-      this.renderSkus();
-    });
-
-    const grid = wrap.createEl('div', { cls: 'pl-row-inputs' });
-    const numField = (
-      label: string,
-      key: 'qty' | 'redLine' | 'coupon' | 'discount' | 'tmallPrice' | 'shipping' | 'commission',
-      opts?: { min?: string; step?: string }
-    ): void => {
-      const c = grid.createEl('div', { cls: 'pl-grid-field' });
-      c.createEl('label', { cls: 'pl-field-label', text: label });
-      const inp = c.createEl('input', {
-        type: 'number',
-        attr: Object.assign({ step: 'any' }, opts || {}),
-      });
-      inp.value = row[key] == null ? '' : String(row[key]);
-      inp.addEventListener('input', () => {
-        (row[key] as number) = num(inp.value);
-        this.refreshRowCalc(wrap, sku, row);
-      });
-    };
-    numField('件数', 'qty', { min: '1', step: '1' });
-    numField('红线价', 'redLine');
-    numField('优惠券', 'coupon');
-    numField('折扣', 'discount', { step: '0.01' });
-    numField('天猫售价', 'tmallPrice');
-    numField('运税费', 'shipping');
-    numField('平台扣点', 'commission', { step: '0.001' });
-
-    this.refreshRowCalc(wrap, sku, row);
-  }
-
-  private refreshRowCalc(wrap: HTMLElement, sku: Sku, row: PriceRow): void {
-    let calc = wrap.querySelector<HTMLElement>('.pl-calc');
-    if (!calc) calc = wrap.createEl('div', { cls: 'pl-calc' });
-    calc.empty();
-    const c = calcRow(row, sku);
-    CALC_COLS.forEach((col) => {
-      const cell = calc!.createEl('div', { cls: 'pl-calc-cell', attr: { title: col.formula } });
-      cell.createEl('span', { cls: 'pl-calc-key', text: col.label });
-      cell.createEl('span', { cls: 'pl-calc-val', text: fmt(c[col.key]) });
-    });
-  }
-
-  private refreshAllCalcs(skuBox: HTMLElement, sku: Sku): void {
-    skuBox.querySelectorAll<HTMLElement>('.pl-row').forEach((rowEl, i) => {
-      const row = sku.rows[i];
-      if (row) this.refreshRowCalc(rowEl, sku, row);
-    });
+  private gridField(grid: HTMLElement, meta: ProductField): void {
+    const cell = grid.createEl('label', { cls: 'pl-grid-field' + (meta.wide ? ' is-wide' : '') });
+    cell.createEl('span', { cls: 'pl-field-label', text: meta.label });
+    const input = meta.wide
+      ? cell.createEl('textarea', { cls: 'pl-textarea', attr: { rows: '2' } })
+      : cell.createEl('input', { type: 'text' });
+    input.placeholder = '手动填写';
+    input.value = this.draft[meta.key] ?? '';
+    input.addEventListener('input', () => { this.draft[meta.key] = input.value; });
   }
 }
-
-void cloneOverrides;
-void uid;

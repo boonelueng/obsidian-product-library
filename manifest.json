@@ -1,9 +1,9 @@
 {
   "id": "product-library",
   "name": "产品库 Product Library",
-  "version": "1.3.1",
+  "version": "1.6.0",
   "minAppVersion": "1.4.0",
-  "description": "产品资料库（v1.3.1 重构）：零 SKU 支持、属性手动填写、多图上传与手动切换、逐 SKU 价格、T:AM 公式计算、38 列 CSV 导出、schemaVersion 迁移与自动备份、原始结构校验与安全附件清理。",
+  "description": "产品、SKU 与件数档管理，支持自定义产品属性和 SKU 字段、手填多档价格、六面图、表格排序、批量修改与利润预警。",
   "author": "",
   "authorUrl": "",
   "isDesktopOnly": false

@@ -1,15 +1,16 @@
 import { App, Modal } from 'obsidian';
-import { ENUMS, FACES } from '../types';
+import { FACES, PRODUCT_TEXT_FIELDS, type ProductField } from '../types';
 import type { Product } from '../types';
-import { normalizeCurrentProduct } from '../domain/product';
-import { calcRow, fmt } from '../domain/pricing';
+import { missingFields, normalizeCurrentProduct } from '../domain/product';
+import { renderPriceSummary } from './price';
+import { displayValue, priceWarning, SKU_FIELDS, visibleFields } from '../domain/sku';
 import { resolveSrc } from './media';
 
 export class ProductDetailModal extends Modal {
   private product: Product;
   private onEdit?: (p: Product) => void;
 
-  constructor(app: App, product: Product, onEdit?: (p: Product) => void) {
+  constructor(app: App, product: Product, onEdit?: (p: Product) => void, private fields: ProductField[] = PRODUCT_TEXT_FIELDS, private skuFields = SKU_FIELDS) {
     super(app);
     this.product = normalizeCurrentProduct(product);
     this.onEdit = onEdit;
@@ -29,16 +30,14 @@ export class ProductDetailModal extends Modal {
     });
 
     this.section('概览', (body) => {
+      const missing = missingFields(p, this.fields, this.skuFields);
+      if (missing.length) body.createEl('div', { cls: 'pl-hint', text: '建议补充或核对：' + missing.join('、') });
       const meta = body.createEl('div', { cls: 'pl-detail-meta' });
-      [p.status]
-        .concat([p.priority, p.category, p.brand, p.form, p.unit, p.audience, p.usage])
-        .filter(Boolean)
-        .forEach((v, i) => {
-          meta.createEl('span', {
-            cls: 'pl-meta-chip' + (i === 0 ? ' is-status' : ''),
-            text: v,
-          });
-        });
+      for (const { key } of this.fields) {
+        if (['status', 'priority', 'category', 'brand', 'form', 'unit', 'audience', 'usage'].includes(key) && p[key]) {
+          meta.createEl('span', { cls: 'pl-meta-chip' + (key === 'status' ? ' is-status' : ''), text: p[key] });
+        }
+      }
     });
 
     this.section('功效使用说明', (body) => {
@@ -46,31 +45,17 @@ export class ProductDetailModal extends Modal {
       box.setText(p.description || '（未填写）');
     });
 
-    this.section('产品属性', (body) => {
-      const rows: Array<[string, string]> = [
-        ['状态', p.status],
-        ['优先级', p.priority],
-        ['品类', p.category],
-        ['品牌', p.brand],
-        ['有效期(天)', p.shelfLife],
-        ['剂型', p.form],
-        ['计量单位', p.unit],
-        ['人群', p.audience],
-        ['服用方式', p.usage],
-        ['适用症状', p.symptom],
-        ['功效', p.effect],
-        ['成分(中文)', p.ingredient],
-        ['用法用量', p.dosage],
-      ].filter((r) => r[1]) as Array<[string, string]>;
+    if (this.fields.length) this.section('产品属性', (body) => {
+      const rows = this.fields.filter(f => p[f.key]);
       if (!rows.length) {
         body.createEl('div', { cls: 'pl-detail-label', text: '（未填写产品属性）' });
         return;
       }
       const table = body.createEl('table', { cls: 'pl-detail-table' });
-      rows.forEach(([k, v]) => {
+      rows.forEach(({ key, label }) => {
         const tr = table.createEl('tr');
-        tr.createEl('td', { cls: 'pl-detail-key', text: k });
-        tr.createEl('td', { cls: 'pl-detail-val', text: String(v) });
+        tr.createEl('td', { cls: 'pl-detail-key', text: label });
+        tr.createEl('td', { cls: 'pl-detail-val', text: p[key] });
       });
     });
 
@@ -90,8 +75,17 @@ export class ProductDetailModal extends Modal {
         faceItems.forEach((it) => {
           const cell = grid.createEl('div', { cls: 'pl-face-cell' });
           cell.createEl('div', { cls: 'pl-face-title', text: it.label });
-          const preview = cell.createEl('div', { cls: 'pl-face-preview' });
-          const img = preview.createEl('img');
+          const preview = cell.createEl('button', {
+            cls: 'pl-face-preview', attr: { 'aria-label': '放大' + it.label },
+          });
+          preview.onclick = () => {
+            const viewer = new Modal(this.app);
+            viewer.titleEl.setText(p.name + ' · ' + it.label);
+            viewer.modalEl.addClass('pl-image-viewer');
+            viewer.contentEl.createEl('img', { attr: { src: img.src, alt: it.label } });
+            viewer.open();
+          };
+          const img = preview.createEl('img', { attr: { alt: it.label, loading: 'lazy' } });
           img.src = resolveSrc(this.app, it.src);
         });
       } else {
@@ -106,40 +100,9 @@ export class ProductDetailModal extends Modal {
       }
     });
 
-    this.section('价格汇总', (body) => {
-      const prices: number[] = [];
-      const profits: number[] = [];
-      p.skus.forEach((s) =>
-        s.rows.forEach((r) => {
-          const c = calcRow(r, s);
-          if (c.AD > 0) prices.push(c.AD);
-          profits.push(c.AF);
-        })
-      );
-      const box = body.createEl('div', { cls: 'pl-price' });
-      const main = box.createEl('div', { cls: 'pl-price-main' });
-      if (prices.length) {
-        const min = Math.min(...prices);
-        const max = Math.max(...prices);
-        main.createEl('span', {
-          cls: 'pl-price-value',
-          text: prices.length > 1 ? '¥' + fmt(min) + ' 起' : '¥' + fmt(min),
-        });
-        if (max > min) main.createEl('span', { cls: 'pl-price-range', text: '— ¥' + fmt(max) });
-      } else {
-        main.createEl('span', { cls: 'pl-price-empty', text: '暂无售价' });
-      }
-      const sub = box.createEl('div', { cls: 'pl-price-sub' });
-      if (profits.length) {
-        const avg = profits.reduce((a, b) => a + b, 0) / profits.length;
-        sub.createEl('span', {
-          cls: 'pl-profit ' + (avg >= 0 ? 'pl-profit-pos' : 'pl-profit-neg'),
-          text: '平均利润 ' + (avg >= 0 ? '+' : '') + fmt(avg),
-        });
-      }
-      const rowCount = p.skus.reduce((n, s) => n + s.rows.length, 0);
-      sub.createEl('span', { cls: 'pl-price-count', text: p.skus.length + ' SKU · ' + rowCount + ' 档' });
-    });
+    this.section('价格汇总', (body) =>
+      renderPriceSummary(body.createEl('div', { cls: 'pl-price' }), p.skus, 'detail', this.skuFields)
+    );
 
     this.section('SKU 明细（' + p.skus.length + '）', (body) => {
       if (!p.skus.length) {
@@ -149,53 +112,36 @@ export class ProductDetailModal extends Modal {
       p.skus.forEach((s, si) => {
         const sku = body.createEl('div', { cls: 'pl-detail-sku' });
         const head = sku.createEl('div', { cls: 'pl-sku-head' });
-        head.createEl('span', {
-          cls: 'pl-sku-title',
-          text: `SKU ${si + 1}${s.spec ? ' · ' + s.spec : ''}${s.code ? ' · ' + s.code : ''}`,
-        });
+        head.createEl('span', { cls: 'pl-sku-title', text: 'SKU ' + (si + 1) + (s.spec ? ' · ' + s.spec : '') });
         const info = sku.createEl('div', { cls: 'pl-detail-sku-info' });
-        ([
-          ['规格', s.spec],
-          ['编码', s.code],
-          ['条形码', s.barcode],
-          ['供货价', s.supplyPrice != null ? fmt(s.supplyPrice) : ''],
-        ] as Array<[string, string]>)
-          .filter((r) => r[1])
-          .forEach(([k, v]) => {
-            info.createEl('span', { cls: 'pl-meta-chip', text: `${k}: ${v}` });
-          });
-
-        const table = sku.createEl('table', { cls: 'pl-detail-table pl-detail-price-table' });
-        const thead = table.createEl('thead');
-        const htr = thead.createEl('tr');
-        [
-          '件数', '红线价', '优惠券', '折扣', '天猫售价', '红线均价', '单品宝标价',
-          '成本', '天猫均价', '利润', '利润含提成推广费', '推广成本', '折后价',
-          '折让额', '最终差额',
-        ].forEach((h) => htr.createEl('th', { text: h }));
+        for (const field of visibleFields('sku', this.skuFields)) {
+          const value = displayValue(s, field);
+          if (value) info.createEl('span', { cls: 'pl-meta-chip', text: field.label + ' ' + value });
+        }
+        const columns = visibleFields('row', this.skuFields);
+        const wrap = sku.createEl('div', { cls: 'pl-tier-scroll', attr: { tabindex: '0' } });
+        const table = wrap.createEl('table', { cls: 'pl-detail-table pl-detail-price-table' });
+        const header = table.createEl('thead').createEl('tr');
+        for (const f of columns) header.createEl('th', { text: f.label });
+        header.createEl('th', { text: '预警' });
         const tbody = table.createEl('tbody');
-        s.rows.forEach((r) => {
-          const c = calcRow(r, s);
+        for (const row of s.rows) {
           const tr = tbody.createEl('tr');
-          [
-            c.Y, c.T, c.Z, c.AA, c.AD, fmt(c.U), fmt(c.AB), fmt(c.AC), fmt(c.AE),
-            fmt(c.AF), fmt(c.AG), fmt(c.AH), c.AK, fmt(c.AL), fmt(c.AM),
-          ].forEach((v) => tr.createEl('td', { text: String(v) }));
-        });
+          for (const f of columns) tr.createEl('td', { text: displayValue(row, f) || '—' });
+          tr.createEl('td', { text: priceWarning(row, this.skuFields) });
+        }
       });
     });
   }
 
-  private section(title: string, build: (body: HTMLElement) => void): void {
+  private section<T>(title: string, build: (body: HTMLElement) => T): T {
     const sec = this.contentEl.createEl('div', { cls: 'pl-section' });
     sec.createEl('div', { cls: 'pl-section-title', text: title });
     const body = sec.createEl('div', { cls: 'pl-section-body' });
-    build(body);
+    return build(body);
   }
 
   onClose(): void {
     this.contentEl.empty();
   }
 }
-
-void ENUMS;

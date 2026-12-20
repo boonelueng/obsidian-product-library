@@ -23,7 +23,117 @@ __export(main_exports, {
   default: () => ProductLibraryPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian5 = require("obsidian");
+
+// src/domain/sku.ts
+var SKU_FIELDS = [
+  { scope: "sku", key: "spec", label: "\u89C4\u683C", kind: "text" },
+  { scope: "sku", key: "code", label: "\u7F16\u7801", kind: "text" },
+  { scope: "sku", key: "barcode", label: "\u6761\u5F62\u7801", kind: "text" },
+  { scope: "sku", key: "supplyPrice", label: "\u4F9B\u8D27\u4EF7", kind: "number" },
+  { scope: "row", key: "qty", label: "\u4EF6\u6570", kind: "count" },
+  { scope: "row", key: "tmallPrice", label: "\u5929\u732B\u552E\u4EF7", kind: "number" },
+  { scope: "row", key: "redLine", label: "\u7EA2\u7EBF\u4EF7", kind: "number" },
+  { scope: "row", key: "coupon", label: "\u4F18\u60E0\u5238", kind: "number" },
+  { scope: "row", key: "discount", label: "\u5355\u54C1\u7ACB\u51CF\u6298\u6263", kind: "discount" },
+  { scope: "row", key: "shipping", label: "\u8FD0\u7A0E\u8D39", kind: "number" },
+  { scope: "row", key: "commission", label: "\u5E73\u53F0\u6263\u70B9", kind: "percent" },
+  { scope: "row", key: "AC", label: "\u6210\u672C", kind: "number" },
+  { scope: "row", key: "AF", label: "\u5229\u6DA6", kind: "number" },
+  { scope: "row", key: "profitRate", label: "\u5229\u6DA6\u7387", kind: "rate" },
+  { scope: "row", key: "AG", label: "\u6263\u8D39\u540E\u5229\u6DA6", kind: "number" },
+  { scope: "row", key: "afterRate", label: "\u6263\u8D39\u540E\u5229\u6DA6\u7387", kind: "rate" },
+  { scope: "row", key: "U", label: "\u7EA2\u7EBF\u5747\u4EF7", kind: "number" },
+  { scope: "row", key: "AB", label: "\u5355\u54C1\u5B9D\u6807\u4EF7", kind: "number" },
+  { scope: "row", key: "AE", label: "\u5929\u732B\u5747\u4EF7", kind: "number" },
+  { scope: "row", key: "AH", label: "\u63A8\u5E7F\u6210\u672C", kind: "number" },
+  { scope: "row", key: "AK", label: "\u6298\u540E\u4EF7", kind: "number" },
+  { scope: "row", key: "AL", label: "\u6298\u8BA9\u989D", kind: "number" },
+  { scope: "row", key: "AM", label: "\u6700\u7EC8\u5DEE\u989D", kind: "number" }
+];
+function structural(key) {
+  return key === "spec" || key === "qty";
+}
+function readSkuFields(raw, attrs) {
+  if (raw === void 0) raw = SKU_FIELDS;
+  if (!Array.isArray(raw)) throw new Error("SKU \u5B57\u6BB5\u914D\u7F6E\u5FC5\u987B\u662F\u6570\u7EC4");
+  const keys = /* @__PURE__ */ new Set();
+  const names = /* @__PURE__ */ new Set([
+    "\u4EA7\u54C1\u540D\u79F0",
+    "\u529F\u6548\u4F7F\u7528\u8BF4\u660E",
+    "\u4EA7\u54C1",
+    "\u63CF\u8FF0",
+    "\u89C6\u9891",
+    "\u516D\u9762\u56FE",
+    "\u9884\u8B66",
+    "\u8D44\u6599\u5F85\u6838\u5BF9",
+    ...attrs.map((f) => f.label.toLowerCase())
+  ]);
+  const result = raw.map((f) => {
+    const base = SKU_FIELDS.find((b) => b.key === (f == null ? void 0 : f.key));
+    if (!f || typeof f.key !== "string" || keys.has(f.key) || (base ? f.kind !== base.kind || f.scope !== base.scope : !/^extra_[\w-]+$/.test(f.key) || !["sku", "row"].includes(f.scope) || !["number", "text"].includes(f.kind)) || f.removed !== void 0 && typeof f.removed !== "boolean" || structural(f.key) && f.removed) {
+      throw new Error("SKU \u5B57\u6BB5\u6807\u8BC6\u6216\u7C7B\u578B\u6709\u8BEF\uFF0C\u89C4\u683C\u548C\u4EF6\u6570\u5FC5\u987B\u4FDD\u7559");
+    }
+    const label = typeof f.label === "string" ? f.label.trim() : "";
+    if (!label || /[\r\n\t]|^[=+@-]/.test(label)) throw new Error("\u8BF7\u586B\u5199\u6709\u6548\u7684\u5355\u884C\u540D\u79F0\uFF0C\u4E0D\u80FD\u4EE5 =\u3001+\u3001- \u6216 @ \u5F00\u5934");
+    if (names.has(label.toLowerCase())) throw new Error("\u540D\u79F0\u5DF2\u5B58\u5728\uFF0C\u8BF7\u66F4\u540D\u6216\u91CD\u65B0\u542F\u7528\u540C\u540D\u5B57\u6BB5");
+    names.add(label.toLowerCase());
+    keys.add(f.key);
+    return { scope: f.scope, key: f.key, label, kind: f.kind, ...f.removed && { removed: true } };
+  });
+  if (SKU_FIELDS.some((f) => !keys.has(f.key))) throw new Error("SKU \u5185\u7F6E\u5B57\u6BB5\u914D\u7F6E\u4E0D\u5B8C\u6574");
+  return result;
+}
+function visibleFields(scope, fields = SKU_FIELDS) {
+  return fields.filter((f) => !f.removed && f.scope === scope).sort((a, b) => Number(structural(b.key)) - Number(structural(a.key)));
+}
+function enabled(key, fields = SKU_FIELDS) {
+  return !fields.some((f) => f.key === key && f.removed);
+}
+function fieldValue(record, field) {
+  var _a;
+  return (_a = Reflect.get(record, field.key)) != null ? _a : null;
+}
+function unit({ kind }) {
+  return kind === "discount" ? "\u6298" : kind === "percent" || kind === "rate" ? "%" : "";
+}
+function entryValue(record, field) {
+  const v = fieldValue(record, field);
+  if (typeof v !== "number") return v;
+  const scale = field.kind === "discount" ? 10 : field.kind === "percent" ? 100 : 1;
+  return scale === 1 ? v : Number((v * scale).toPrecision(15));
+}
+function displayValue(record, field) {
+  const value = entryValue(record, field);
+  return value === null ? "" : value + unit(field);
+}
+function parseValue(input, field) {
+  if (field.kind === "text") return input;
+  let s = input.trim().replace("\uFF05", "%");
+  if (!s && field.kind !== "count") return null;
+  if (unit(field) && s.endsWith(unit(field))) s = s.slice(0, -1).trim();
+  const n = Number(s);
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s) || !Number.isFinite(n)) throw new Error("\u8BF7\u8F93\u5165\u6709\u6548\u6570\u5B57");
+  if (field.kind === "count" && (!Number.isSafeInteger(n) || n < 1)) throw new Error("\u4EF6\u6570\u5E94\u4E3A\u6B63\u6574\u6570");
+  if (field.kind === "discount" || field.kind === "percent") {
+    const scale = field.kind === "discount" ? 10 : 100;
+    if (n < 0 || n > scale) throw new Error("\u8BF7\u8F93\u5165 0 \u5230 " + scale + unit(field));
+    return n / scale;
+  }
+  return n;
+}
+function priceWarning(row, fields = SKU_FIELDS) {
+  var _a, _b, _c, _d;
+  const issues = [];
+  if (enabled("AF", fields) && ((_a = row.AF) != null ? _a : 0) < 0) issues.push("\u4E8F\u635F");
+  if (enabled("tmallPrice", fields)) {
+    if (((_b = row.tmallPrice) != null ? _b : 0) <= 0) issues.push("\u5F85\u5B9A\u4EF7");
+    else if (enabled("redLine", fields) && ((_c = row.tmallPrice) != null ? _c : 0) < ((_d = row.redLine) != null ? _d : 0)) issues.push("\u4F4E\u4E8E\u7EA2\u7EBF\u4EF7");
+  }
+  return issues.join(" \xB7 ");
+}
+
+// src/ui/settings.ts
+var import_obsidian7 = require("obsidian");
 
 // src/types.ts
 var VIEW_TYPE = "product-library-view";
@@ -63,20 +173,95 @@ var PRODUCT_TEXT_FIELDS = [
   { key: "ingredient", label: "\u6210\u5206(\u4E2D\u6587)", wide: true },
   { key: "dosage", label: "\u7528\u6CD5\u7528\u91CF", wide: true }
 ];
-var CALC_COLS = [
-  { key: "U", label: "\u7EA2\u7EBF\u5747\u4EF7", formula: "\u7EA2\u7EBF\u4EF7 \xF7 \u4EF6\u6570" },
-  { key: "AB", label: "\u5355\u54C1\u5B9D\u6807\u4EF7", formula: "(\u5929\u732B\u552E\u4EF7 + \u4F18\u60E0\u5238) \xF7 \u6298\u6263" },
-  { key: "AC", label: "\u6210\u672C", formula: "\u4F9B\u8D27\u4EF7\xD7\u4EF6\u6570 + \u8FD0\u7A0E\u8D39 + \u5929\u732B\u552E\u4EF7\xD7\u5E73\u53F0\u6263\u70B9" },
-  { key: "AE", label: "\u5929\u732B\u5747\u4EF7", formula: "\u5929\u732B\u552E\u4EF7 \xF7 \u4EF6\u6570" },
-  { key: "AF", label: "\u5229\u6DA6", formula: "\u5929\u732B\u552E\u4EF7 \u2212 \u6210\u672C" },
-  { key: "AG", label: "\u5229\u6DA6\u542B\u63D0\u6210\u63A8\u5E7F\u8D39", formula: "\u5929\u732B\u552E\u4EF7 \u2212 \u6210\u672C \u2212 \u63D0\u6210 \u2212 \u63A8\u5E7F\u8D39" },
-  { key: "AH", label: "\u63A8\u5E7F\u6210\u672C", formula: "\u5929\u732B\u552E\u4EF7 \xD7 25%" },
-  { key: "AK", label: "\u6298\u540E\u4EF7", formula: "\u5355\u54C1\u5B9D\u6807\u4EF7 \xD7 0.88 \u5411\u4E0B\u53D6\u6574" },
-  { key: "AL", label: "\u6298\u8BA9\u989D", formula: "\u5355\u54C1\u5B9D\u6807\u4EF7 \u2212 \u6298\u540E\u4EF7" },
-  { key: "AM", label: "\u6700\u7EC8\u5DEE\u989D", formula: "\u6298\u8BA9\u989D \u2212 \u5929\u732B\u552E\u4EF7" }
+var PRODUCT_ATTR_KEYS = [
+  "status",
+  "priority",
+  "category",
+  "brand",
+  "shelfLife",
+  "form",
+  "unit",
+  "audience",
+  "usage",
+  "symptom",
+  "effect",
+  "ingredient",
+  "dosage"
 ];
-var VIEW_MODES = ["masonry", "grid", "list"];
-var SCHEMA_VERSION = 1;
+var VIEW_MODES = ["masonry", "grid", "list", "table"];
+var SCHEMA_VERSION = 3;
+
+// src/domain/fields.ts
+function isCustom(key) {
+  return /^custom_[A-Za-z0-9_-]+$/.test(key);
+}
+function activeFields(fields = PRODUCT_TEXT_FIELDS) {
+  return fields.filter((f) => !f.removed);
+}
+function readFields(raw) {
+  if (raw === void 0) return PRODUCT_TEXT_FIELDS.map((f) => ({ ...f }));
+  if (!Array.isArray(raw)) throw new Error("\u4EA7\u54C1\u5C5E\u6027\u914D\u7F6E\u5FC5\u987B\u662F\u6570\u7EC4");
+  const keys = /* @__PURE__ */ new Set();
+  const names = /* @__PURE__ */ new Set([
+    "\u4EA7\u54C1\u540D\u79F0",
+    "\u529F\u6548\u4F7F\u7528\u8BF4\u660E",
+    "\u4EA7\u54C1",
+    "\u63CF\u8FF0",
+    "\u89C6\u9891",
+    "\u516D\u9762\u56FE",
+    "\u89C4\u683C",
+    "\u7F16\u7801",
+    "\u6761\u5F62\u7801",
+    "\u4EF6\u6570",
+    "\u7EA2\u7EBF\u4EF7",
+    "\u7EA2\u7EBF\u5747\u4EF7",
+    "\u4F9B\u8D27\u4EF7",
+    "\u8FD0\u7A0E\u8D39",
+    "\u5E73\u53F0\u6263\u70B9",
+    "\u4F18\u60E0\u5238",
+    "\u5355\u54C1\u7ACB\u51CF\u6298\u6263",
+    "\u5355\u54C1\u5B9D\u6807\u4EF7",
+    "\u6210\u672C",
+    "\u552E\u4EF7",
+    "\u5929\u732B\u552E\u4EF7",
+    "\u5929\u732B\u5747\u4EF7",
+    "\u5229\u6DA6",
+    "\u5229\u6DA6\u7387",
+    "\u6263\u8D39\u540E\u5229\u6DA6",
+    "\u6263\u8D39\u540E\u5229\u6DA6\u7387",
+    "\u5229\u6DA6\u542B\u63D0\u6210\u63A8\u5E7F\u8D39",
+    "\u63A8\u5E7F\u6210\u672C",
+    "\u6298\u540E\u4EF7",
+    "\u6298\u8BA9\u989D",
+    "\u6700\u7EC8\u5DEE\u989D",
+    "\u9884\u8B66",
+    "\u8D44\u6599\u5F85\u6838\u5BF9"
+  ]);
+  const result = [];
+  for (const f of raw) {
+    if (!f || typeof f.key !== "string" || !PRODUCT_ATTR_KEYS.includes(f.key) && !isCustom(f.key) || keys.has(f.key) || f.wide !== void 0 && typeof f.wide !== "boolean" || f.removed !== void 0 && typeof f.removed !== "boolean") {
+      throw new Error("\u5C5E\u6027\u6807\u8BC6\u91CD\u590D\u6216\u914D\u7F6E\u65E0\u6548");
+    }
+    const label = typeof f.label === "string" ? f.label.trim() : "";
+    if (!label || /[\r\n\t]/.test(label)) throw new Error("\u8BF7\u586B\u5199\u5355\u884C\u5C5E\u6027\u540D\u79F0");
+    if (/^[=+@-]/.test(label)) throw new Error("\u540D\u79F0\u4E0D\u80FD\u4EE5 =\u3001+\u3001- \u6216 @ \u5F00\u5934");
+    if (names.has(label.toLowerCase())) throw new Error("\u540D\u79F0\u5DF2\u5B58\u5728\uFF0C\u8BF7\u6362\u4E2A\u540D\u79F0\u6216\u91CD\u65B0\u542F\u7528\u540C\u540D\u5C5E\u6027");
+    names.add(label.toLowerCase());
+    keys.add(f.key);
+    result.push({ key: f.key, label, ...f.wide && { wide: true }, ...f.removed && { removed: true } });
+  }
+  if (PRODUCT_ATTR_KEYS.some((key) => !keys.has(key))) throw new Error("\u5185\u7F6E\u5C5E\u6027\u914D\u7F6E\u4E0D\u5B8C\u6574");
+  return result;
+}
+function customValues(raw) {
+  const values = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!key.startsWith("custom_")) continue;
+    if (!isCustom(key) || typeof value !== "string") throw new Error("\u81EA\u5B9A\u4E49\u5C5E\u6027\u6570\u636E\u65E0\u6548");
+    values[key] = value;
+  }
+  return values;
+}
 
 // src/domain/product.ts
 function uid() {
@@ -85,12 +270,12 @@ function uid() {
 function emptyRow() {
   return {
     qty: 1,
-    redLine: 0,
-    coupon: 0,
-    discount: 0.8,
-    tmallPrice: 0,
-    shipping: 15,
-    commission: 0.05,
+    redLine: null,
+    coupon: null,
+    discount: null,
+    tmallPrice: null,
+    shipping: null,
+    commission: null,
     overrides: {}
   };
 }
@@ -100,7 +285,7 @@ function emptySku() {
     spec: "",
     code: "",
     barcode: "",
-    supplyPrice: 0,
+    supplyPrice: null,
     rows: [emptyRow()]
   };
 }
@@ -207,49 +392,34 @@ function cloneOverrides(raw) {
     return {};
   }
 }
+function storedNumber(v) {
+  if (typeof v === "string" && v.trim()) v = Number(v.replace(/,/g, ""));
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function extras(src) {
+  return Object.fromEntries(Object.entries(src).filter(([key]) => /^extra_[\w-]+$/.test(key)));
+}
 function normalizeRow(raw) {
-  const base = emptyRow();
   const src = isObject(raw) ? raw : {};
-  const numOr = (v, fallback) => {
-    if (typeof v === "number") return Number.isFinite(v) ? v : fallback;
-    if (typeof v === "string" && v.trim() !== "") {
-      const n = Number.parseFloat(v.replace(/,/g, ""));
-      return Number.isFinite(n) ? n : fallback;
-    }
-    return fallback;
-  };
-  const row = {
-    qty: numOr(src.qty, base.qty),
-    redLine: numOr(src.redLine, base.redLine),
-    coupon: numOr(src.coupon, base.coupon),
-    discount: numOr(src.discount, base.discount),
-    tmallPrice: numOr(src.tmallPrice, base.tmallPrice),
-    shipping: numOr(src.shipping, base.shipping),
-    commission: numOr(src.commission, base.commission),
-    overrides: cloneOverrides(src.overrides)
-  };
-  if (row.qty <= 0) row.qty = 1;
-  return row;
+  const row = emptyRow();
+  const qty = storedNumber(src.qty);
+  if (qty && qty > 0) row.qty = qty;
+  for (const f of SKU_FIELDS) {
+    if (f.scope === "row" && f.key !== "qty" && f.key in src) Reflect.set(row, f.key, storedNumber(src[f.key]));
+  }
+  row.overrides = cloneOverrides(src.overrides);
+  return Object.assign(row, extras(src));
 }
 function normalizeSku(raw) {
   const src = isObject(raw) ? raw : {};
-  const id = typeof src.id === "string" && src.id ? src.id : uid();
-  const rows = Array.isArray(src.rows) && src.rows.length ? src.rows.map(normalizeRow) : [emptyRow()];
   return {
-    id,
+    ...extras(src),
+    id: typeof src.id === "string" && src.id ? src.id : uid(),
     spec: typeof src.spec === "string" ? src.spec : "",
     code: typeof src.code === "string" ? src.code : "",
     barcode: typeof src.barcode === "string" ? src.barcode : "",
-    supplyPrice: (() => {
-      const v = src.supplyPrice;
-      if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-      if (typeof v === "string" && v.trim() !== "") {
-        const n = Number.parseFloat(v.replace(/,/g, ""));
-        return Number.isFinite(n) ? n : 0;
-      }
-      return 0;
-    })(),
-    rows
+    supplyPrice: storedNumber(src.supplyPrice),
+    rows: Array.isArray(src.rows) && src.rows.length ? src.rows.map(normalizeRow) : [emptyRow()]
   };
 }
 function validateRawProductShape(raw, opts) {
@@ -304,6 +474,7 @@ function normalizeCurrentProduct(raw) {
   if (!status) status = deriveStatusFromSkus(src.skus) || "\u5728\u552E";
   return {
     id: typeof src.id === "string" && src.id ? src.id : base.id,
+    ...customValues(src),
     name: str("name"),
     description: str("description"),
     status,
@@ -370,89 +541,49 @@ function normalizeLegacyProduct(raw) {
   }
   return normalizeCurrentProduct(p);
 }
-
-// src/storage/repository.ts
-function cloneData(data) {
-  try {
-    return JSON.parse(JSON.stringify(data));
-  } catch (e) {
-    return { schemaVersion: data.schemaVersion, products: [...data.products], viewMode: data.viewMode };
-  }
+function copySku(sku) {
+  return { ...sku, id: uid(), rows: sku.rows.map(copyRow) };
 }
-var Repository = class {
-  constructor(initial, writer) {
-    this.writer = writer;
-    this.queue = Promise.resolve();
-    this._lastError = null;
-    this.snapshot = cloneData(initial);
-  }
-  get data() {
-    return this.snapshot;
-  }
-  get lastError() {
-    return this._lastError;
-  }
-  /** 串行执行一次修改；返回 true 表示写盘成功并已更新快照。失败不会抛出。 */
-  mutate(mutator) {
-    const task = async () => {
-      const draft = cloneData(this.snapshot);
-      try {
-        const result = mutator(draft) || draft;
-        const next = normalizeCandidate(result);
-        await this.writer(next);
-        this.snapshot = next;
-        this._lastError = null;
-        return true;
-      } catch (e) {
-        this._lastError = e;
-        return false;
-      }
-    };
-    const run = this.queue.then(task, task);
-    this.queue = run.then(
-      () => void 0,
-      () => void 0
-    );
-    return run;
-  }
-  // ---- 常用操作（均串行、幂等）----
-  updateProduct(product) {
-    return this.mutate((draft) => {
-      const idx = draft.products.findIndex((p) => p.id === product.id);
-      if (idx >= 0) draft.products[idx] = product;
-      else draft.products.unshift(product);
-    });
-  }
-  deleteProduct(id) {
-    return this.mutate((draft) => {
-      draft.products = draft.products.filter((p) => p.id !== id);
-    });
-  }
-  setViewMode(viewMode) {
-    return this.mutate((draft) => {
-      draft.viewMode = viewMode;
-    });
-  }
-  replaceProducts(products) {
-    return this.mutate((draft) => {
-      draft.products = products;
-    });
-  }
-  importProducts(incoming) {
-    return this.mutate((draft) => {
-      const map = new Map(draft.products.map((p) => [p.id, p]));
-      incoming.forEach((p) => map.set(p.id, p));
-      draft.products = Array.from(map.values());
-    });
-  }
-};
-function normalizeCandidate(result) {
-  const schemaVersion = typeof result.schemaVersion === "number" ? result.schemaVersion : SCHEMA_VERSION;
+function copyRow(row) {
+  return { ...row, overrides: cloneOverrides(row.overrides) };
+}
+function copyProduct(product) {
+  const now = Date.now();
   return {
-    schemaVersion,
-    products: Array.isArray(result.products) ? result.products : [],
-    viewMode: result.viewMode || "masonry"
+    ...product,
+    id: uid(),
+    name: product.name + "\uFF08\u526F\u672C\uFF09",
+    createdAt: now,
+    updatedAt: now,
+    images: normalizeImages(product.images),
+    skus: product.skus.map(copySku)
   };
+}
+function missingFields(p, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
+  const missing = [];
+  if (!p.name.trim()) missing.push("\u540D\u79F0");
+  for (const field of fields) {
+    if ((field.key === "brand" || field.key === "category") && !field.removed && !p[field.key].trim()) {
+      missing.push(field.label);
+    }
+  }
+  if (!FACES.some((f) => p.images[f.key].length)) missing.push("\u56FE\u7247");
+  if (!p.skus.length) missing.push("SKU");
+  const label = (key, original) => {
+    var _a;
+    const f = skuFields.find((f2) => f2.key === key);
+    return f && f.label !== ((_a = SKU_FIELDS.find((d) => d.key === key)) == null ? void 0 : _a.label) ? f.label : original;
+  };
+  if (enabled("code", skuFields) && p.skus.some((s) => !s.code.trim())) missing.push(label("code", "SKU \u7F16\u7801"));
+  if (enabled("supplyPrice", skuFields) && p.skus.some((s) => {
+    var _a;
+    return ((_a = s.supplyPrice) != null ? _a : 0) <= 0;
+  })) missing.push(label("supplyPrice", "\u4F9B\u8D27\u4EF7"));
+  if (enabled("tmallPrice", skuFields) && p.skus.some((s) => !s.rows.length || s.rows.some((r) => {
+    var _a;
+    return ((_a = r.tmallPrice) != null ? _a : 0) <= 0;
+  }))) missing.push(label("tmallPrice", "\u552E\u4EF7"));
+  return missing;
 }
 
 // src/storage/migration.ts
@@ -466,6 +597,17 @@ function normalizeViewMode(v) {
 }
 function isRecord(v) {
   return !!v && typeof v === "object" && !Array.isArray(v);
+}
+function normalizeStoredProduct(raw, version) {
+  const product = version === 0 ? normalizeLegacyProduct(raw) : normalizeCurrentProduct(raw);
+  if (version < 3) {
+    for (const sku of product.skus) for (const row of sku.rows) {
+      for (const key of ["U", "AB", "AC", "AE", "AF", "AG", "AH", "AK", "AL", "AM", "profitRate", "afterRate"]) {
+        delete row[key];
+      }
+    }
+  }
+  return product;
 }
 function validateProducts(products) {
   for (const p of products) {
@@ -511,36 +653,17 @@ async function loadAndMigrate(io, dataPath, backupsDir, options = {}) {
   }
   const checked = checkProductData(parsed);
   if (checked.status === "error") return checked;
-  const { version, products: rawProducts, viewMode } = checked;
-  if (version === SCHEMA_VERSION) {
-    let products;
-    try {
-      products = rawProducts.map(normalizeCurrentProduct);
-    } catch (e) {
-      return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${errorMessage(e)}` };
-    }
-    const invalid2 = validateProducts(products);
-    if (invalid2) return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${invalid2}` };
-    return {
-      status: "ok",
-      data: { schemaVersion: SCHEMA_VERSION, products, viewMode }
-    };
-  }
-  let candidateProducts;
+  const { version, products: rawProducts, viewMode, fields, skuFields } = checked;
+  let products;
   try {
-    candidateProducts = rawProducts.map(
-      (rawP) => version === 0 ? normalizeLegacyProduct(rawP) : normalizeCurrentProduct(rawP)
-    );
+    products = rawProducts.map((p) => normalizeStoredProduct(p, version));
   } catch (e) {
-    return { status: "error", error: `\u8FC1\u79FB\u8F6C\u6362\u5931\u8D25\uFF1A${errorMessage(e)}` };
+    return { status: "error", error: "\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A" + errorMessage(e) };
   }
-  const candidate = {
-    schemaVersion: SCHEMA_VERSION,
-    products: candidateProducts,
-    viewMode
-  };
-  const invalid = validateProducts(candidate.products);
-  if (invalid) return { status: "error", error: `\u8FC1\u79FB\u7ED3\u679C\u6821\u9A8C\u5931\u8D25\uFF1A${invalid}` };
+  const invalid = validateProducts(products);
+  if (invalid) return { status: "error", error: "\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A" + invalid };
+  const candidate = { schemaVersion: SCHEMA_VERSION, products, viewMode, fields, skuFields };
+  if (version === SCHEMA_VERSION) return { status: "ok", data: candidate };
   let backupPath = "";
   try {
     if (!await io.exists(backupsDir)) await io.mkdir(backupsDir);
@@ -620,6 +743,7 @@ function errorMessage(e) {
   return e instanceof Error ? e.message : String(e);
 }
 function checkProductData(parsed) {
+  var _a, _b;
   if (!isRecord(parsed) || !Array.isArray(parsed.products)) {
     return { status: "error", error: "\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A\u7F3A\u5C11 products \u6570\u7EC4" };
   }
@@ -639,20 +763,53 @@ function checkProductData(parsed) {
   }
   const rawProducts = parsed.products;
   const rawShapeError = validateRawProducts(rawProducts, {
-    requireSkus: version === SCHEMA_VERSION,
-    requireRows: version === SCHEMA_VERSION
+    requireSkus: version > 0,
+    requireRows: version > 0
   });
   if (rawShapeError) {
     return { status: "error", error: `\u6570\u636E\u6587\u4EF6\u7ED3\u6784\u635F\u574F\uFF1A${rawShapeError}` };
   }
-  return { status: "valid", version, products: rawProducts, viewMode: normalizeViewMode(parsed.viewMode) };
+  try {
+    let checkValues2 = function(record, scope) {
+      for (const [key, v] of Object.entries(record)) {
+        const f = definitions.get(key);
+        if (version < 3 && key === "qty" && v != null && v !== "") {
+          const qty = typeof v === "string" ? Number(v.replace(/,/g, "")) : v;
+          if (!Number.isSafeInteger(qty)) throw new Error("\u65E7\u5E93\u5B58\u5728\u65E0\u6548\u4EF6\u6570\uFF0C\u5DF2\u505C\u6B62\u5347\u7EA7\uFF0C\u8BF7\u6838\u5BF9\u539F\u6570\u636E");
+        }
+        if (!key.startsWith("extra_") && (!f || version < 3)) continue;
+        if (!f || f.scope !== scope) throw new Error("SKU \u5B57\u6BB5\u7F3A\u5C11\u5B9A\u4E49\u6216\u5C42\u7EA7\u4E0D\u7B26");
+        if (f.kind === "count" ? !Number.isSafeInteger(v) || Number(v) < 1 : v !== null && (f.kind === "text" ? typeof v !== "string" : !Number.isFinite(v))) {
+          throw new Error("SKU \u5B57\u6BB5\u300C" + f.label + "\u300D\u7684\u503C\u65E0\u6548");
+        }
+      }
+    };
+    var checkValues = checkValues2;
+    const fields = readFields(parsed.fields);
+    const skuFields = readSkuFields(parsed.skuFields, fields);
+    const definitions = new Map(skuFields.map((f) => [f.key, f]));
+    const keys = new Set(fields.map((f) => f.key));
+    for (const p of rawProducts) {
+      for (const sku of (_a = p.skus) != null ? _a : []) {
+        checkValues2(sku, "sku");
+        for (const row of (_b = sku.rows) != null ? _b : []) checkValues2(row, "row");
+      }
+      if (Object.keys(customValues(p)).some((k) => !keys.has(k))) throw new Error("\u81EA\u5B9A\u4E49\u5C5E\u6027\u7F3A\u5C11\u5B57\u6BB5\u5B9A\u4E49");
+    }
+    return { status: "valid", version, products: rawProducts, fields, skuFields, viewMode: normalizeViewMode(parsed.viewMode) };
+  } catch (e) {
+    return { status: "error", error: errorMessage(e) };
+  }
 }
 
 // src/ui/library.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian6 = require("obsidian");
 
 // src/domain/filter.ts
 var ATTRIBUTE_FILTER_KEYS = ["status", "priority", "category", "brand", "form", "audience"];
+function filterFields(fields) {
+  return fields.filter((f) => !f.removed && (isCustom(f.key) ? !f.wide : ATTRIBUTE_FILTER_KEYS.some((k) => k === f.key)));
+}
 function emptyFilter() {
   return { status: "", priority: "", category: "", brand: "", form: "", audience: "", skuQuery: "" };
 }
@@ -661,7 +818,7 @@ function compareKey(v) {
   return v.trim().toLowerCase();
 }
 function isFilterActive(f) {
-  return ATTRIBUTE_FILTER_KEYS.some((k) => compareKey(f[k]) !== "") || compareKey(f.skuQuery) !== "";
+  return !!f.incomplete || Object.values(f).some((v) => compareKey(v) !== "");
 }
 function collectFilterOptions(products, key, fallback = []) {
   const seen = /* @__PURE__ */ new Set();
@@ -679,77 +836,236 @@ function collectFilterOptions(products, key, fallback = []) {
   fallback.forEach((v) => add(v));
   return out;
 }
-function productMatchesAttributes(product, filter) {
-  for (const key of ATTRIBUTE_FILTER_KEYS) {
+function productMatchesAttributes(product, filter, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
+  for (const { key, removed } of fields) {
+    if (removed || !(key in filter)) continue;
     const wanted = compareKey(filter[key]);
     if (!wanted) continue;
     const actual = compareKey(product[key]);
     if (actual !== wanted) return false;
   }
+  if (filter.incomplete && !missingFields(product, fields, skuFields).length) return false;
   if (filter.skuQuery) {
     const q = compareKey(filter.skuQuery);
     if (!q) return true;
-    const hay = product.skus.map((s) => [s.code, s.barcode, s.spec].join(" ")).join(" ").toLowerCase();
-    if (!hay.includes(q)) return false;
+    if (!skuSearch(product, skuFields).includes(q)) return false;
   }
   return true;
 }
-function productMatchesText(product, query) {
+function skuSearch(product, fields) {
+  const searchable = fields.filter((f) => !f.removed && (f.kind === "text" || f.key.startsWith("extra_")));
+  return product.skus.flatMap((s) => searchable.flatMap((f) => f.scope === "sku" ? [fieldValue(s, f)] : s.rows.map((r) => fieldValue(r, f)))).join(" ").toLowerCase();
+}
+function productMatchesText(product, query, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
   const q = compareKey(query);
   if (!q) return true;
-  const skuText = product.skus.map((s) => [s.code, s.barcode, s.spec].join(" ")).join(" ");
-  const hay = [product.name, product.description, product.brand, product.category, skuText].join(" ").toLowerCase();
+  const skuText = skuSearch(product, skuFields);
+  const attrs = fields.filter((f) => !f.removed && (f.key === "brand" || f.key === "category" || isCustom(f.key)));
+  const hay = [product.name, product.description, ...attrs.map((f) => product[f.key]), skuText].join(" ").toLowerCase();
   return hay.includes(q);
 }
-function filterProducts(products, filter, query = "") {
-  return products.filter((p) => productMatchesText(p, query) && productMatchesAttributes(p, filter));
+function filterProducts(products, filter, query = "", fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
+  return products.filter((p) => productMatchesText(p, query, fields, skuFields) && productMatchesAttributes(p, filter, fields, skuFields));
 }
 
-// src/domain/pricing.ts
-function num(v) {
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-  if (v == null || v === "") return 0;
-  const n = Number.parseFloat(String(v).replace(/,/g, ""));
-  return Number.isFinite(n) ? n : 0;
+// src/ui/table.ts
+var import_obsidian = require("obsidian");
+function sheetLayout(fields, skuFields = SKU_FIELDS) {
+  const status = fields.filter((f) => f.key === "status");
+  const tail = [
+    ...fields.filter((f) => f.key === "brand"),
+    ...fields.filter((f) => f.key === "category"),
+    ...fields.filter((f) => isCustom(f.key))
+  ];
+  const priority = ["spec", "code", "qty", "supplyPrice", "tmallPrice", "AC", "AF", "profitRate", "AG", "afterRate"];
+  const active = skuFields.filter((f) => !f.removed);
+  const details = [
+    ...priority.flatMap((key) => active.filter((f) => f.key === key)),
+    ...active.filter((f) => !priority.includes(f.key))
+  ];
+  const columns = [
+    "\u4EA7\u54C1",
+    ...status.map((f) => f.label),
+    ...details.map((f) => f.label + (unit(f) ? " (" + unit(f) + ")" : "")),
+    "\u9884\u8B66",
+    ...tail.map((f) => f.label),
+    "\u8D44\u6599\u5F85\u6838\u5BF9"
+  ];
+  return { status, tail, columns, details };
 }
-function roundDown0(x) {
-  return x >= 0 ? Math.floor(x) : Math.ceil(x);
+function tableLines(products, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
+  const layout = sheetLayout(fields, skuFields);
+  const lines = [];
+  for (const p of products) {
+    const head = [p.name, ...layout.status.map((f) => {
+      var _a;
+      return (_a = p[f.key]) != null ? _a : "";
+    })];
+    const tail = [...layout.tail.map((f) => {
+      var _a;
+      return (_a = p[f.key]) != null ? _a : "";
+    }), missingFields(p, fields, skuFields).join("\u3001")];
+    if (!p.skus.length) {
+      lines.push({ product: p, cells: [...head, ...Array(layout.details.length).fill(null), "", ...tail] });
+    }
+    for (const sku of p.skus) {
+      for (const row of sku.rows) {
+        const values = layout.details.map((f) => entryValue(f.scope === "sku" ? sku : row, f));
+        lines.push({ product: p, cells: [...head, ...values, priceWarning(row, skuFields), ...tail] });
+      }
+    }
+  }
+  return lines;
 }
-function fmt(v, digits) {
-  if (v == null || typeof v === "number" && !Number.isFinite(v)) return "";
-  if (typeof v !== "number") return String(v);
-  const d = typeof digits === "number" ? digits : 2;
-  return Number(v.toFixed(d)).toString();
+function copyText(lines, columns = sheetLayout(PRODUCT_TEXT_FIELDS).columns) {
+  const values = lines.map((line) => line.cells.map((v) => {
+    const text = String(v != null ? v : "").replace(/[\r\n\t]+/g, " ");
+    return typeof v === "string" && /^\s*[=+@-]/.test(text) ? "'" + text : text;
+  }));
+  return [columns, ...values].map((row) => row.join("	")).join("\r\n");
 }
-function overrideObj(v) {
-  return v && typeof v === "object" ? v : {};
+function renderTable(root, products, app, repo, actions) {
+  const fields = activeFields(repo.data.fields);
+  const { columns } = sheetLayout(fields, repo.data.skuFields);
+  const lines = tableLines(products, fields, repo.data.skuFields);
+  const editable = fields.filter((f) => ["status", "brand", "category"].includes(f.key) || isCustom(f.key) && !f.wide);
+  const selected = /* @__PURE__ */ new Set();
+  const bar = root.createEl("div", { cls: "pl-sheet-tools" });
+  bar.createEl("span", { text: "\u6309\u4EA7\u54C1\u52FE\u9009 \xB7 \u70B9\u51FB\u5217\u540D\u6392\u5E8F" });
+  const count = bar.createEl("span", { attr: { "aria-live": "polite" } });
+  const copy = bar.createEl("button", { cls: "pl-btn" });
+  const batch = bar.createEl("button", { cls: "pl-btn", text: "\u6279\u91CF\u4FEE\u6539" });
+  const wrap = root.createEl("div", { cls: "pl-sheet-scroll", attr: { tabindex: "0", "aria-label": "\u4EA7\u54C1\u4E0E\u4EF7\u683C\u6863" } });
+  const table = wrap.createEl("table", { cls: "pl-sheet" });
+  const header = table.createEl("thead").createEl("tr");
+  const master = header.createEl("th").createEl("input", { type: "checkbox", attr: { "aria-label": "\u5168\u9009\u5F53\u524D\u7ED3\u679C\u4E2D\u7684\u4EA7\u54C1" } });
+  const body = table.createEl("tbody");
+  const checks = /* @__PURE__ */ new Map();
+  const sync = () => {
+    master.checked = selected.size === products.length;
+    master.indeterminate = !!selected.size && !master.checked;
+    batch.disabled = !selected.size || !editable.length;
+    count.setText(lines.length + " \u884C \xB7 \u5DF2\u9009 " + selected.size + " \u4EF6\u4EA7\u54C1");
+    copy.setText(selected.size ? "\u590D\u5236\u6240\u9009" : "\u590D\u5236\u8868\u683C");
+  };
+  const select = (p, checked) => {
+    if (checked) selected.add(p);
+    else selected.delete(p);
+    for (const box of checks.get(p) || []) box.checked = checked;
+  };
+  master.onchange = () => {
+    products.forEach((p) => select(p, master.checked));
+    sync();
+  };
+  copy.onclick = async () => {
+    const rows = selected.size ? lines.filter((line) => selected.has(line.product)) : lines;
+    try {
+      await navigator.clipboard.writeText(copyText(rows, columns));
+      new import_obsidian.Notice("\u5DF2\u590D\u5236 " + rows.length + " \u884C\uFF0C\u53EF\u7C98\u8D34\u5230 Excel");
+    } catch (e) {
+      new import_obsidian.Notice("\u526A\u8D34\u677F\u4E0D\u53EF\u7528\uFF0C\u8BF7\u6539\u7528\u5BFC\u51FA\u8868\u683C");
+    }
+  };
+  batch.onclick = () => editSelected(app, repo, [...selected], editable, actions.refresh);
+  sync();
+  const trs = /* @__PURE__ */ new Map();
+  for (const line of lines) {
+    const p = line.product;
+    const tr = body.createEl("tr");
+    trs.set(line, tr);
+    const check = tr.createEl("td").createEl("input", { type: "checkbox", attr: { "aria-label": "\u9009\u62E9\u4EA7\u54C1 " + p.name } });
+    if (!checks.has(p)) checks.set(p, []);
+    checks.get(p).push(check);
+    check.onchange = () => {
+      select(p, check.checked);
+      sync();
+    };
+    line.cells.forEach((value, i) => {
+      const cell = tr.createEl("td");
+      if (i === 0) {
+        cell.createEl("button", { text: p.name || "\u672A\u547D\u540D\u4EA7\u54C1", attr: { title: p.name } }).onclick = () => actions.detail(p);
+        cell.createEl("button", { text: "\u7F16\u8F91", attr: { "aria-label": "\u7F16\u8F91 " + p.name } }).onclick = () => actions.edit(p);
+      } else {
+        cell.setText(String(value != null ? value : "") || "\u2014");
+        if (typeof value === "number") cell.addClass("pl-number");
+        if (columns[i] === "\u9884\u8B66" && value) cell.addClass("pl-alert");
+      }
+    });
+  }
+  let sorted = -1, direction = 1;
+  const collator = new Intl.Collator("zh-CN", { numeric: true });
+  columns.forEach((label, i) => {
+    const th = header.createEl("th");
+    th.createEl("button", { text: label }).onclick = () => {
+      var _a;
+      direction = sorted === i ? -direction : 1;
+      sorted = i;
+      (_a = header.querySelector("[aria-sort]")) == null ? void 0 : _a.removeAttribute("aria-sort");
+      th.setAttribute("aria-sort", direction === 1 ? "ascending" : "descending");
+      lines.sort((a, b) => {
+        const x = a.cells[i], y = b.cells[i];
+        if (x === null || y === null) return Number(x === null) - Number(y === null);
+        return direction * (typeof x === "number" && typeof y === "number" ? x - y : collator.compare(String(x), String(y)));
+      });
+      for (const line of lines) body.appendChild(trs.get(line));
+      wrap.scrollTop = 0;
+    };
+  });
 }
-function calcRow(row, sku) {
-  const Y = num(row.qty) || 1;
-  const T = num(row.redLine);
-  const V = num(sku.supplyPrice);
-  const W = num(row.shipping);
-  const X = num(row.commission);
-  const Z = num(row.coupon);
-  const AA = num(row.discount);
-  const AD = num(row.tmallPrice);
-  const U = Y ? T / Y : 0;
-  const AB = AA ? (AD + Z) / AA : 0;
-  const AC = V * Y + W + AD * X;
-  const AE = Y ? AD / Y : 0;
-  const ov = overrideObj(row.overrides);
-  const ovAF = overrideObj(ov.AF);
-  const ovAG = overrideObj(ov.AG);
-  const ovAL = overrideObj(ov.AL);
-  const AF = ovAF.mode === "div" ? AD / (num(ovAF.divisor) || 0.8) : AD - AC;
-  const AH = AD * 0.25;
-  const promoBase = typeof ovAG.promoRefValue === "number" ? ovAG.promoRefValue : AD;
-  const promoRate = typeof ovAG.promoRate === "number" ? ovAG.promoRate : 0.25;
-  const AG = AD - AC - AD * 0.1 - promoBase * promoRate;
-  const AK = roundDown0(AB * 0.88);
-  const AL = ovAL.mode === "akMinusAd" ? AK - AD : AB - AK;
-  const AM = AL - AD;
-  return { T, U, V, W, X, Y, Z, AA, AB, AC, AD, AE, AF, AG, AH, AK, AL, AM };
+function editSelected(app, repo, products, fields, refresh) {
+  const modal = new import_obsidian.Modal(app);
+  modal.titleEl.setText("\u6279\u91CF\u4FEE\u6539 \xB7 " + products.length + " \u4EF6\u4EA7\u54C1");
+  const box = modal.contentEl;
+  const field = box.createEl("select", { attr: { "aria-label": "\u8981\u4FEE\u6539\u7684\u5B57\u6BB5" } });
+  for (const { key, label } of fields) {
+    field.createEl("option", { text: label, value: key });
+  }
+  const input = box.createEl("input", { type: "text", attr: { placeholder: "\u8F93\u5165\u65B0\u503C", "aria-label": "\u65B0\u503C" } });
+  const preview = box.createEl("div", { cls: "pl-batch-preview" });
+  box.createEl("p", { cls: "pl-hint", text: "\u53EA\u66F4\u65B0\u9884\u89C8\u4E2D\u7684\u4EA7\u54C1\u3002\u5199\u5165\u524D\u4F1A\u8986\u76D6\u63D2\u4EF6\u76EE\u5F55\u4E2D\u7684 before-batch.json \u5907\u4EFD\u3002" });
+  const save = box.createEl("button", { cls: "pl-btn pl-btn-primary" });
+  const changes = () => products.filter((p) => p[field.value] !== input.value.trim());
+  const update = () => {
+    preview.empty();
+    const changed = changes();
+    for (const p of changed) {
+      preview.createEl("div", { text: p.name + " \xB7 " + (p[field.value] || "\u672A\u586B") + " \u2192 " + (input.value.trim() || "\u2026") });
+    }
+    save.disabled = !input.value.trim() || !changed.length;
+    save.setText("\u786E\u8BA4\u4FEE\u6539 " + changed.length + " \u4EF6\u4EA7\u54C1");
+  };
+  input.oninput = field.onchange = update;
+  update();
+  save.onclick = async () => {
+    if (box.inert) return;
+    box.inert = true;
+    const ok = await repo.updateSelected(changes(), field.value, input.value);
+    box.inert = false;
+    if (ok) {
+      modal.close();
+      refresh();
+      new import_obsidian.Notice("\u6279\u91CF\u4FEE\u6539\u5DF2\u4FDD\u5B58");
+    } else new import_obsidian.Notice("\u6279\u91CF\u4FEE\u6539\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u5907\u4EFD\u6743\u9650\u53CA\u6570\u636E\u662F\u5426\u5DF2\u53D8\u66F4");
+  };
+  modal.open();
+}
+
+// src/ui/price.ts
+function renderPriceSummary(head, skus, layout, fields = SKU_FIELDS) {
+  const rows = skus.flatMap((sku) => sku.rows);
+  if (enabled("tmallPrice", fields)) {
+    const prices = rows.map((r) => r.tmallPrice).filter((p) => p != null && p > 0);
+    const main = head.createEl("div", { cls: "pl-price-main" });
+    if (prices.length) {
+      const min = Math.min(...prices), max = Math.max(...prices);
+      main.createEl("span", { cls: "pl-price-value", text: "\xA5" + min + (max > min ? " \u8D77" : "") });
+      if (max > min) main.createEl("span", { cls: "pl-price-range", text: "\u2014 \xA5" + max });
+    } else {
+      main.createEl("span", { cls: "pl-price-empty", text: "\u6682\u65E0\u552E\u4EF7" });
+    }
+  }
+  const sub = head.createEl("div", { cls: "pl-price-sub" });
+  sub.createEl("span", { cls: "pl-price-count", text: skus.length + " SKU" + (layout === "detail" ? " \xB7 " + rows.length + " \u6863" : "") });
 }
 
 // src/export/csv.ts
@@ -801,138 +1117,72 @@ function csvCell(v) {
 function facesText(p) {
   return FACES.map((f) => (p.images[f.key] || []).join(" | ")).filter(Boolean).join(" | ");
 }
-function buildExportCsv(products) {
-  const lines = [CSV_HEADERS.map(csvCell).join(",")];
-  products.forEach((p) => {
-    const productHead = [
-      p.name,
-      p.status,
-      p.priority,
-      p.category,
-      p.brand
-    ];
-    const productTail = [
-      p.shelfLife,
-      p.form,
-      p.unit,
-      p.audience,
-      p.usage,
-      p.symptom,
-      p.effect,
-      p.ingredient,
-      p.dosage
-    ];
-    const docCols = [p.description, facesText(p), p.video];
-    if (!p.skus.length) {
-      const cells = [
-        ...productHead,
-        "",
-        "",
-        "",
-        ...productTail,
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ...docCols
-      ];
-      lines.push(cells.map(csvCell).join(","));
-      return;
+function buildExportCsv(products, fields = PRODUCT_TEXT_FIELDS, skuFields) {
+  var _a;
+  const fixed = /* @__PURE__ */ new Map([
+    ["\u4EA7\u54C1", (p) => p.name],
+    ["\u63CF\u8FF0", (p) => p.description],
+    ["\u516D\u9762\u56FE", facesText],
+    ["\u89C6\u9891", (p) => p.video]
+  ]);
+  const active = (skuFields != null ? skuFields : SKU_FIELDS).filter((f) => !f.removed);
+  const columns = [];
+  function addSku(f, label = f.label) {
+    columns.push({ label, get: (_, sku, row) => {
+      const record = f.scope === "sku" ? sku : row;
+      return record ? fieldValue(record, f) : null;
+    } });
+  }
+  for (const header of CSV_HEADERS) {
+    const get = fixed.get(header);
+    if (get) {
+      columns.push({ label: header, get });
+      continue;
     }
-    p.skus.forEach((sku) => {
-      const rows = sku.rows.length ? sku.rows : [null];
-      rows.forEach((row) => {
-        if (!row) {
-          const cells2 = [
-            ...productHead,
-            sku.spec,
-            sku.code,
-            sku.barcode,
-            ...productTail,
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            "",
-            ...docCols
-          ];
-          lines.push(cells2.map(csvCell).join(","));
-          return;
-        }
-        const c = calcRow(row, sku);
-        const cells = [
-          ...productHead,
-          sku.spec,
-          sku.code,
-          sku.barcode,
-          ...productTail,
-          row.qty,
-          c.T,
-          fmt(c.U),
-          c.V,
-          c.W,
-          c.X,
-          c.Z,
-          c.AA,
-          fmt(c.AB),
-          fmt(c.AC),
-          c.AD,
-          fmt(c.AE),
-          fmt(c.AF),
-          fmt(c.AG),
-          fmt(c.AH),
-          c.AK,
-          fmt(c.AL),
-          fmt(c.AM),
-          ...docCols
-        ];
-        lines.push(cells.map(csvCell).join(","));
-      });
-    });
-  });
+    const attr = PRODUCT_TEXT_FIELDS.find((f) => f.label === header);
+    if (attr) {
+      const field2 = fields.find((f) => f.key === attr.key && !f.removed);
+      if (field2) columns.push({ label: field2.label, get: (p) => p[field2.key] });
+      continue;
+    }
+    const key = header === "\u5229\u6DA6\u542B\u63D0\u6210\u63A8\u5E7F\u8D39" ? "AG" : (_a = SKU_FIELDS.find((f) => f.label === header)) == null ? void 0 : _a.key;
+    const field = active.find((f) => f.key === key);
+    if (field) addSku(field, skuFields ? field.label : header);
+  }
+  for (const f of fields) {
+    if (!f.removed && isCustom(f.key)) columns.push({ label: f.label, get: (p) => p[f.key] });
+  }
+  if (skuFields) for (const f of active) {
+    if (f.kind === "rate" || f.key.startsWith("extra_")) addSku(f);
+  }
+  const lines = [columns.map((c) => csvCell(c.label)).join(",")];
+  for (const p of products) {
+    const append = (sku, row) => {
+      const values = columns.map((c) => c.get(p, sku, row));
+      lines.push(values.map((v) => csvCell(typeof v === "string" && /^\s*[=+@-]/.test(v) ? "'" + v : v)).join(","));
+    };
+    if (!p.skus.length) append();
+    for (const sku of p.skus) {
+      if (!sku.rows.length) append(sku);
+      for (const row of sku.rows) append(sku, row);
+    }
+  }
   return "\uFEFF" + lines.join("\r\n");
 }
 
 // src/ui/detail.ts
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 
 // src/ui/media.ts
-var import_obsidian = require("obsidian");
+var import_obsidian2 = require("obsidian");
 function resolveSrc(app, src) {
   if (!src || typeof src !== "string") return "";
   const s = src.trim();
   if (!s) return "";
   if (/^(https?:\/\/|data:|blob:|file:\/\/|app:\/\/)/i.test(s)) return s;
   try {
-    const file = app.vault.getAbstractFileByPath((0, import_obsidian.normalizePath)(s));
-    if (file instanceof import_obsidian.TFile) return app.vault.adapter.getResourcePath(file.path);
+    const file = app.vault.getAbstractFileByPath((0, import_obsidian2.normalizePath)(s));
+    if (file instanceof import_obsidian2.TFile) return app.vault.adapter.getResourcePath(file.path);
   } catch (e) {
   }
   return s;
@@ -954,7 +1204,7 @@ function getUploadFolder(app) {
   return cfg || "attachments";
 }
 async function ensureVaultFolder(app, folder) {
-  const path = (0, import_obsidian.normalizePath)(folder);
+  const path = (0, import_obsidian2.normalizePath)(folder);
   if (app.vault.getAbstractFileByPath(path)) return path;
   try {
     const exists = await app.vault.adapter.exists(path);
@@ -971,11 +1221,11 @@ async function saveLocalFileToVault(app, file, folder) {
   const dot = original.lastIndexOf(".");
   const rawBase = (dot > 0 ? original.slice(0, dot) : original).slice(0, 80) || "file";
   const ext = dot > 0 ? original.slice(dot).toLowerCase() : "";
-  let path = (0, import_obsidian.normalizePath)(`${dir}/${rawBase}${ext}`);
+  let path = (0, import_obsidian2.normalizePath)(`${dir}/${rawBase}${ext}`);
   let attempt = 0;
   while (app.vault.getAbstractFileByPath(path) || await app.vault.adapter.exists(path).catch(() => false)) {
     const suffix = uid().slice(-5);
-    path = (0, import_obsidian.normalizePath)(`${dir}/${rawBase}-${suffix}${ext}`);
+    path = (0, import_obsidian2.normalizePath)(`${dir}/${rawBase}-${suffix}${ext}`);
     if (++attempt > 20) throw new Error("\u65E0\u6CD5\u751F\u6210\u552F\u4E00\u6587\u4EF6\u540D");
   }
   const data = await file.arrayBuffer();
@@ -986,7 +1236,7 @@ function createVaultAttachmentFs(app) {
   return {
     saveFile: async (file, folder) => saveLocalFileToVault(app, file, folder),
     removeFile: async (path) => {
-      const normalized = (0, import_obsidian.normalizePath)(path);
+      const normalized = (0, import_obsidian2.normalizePath)(path);
       const file = app.vault.getAbstractFileByPath(normalized);
       if (file) {
         await app.vault.delete(file);
@@ -1008,7 +1258,7 @@ function isSupportedVideoFile(file) {
   const ext = ((_a = (file.name || "").split(".").pop()) == null ? void 0 : _a.toLowerCase()) || "";
   return VIDEO_EXT.includes(ext) || /^video\//i.test(file.type || "");
 }
-var MediaPickerModal = class extends import_obsidian.FuzzySuggestModal {
+var MediaPickerModal = class extends import_obsidian2.FuzzySuggestModal {
   constructor(app, extensions, onPick) {
     super(app);
     this.extensions = extensions.map((e) => e.toLowerCase());
@@ -1027,9 +1277,11 @@ var MediaPickerModal = class extends import_obsidian.FuzzySuggestModal {
 };
 
 // src/ui/detail.ts
-var ProductDetailModal = class extends import_obsidian2.Modal {
-  constructor(app, product, onEdit) {
+var ProductDetailModal = class extends import_obsidian3.Modal {
+  constructor(app, product, onEdit, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
     super(app);
+    this.fields = fields;
+    this.skuFields = skuFields;
     this.product = normalizeCurrentProduct(product);
     this.onEdit = onEdit;
   }
@@ -1045,43 +1297,30 @@ var ProductDetailModal = class extends import_obsidian2.Modal {
       if (this.onEdit) this.onEdit(normalizeCurrentProduct(p));
     });
     this.section("\u6982\u89C8", (body) => {
+      const missing = missingFields(p, this.fields, this.skuFields);
+      if (missing.length) body.createEl("div", { cls: "pl-hint", text: "\u5EFA\u8BAE\u8865\u5145\u6216\u6838\u5BF9\uFF1A" + missing.join("\u3001") });
       const meta = body.createEl("div", { cls: "pl-detail-meta" });
-      [p.status].concat([p.priority, p.category, p.brand, p.form, p.unit, p.audience, p.usage]).filter(Boolean).forEach((v, i) => {
-        meta.createEl("span", {
-          cls: "pl-meta-chip" + (i === 0 ? " is-status" : ""),
-          text: v
-        });
-      });
+      for (const { key } of this.fields) {
+        if (["status", "priority", "category", "brand", "form", "unit", "audience", "usage"].includes(key) && p[key]) {
+          meta.createEl("span", { cls: "pl-meta-chip" + (key === "status" ? " is-status" : ""), text: p[key] });
+        }
+      }
     });
     this.section("\u529F\u6548\u4F7F\u7528\u8BF4\u660E", (body) => {
       const box = body.createEl("div", { cls: "pl-detail-text" });
       box.setText(p.description || "\uFF08\u672A\u586B\u5199\uFF09");
     });
-    this.section("\u4EA7\u54C1\u5C5E\u6027", (body) => {
-      const rows = [
-        ["\u72B6\u6001", p.status],
-        ["\u4F18\u5148\u7EA7", p.priority],
-        ["\u54C1\u7C7B", p.category],
-        ["\u54C1\u724C", p.brand],
-        ["\u6709\u6548\u671F(\u5929)", p.shelfLife],
-        ["\u5242\u578B", p.form],
-        ["\u8BA1\u91CF\u5355\u4F4D", p.unit],
-        ["\u4EBA\u7FA4", p.audience],
-        ["\u670D\u7528\u65B9\u5F0F", p.usage],
-        ["\u9002\u7528\u75C7\u72B6", p.symptom],
-        ["\u529F\u6548", p.effect],
-        ["\u6210\u5206(\u4E2D\u6587)", p.ingredient],
-        ["\u7528\u6CD5\u7528\u91CF", p.dosage]
-      ].filter((r) => r[1]);
+    if (this.fields.length) this.section("\u4EA7\u54C1\u5C5E\u6027", (body) => {
+      const rows = this.fields.filter((f) => p[f.key]);
       if (!rows.length) {
         body.createEl("div", { cls: "pl-detail-label", text: "\uFF08\u672A\u586B\u5199\u4EA7\u54C1\u5C5E\u6027\uFF09" });
         return;
       }
       const table = body.createEl("table", { cls: "pl-detail-table" });
-      rows.forEach(([k, v]) => {
+      rows.forEach(({ key, label }) => {
         const tr = table.createEl("tr");
-        tr.createEl("td", { cls: "pl-detail-key", text: k });
-        tr.createEl("td", { cls: "pl-detail-val", text: String(v) });
+        tr.createEl("td", { cls: "pl-detail-key", text: label });
+        tr.createEl("td", { cls: "pl-detail-val", text: p[key] });
       });
     });
     this.section("\u56FE\u7247\u4E0E\u89C6\u9891", (body) => {
@@ -1100,8 +1339,18 @@ var ProductDetailModal = class extends import_obsidian2.Modal {
         faceItems.forEach((it) => {
           const cell = grid.createEl("div", { cls: "pl-face-cell" });
           cell.createEl("div", { cls: "pl-face-title", text: it.label });
-          const preview = cell.createEl("div", { cls: "pl-face-preview" });
-          const img = preview.createEl("img");
+          const preview = cell.createEl("button", {
+            cls: "pl-face-preview",
+            attr: { "aria-label": "\u653E\u5927" + it.label }
+          });
+          preview.onclick = () => {
+            const viewer = new import_obsidian3.Modal(this.app);
+            viewer.titleEl.setText(p.name + " \xB7 " + it.label);
+            viewer.modalEl.addClass("pl-image-viewer");
+            viewer.contentEl.createEl("img", { attr: { src: img.src, alt: it.label } });
+            viewer.open();
+          };
+          const img = preview.createEl("img", { attr: { alt: it.label, loading: "lazy" } });
           img.src = resolveSrc(this.app, it.src);
         });
       } else {
@@ -1115,40 +1364,10 @@ var ProductDetailModal = class extends import_obsidian2.Modal {
         video.src = resolveSrc(this.app, p.video);
       }
     });
-    this.section("\u4EF7\u683C\u6C47\u603B", (body) => {
-      const prices = [];
-      const profits = [];
-      p.skus.forEach(
-        (s) => s.rows.forEach((r) => {
-          const c = calcRow(r, s);
-          if (c.AD > 0) prices.push(c.AD);
-          profits.push(c.AF);
-        })
-      );
-      const box = body.createEl("div", { cls: "pl-price" });
-      const main = box.createEl("div", { cls: "pl-price-main" });
-      if (prices.length) {
-        const min = Math.min(...prices);
-        const max = Math.max(...prices);
-        main.createEl("span", {
-          cls: "pl-price-value",
-          text: prices.length > 1 ? "\xA5" + fmt(min) + " \u8D77" : "\xA5" + fmt(min)
-        });
-        if (max > min) main.createEl("span", { cls: "pl-price-range", text: "\u2014 \xA5" + fmt(max) });
-      } else {
-        main.createEl("span", { cls: "pl-price-empty", text: "\u6682\u65E0\u552E\u4EF7" });
-      }
-      const sub = box.createEl("div", { cls: "pl-price-sub" });
-      if (profits.length) {
-        const avg = profits.reduce((a, b) => a + b, 0) / profits.length;
-        sub.createEl("span", {
-          cls: "pl-profit " + (avg >= 0 ? "pl-profit-pos" : "pl-profit-neg"),
-          text: "\u5E73\u5747\u5229\u6DA6 " + (avg >= 0 ? "+" : "") + fmt(avg)
-        });
-      }
-      const rowCount = p.skus.reduce((n, s) => n + s.rows.length, 0);
-      sub.createEl("span", { cls: "pl-price-count", text: p.skus.length + " SKU \xB7 " + rowCount + " \u6863" });
-    });
+    this.section(
+      "\u4EF7\u683C\u6C47\u603B",
+      (body) => renderPriceSummary(body.createEl("div", { cls: "pl-price" }), p.skus, "detail", this.skuFields)
+    );
     this.section("SKU \u660E\u7EC6\uFF08" + p.skus.length + "\uFF09", (body) => {
       if (!p.skus.length) {
         body.createEl("span", { cls: "pl-ph", text: "\u6682\u65E0 SKU" });
@@ -1157,61 +1376,24 @@ var ProductDetailModal = class extends import_obsidian2.Modal {
       p.skus.forEach((s, si) => {
         const sku = body.createEl("div", { cls: "pl-detail-sku" });
         const head = sku.createEl("div", { cls: "pl-sku-head" });
-        head.createEl("span", {
-          cls: "pl-sku-title",
-          text: `SKU ${si + 1}${s.spec ? " \xB7 " + s.spec : ""}${s.code ? " \xB7 " + s.code : ""}`
-        });
+        head.createEl("span", { cls: "pl-sku-title", text: "SKU " + (si + 1) + (s.spec ? " \xB7 " + s.spec : "") });
         const info = sku.createEl("div", { cls: "pl-detail-sku-info" });
-        [
-          ["\u89C4\u683C", s.spec],
-          ["\u7F16\u7801", s.code],
-          ["\u6761\u5F62\u7801", s.barcode],
-          ["\u4F9B\u8D27\u4EF7", s.supplyPrice != null ? fmt(s.supplyPrice) : ""]
-        ].filter((r) => r[1]).forEach(([k, v]) => {
-          info.createEl("span", { cls: "pl-meta-chip", text: `${k}: ${v}` });
-        });
-        const table = sku.createEl("table", { cls: "pl-detail-table pl-detail-price-table" });
-        const thead = table.createEl("thead");
-        const htr = thead.createEl("tr");
-        [
-          "\u4EF6\u6570",
-          "\u7EA2\u7EBF\u4EF7",
-          "\u4F18\u60E0\u5238",
-          "\u6298\u6263",
-          "\u5929\u732B\u552E\u4EF7",
-          "\u7EA2\u7EBF\u5747\u4EF7",
-          "\u5355\u54C1\u5B9D\u6807\u4EF7",
-          "\u6210\u672C",
-          "\u5929\u732B\u5747\u4EF7",
-          "\u5229\u6DA6",
-          "\u5229\u6DA6\u542B\u63D0\u6210\u63A8\u5E7F\u8D39",
-          "\u63A8\u5E7F\u6210\u672C",
-          "\u6298\u540E\u4EF7",
-          "\u6298\u8BA9\u989D",
-          "\u6700\u7EC8\u5DEE\u989D"
-        ].forEach((h) => htr.createEl("th", { text: h }));
+        for (const field of visibleFields("sku", this.skuFields)) {
+          const value = displayValue(s, field);
+          if (value) info.createEl("span", { cls: "pl-meta-chip", text: field.label + " " + value });
+        }
+        const columns = visibleFields("row", this.skuFields);
+        const wrap = sku.createEl("div", { cls: "pl-tier-scroll", attr: { tabindex: "0" } });
+        const table = wrap.createEl("table", { cls: "pl-detail-table pl-detail-price-table" });
+        const header = table.createEl("thead").createEl("tr");
+        for (const f of columns) header.createEl("th", { text: f.label });
+        header.createEl("th", { text: "\u9884\u8B66" });
         const tbody = table.createEl("tbody");
-        s.rows.forEach((r) => {
-          const c = calcRow(r, s);
+        for (const row of s.rows) {
           const tr = tbody.createEl("tr");
-          [
-            c.Y,
-            c.T,
-            c.Z,
-            c.AA,
-            c.AD,
-            fmt(c.U),
-            fmt(c.AB),
-            fmt(c.AC),
-            fmt(c.AE),
-            fmt(c.AF),
-            fmt(c.AG),
-            fmt(c.AH),
-            c.AK,
-            fmt(c.AL),
-            fmt(c.AM)
-          ].forEach((v) => tr.createEl("td", { text: String(v) }));
-        });
+          for (const f of columns) tr.createEl("td", { text: displayValue(row, f) || "\u2014" });
+          tr.createEl("td", { text: priceWarning(row, this.skuFields) });
+        }
       });
     });
   }
@@ -1219,7 +1401,7 @@ var ProductDetailModal = class extends import_obsidian2.Modal {
     const sec = this.contentEl.createEl("div", { cls: "pl-section" });
     sec.createEl("div", { cls: "pl-section-title", text: title });
     const body = sec.createEl("div", { cls: "pl-section-body" });
-    build(body);
+    return build(body);
   }
   onClose() {
     this.contentEl.empty();
@@ -1227,7 +1409,211 @@ var ProductDetailModal = class extends import_obsidian2.Modal {
 };
 
 // src/ui/editor.ts
-var import_obsidian3 = require("obsidian");
+var import_obsidian5 = require("obsidian");
+
+// src/ui/sku-editor.ts
+var import_obsidian4 = require("obsidian");
+var SkuEditor = class {
+  constructor(app, root, skus, fields = SKU_FIELDS) {
+    this.app = app;
+    this.skus = skus;
+    this.fields = fields;
+    this.panels = /* @__PURE__ */ new Map();
+    this.links = /* @__PURE__ */ new Map();
+    root.addClass("pl-sku-editor");
+    const bar = root.createEl("div", { cls: "pl-sku-bar" });
+    bar.createEl("span", { cls: "pl-hint", text: "\u5404\u6863\u72EC\u7ACB\u624B\u586B\uFF0C\u7559\u7A7A\u8868\u793A\u672A\u586B\u5199\u3002\u53EF\u5728\u8BBE\u7F6E\u7684 SKU \u6807\u7B7E\u7BA1\u7406\u5B57\u6BB5\u3002" });
+    bar.createEl("button", { cls: "pl-btn mod-cta", text: "+ \u6DFB\u52A0 SKU" }).onclick = () => this.insert(emptySku(), skus.length);
+    this.blank = root.createEl("div", { cls: "pl-sku-blank", text: "\u6682\u65E0 SKU\uFF0C\u53EF\u4EE5\u76F4\u63A5\u4FDD\u5B58\u4EA7\u54C1\u3002" });
+    const layout = root.createEl("div", { cls: "pl-sku-layout" });
+    this.nav = layout.createEl("nav", { cls: "pl-sku-nav", attr: { "aria-label": "\u9009\u62E9 SKU" } });
+    this.main = layout.createEl("div", { cls: "pl-sku-main" });
+    this.refresh(skus[0]);
+  }
+  validate() {
+    for (const [sku, panel] of this.panels) {
+      if (panel.querySelector("input:invalid")) {
+        this.select(sku);
+        return this.check(panel);
+      }
+    }
+    return true;
+  }
+  check(parent) {
+    const invalid = parent.querySelector("input:invalid");
+    if (!invalid) return true;
+    invalid.focus();
+    invalid.reportValidity();
+    return false;
+  }
+  insert(sku, index) {
+    var _a, _b;
+    this.skus.splice(index, 0, sku);
+    this.refresh(sku);
+    (_b = (_a = this.panels.get(sku)) == null ? void 0 : _a.querySelector("input")) == null ? void 0 : _b.select();
+  }
+  refresh(selected) {
+    this.nav.empty();
+    this.links.clear();
+    this.blank.hidden = !!selected;
+    this.nav.parentElement.hidden = !selected;
+    for (const sku of this.skus) {
+      const button = this.nav.createEl("button");
+      button.onclick = () => this.select(sku);
+      this.links.set(sku, button);
+      this.label(sku);
+    }
+    this.select(selected);
+  }
+  label(sku) {
+    const button = this.links.get(sku);
+    const code = enabled("code", this.fields) ? sku.code.trim() : "";
+    const index = this.skus.indexOf(sku) + 1;
+    button.empty();
+    button.createEl("strong", { text: index + " \xB7 " + (sku.spec.trim() || "\u672A\u586B\u89C4\u683C") });
+    button.createEl("small", { text: (code ? code + " \xB7 " : "") + sku.rows.length + " \u6863" });
+    button.title = [sku.spec, code].filter(Boolean).join(" \xB7 ");
+  }
+  select(sku) {
+    var _a;
+    if (this.active) {
+      (_a = this.links.get(this.active)) == null ? void 0 : _a.removeAttribute("aria-current");
+      const prev = this.panels.get(this.active);
+      if (prev) prev.hidden = true;
+    }
+    this.active = sku;
+    if (!sku) return;
+    const button = this.links.get(sku);
+    button.setAttribute("aria-current", "true");
+    if (this.panels.size && (this.nav.scrollWidth > this.nav.clientWidth || this.nav.scrollHeight > this.nav.clientHeight)) {
+      button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    if (!this.panels.has(sku)) this.render(sku);
+    this.panels.get(sku).hidden = false;
+  }
+  render(sku) {
+    const panel = this.main.createEl("div");
+    this.panels.set(sku, panel);
+    const bar = panel.createEl("div", { cls: "pl-sku-bar" });
+    bar.createEl("strong", { text: "\u89C4\u683C\u8D44\u6599" });
+    bar.createEl("button", { text: "\u590D\u5236 SKU", attr: { title: "\u8FDE\u540C\u7F16\u7801\u3001\u6761\u5F62\u7801\u548C\u6240\u6709\u4EF7\u683C\u6863\u590D\u5236" } }).onclick = () => {
+      if (this.check(panel)) this.insert(copySku(sku), this.skus.indexOf(sku) + 1);
+    };
+    bar.createEl("button", { cls: "pl-btn-danger", text: "\u5220\u9664 SKU" }).onclick = () => {
+      const modal = new import_obsidian4.Modal(this.app);
+      modal.titleEl.setText("\u5220\u9664 SKU \u548C\u5168\u90E8\u4EF7\u683C\u6863\uFF1F");
+      modal.contentEl.createEl("p", { text: "\u5C06\u79FB\u9664\u300C" + (sku.spec || "SKU " + (this.skus.indexOf(sku) + 1)) + "\u300D\u53CA\u5176 " + sku.rows.length + " \u4E2A\u4EF7\u683C\u6863\u3002\u4FDD\u5B58\u4EA7\u54C1\u540E\u751F\u6548\u3002" });
+      const actions = modal.contentEl.createEl("div", { cls: "pl-editor-actions" });
+      actions.createEl("button", { text: "\u53D6\u6D88" }).onclick = () => modal.close();
+      actions.createEl("button", { cls: "mod-warning", text: "\u786E\u8BA4\u5220\u9664" }).onclick = () => {
+        var _a;
+        modal.close();
+        const index = this.skus.indexOf(sku);
+        this.skus.splice(index, 1);
+        panel.remove();
+        this.panels.delete(sku);
+        this.refresh((_a = this.skus[index]) != null ? _a : this.skus[index - 1]);
+      };
+      modal.open();
+    };
+    const info = panel.createEl("div", { cls: "pl-spec-grid" });
+    for (const f of visibleFields("sku", this.fields)) {
+      this.input(info, sku, f, () => this.label(sku));
+    }
+    const tools = panel.createEl("div", { cls: "pl-sku-bar" });
+    tools.createEl("strong", { text: "\u4EF7\u683C\u6863" });
+    const add = tools.createEl("button", { text: "+ \u65B0\u589E\u6863\u4F4D" });
+    const tips = panel.createEl("div", { cls: "pl-tier-tips", attr: { "aria-live": "polite" } });
+    const scroll = panel.createEl("div", { cls: "pl-tier-scroll", attr: { tabindex: "0", "aria-label": "\u624B\u586B\u4EF7\u683C\u6863" } });
+    const table = scroll.createEl("table", { cls: "pl-tiers" });
+    const header = table.createEl("thead").createEl("tr");
+    const columns = visibleFields("row", this.fields);
+    for (const f of columns) {
+      header.createEl("th", { text: f.label + (unit(f) ? " (" + unit(f) + ")" : ""), attr: { scope: "col" } });
+    }
+    header.createEl("th", { text: "\u64CD\u4F5C", attr: { scope: "col" } });
+    const body = table.createEl("tbody");
+    const update = () => {
+      var _a;
+      const counts = /* @__PURE__ */ new Map();
+      for (const row of sku.rows) counts.set(row.qty, ((_a = counts.get(row.qty)) != null ? _a : 0) + 1);
+      const repeated = [...counts].filter(([, count]) => count > 1).map(([qty]) => qty + " \u4EF6");
+      tips.setText(repeated.length ? repeated.join("\u3001") + " \u6709\u91CD\u590D\u6863\u4F4D\uFF0C\u4ECD\u53EF\u4FDD\u5B58\u3002" : "");
+      sku.rows.forEach((row, i) => {
+        const tr = body.rows[i];
+        tr.classList.toggle("is-repeat", counts.get(row.qty) > 1);
+        const remove = tr.querySelector(".pl-btn-danger");
+        remove.disabled = sku.rows.length === 1;
+        remove.title = remove.disabled ? "\u6BCF\u4E2A SKU \u81F3\u5C11\u4FDD\u7559\u4E00\u6863" : "\u5220\u9664\u6B64\u4EF7\u683C\u6863";
+        tr.querySelector(".pl-alert").setText(priceWarning(row, this.fields));
+      });
+      this.label(sku);
+    };
+    const addLine = (row, index) => {
+      const tr = body.insertRow(index);
+      for (const f of columns) {
+        this.input(tr.createEl("td"), row, f, () => {
+          if (f.key === "qty") update();
+          else tr.querySelector(".pl-alert").setText(priceWarning(row, this.fields));
+        });
+      }
+      const actions = tr.createEl("td", { cls: "pl-tier-actions" });
+      actions.createEl("span", { cls: "pl-alert" });
+      actions.createEl("button", { text: "\u590D\u5236", attr: { "aria-label": "\u590D\u5236\u6B64\u4EF7\u683C\u6863" } }).onclick = () => {
+        if (this.check(tr)) insertRow(copyRow(row), sku.rows.indexOf(row) + 1);
+      };
+      actions.createEl("button", { text: "\u5220\u9664", cls: "pl-btn-danger", attr: { "aria-label": "\u5220\u9664\u6B64\u4EF7\u683C\u6863" } }).onclick = () => {
+        if (sku.rows.length < 2) return;
+        sku.rows.splice(sku.rows.indexOf(row), 1);
+        tr.remove();
+        update();
+      };
+      return tr;
+    };
+    const insertRow = (row, index) => {
+      var _a;
+      sku.rows.splice(index, 0, row);
+      const tr = addLine(row, index);
+      update();
+      scroll.scrollLeft = 0;
+      (_a = tr.querySelector("input")) == null ? void 0 : _a.select();
+    };
+    sku.rows.forEach(addLine);
+    add.onclick = () => insertRow(emptyRow(), sku.rows.length);
+    update();
+  }
+  input(parent, record, f, change) {
+    const label = parent.createEl("label");
+    label.createEl("span", { text: f.label });
+    const input = label.createEl("input", { type: "text", attr: { "aria-label": f.label, "data-field": f.key } });
+    input.value = displayValue(record, f);
+    input.placeholder = f.kind === "discount" ? "\u5982 8\u6298" : f.kind === "percent" ? "\u5982 5%" : unit(f) || "\u2014";
+    if (f.kind !== "text") input.inputMode = f.kind === "count" ? "numeric" : "decimal";
+    input.oninput = () => {
+      try {
+        Reflect.set(record, f.key, parseValue(input.value, f));
+        input.setCustomValidity("");
+        input.removeAttribute("aria-invalid");
+      } catch (error) {
+        input.setCustomValidity(error instanceof Error ? error.message : "\u683C\u5F0F\u6709\u8BEF");
+        input.setAttribute("aria-invalid", "true");
+        return;
+      }
+      change();
+    };
+    input.onblur = () => {
+      if (input.validity.valid) input.value = displayValue(record, f);
+      else new import_obsidian4.Notice(f.label + " \xB7 " + input.validationMessage);
+    };
+    input.onkeydown = (e) => {
+      var _a;
+      if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.isComposing) return;
+      const tr = input.closest("tr");
+      const target = e.shiftKey ? tr == null ? void 0 : tr.previousElementSibling : tr == null ? void 0 : tr.nextElementSibling;
+      (_a = target == null ? void 0 : target.querySelector('[data-field="' + f.key + '"]')) == null ? void 0 : _a.select();
+    };
+  }
+};
 
 // src/storage/attachments.ts
 var AttachmentSession = class {
@@ -1322,8 +1708,9 @@ var AttachmentSession = class {
 function deepClone(v) {
   return JSON.parse(JSON.stringify(v));
 }
-var ProductEditorModal = class extends import_obsidian3.Modal {
+var ProductEditorModal = class extends import_obsidian5.Modal {
   constructor(app, product, options) {
+    var _a, _b;
     super(app);
     this.uploadErrors = [];
     this.saving = false;
@@ -1333,8 +1720,9 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
     this.closedByUser = false;
     this.cancelBtn = null;
     this.nameInput = null;
-    this.skuWrap = null;
-    this.isNew = !product;
+    this.skuFields = options.skuFields;
+    this.fields = (_a = options.fields) != null ? _a : PRODUCT_TEXT_FIELDS;
+    this.isNew = (_b = options.isNew) != null ? _b : !product;
     this.draft = product ? deepClone(normalizeCurrentProduct(product)) : emptyProduct();
     FACES.forEach((f) => {
       this.draft.images[f.key] = normalizeFaceImages(this.draft.images[f.key]);
@@ -1363,16 +1751,12 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
         ta.addEventListener("input", () => this.draft.description = ta.value);
       });
     });
-    this.section("\u4EA7\u54C1\u5C5E\u6027\uFF08\u8868\u683C\u5B57\u6BB5\uFF09", (body) => {
+    if (this.fields.length) this.section("\u4EA7\u54C1\u5C5E\u6027", (body) => {
       const grid = body.createEl("div", { cls: "pl-form-grid" });
-      PRODUCT_TEXT_FIELDS.forEach((meta) => {
-        this.gridField(grid, meta, this.draft[meta.key], (v) => {
-          this.draft[meta.key] = v;
-        });
-      });
+      this.fields.forEach((meta) => this.gridField(grid, meta));
     });
     this.section("\u56FE\u7247\u4E0E\u89C6\u9891", (body) => {
-      this.makeField(body, "\u516D\u9762\u56FE\uFF08\u6BCF\u9762\u53EF\u4E0A\u4F20\u591A\u5F20\uFF09", (f) => {
+      this.makeField(body, "\u516D\u9762\u56FE\uFF08\u53EF\u62D6\u5165\u56FE\u7247\uFF0C\u6216\u9009\u4E2D\u5BF9\u5E94\u533A\u57DF\u540E\u7C98\u8D34\uFF09", (f) => {
         const grid = f.createEl("div", { cls: "pl-face-grid" });
         FACES.forEach((face) => {
           if (!Array.isArray(this.draft.images[face.key])) {
@@ -1393,6 +1777,14 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
               const thumb = thumbs.createEl("div", { cls: "pl-face-thumb" });
               const img = thumb.createEl("img", { attr: { alt: face.label } });
               img.src = resolveSrc(this.app, src);
+              if (idx > 0) {
+                const first = thumb.createEl("button", { cls: "pl-first", text: "\u7F6E\u9876", attr: { title: "\u8BBE\u4E3A\u8BE5\u9762\u7684\u7B2C\u4E00\u5F20\u56FE" } });
+                first.onclick = () => {
+                  arr.splice(idx, 1);
+                  arr.unshift(src);
+                  renderList();
+                };
+              }
               const rm = thumb.createEl("button", {
                 cls: "pl-thumb-del",
                 text: "\xD7",
@@ -1412,26 +1804,47 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
             attr: { accept: "image/*", multiple: "multiple" }
           });
           localBtn.addEventListener("click", () => fileInput.click());
-          fileInput.addEventListener("change", () => {
-            const files = Array.from(fileInput.files || []);
-            fileInput.value = "";
-            if (!files.length) return;
-            const valid = files.filter((file) => isSupportedImageFile(file));
-            if (valid.length < files.length) {
-              new import_obsidian3.Notice("\u5DF2\u8DF3\u8FC7\u975E\u56FE\u7247\u6587\u4EF6\uFF08\u652F\u6301 " + IMAGE_EXT.join(" / ") + "\uFF09");
+          const addImage = (path) => {
+            const images = this.draft.images[face.key];
+            if (!images.includes(path)) images.push(path);
+            renderList();
+          };
+          const upload = (files) => {
+            if (this.saving || localBtn.disabled) {
+              new import_obsidian5.Notice("\u8BF7\u7B49\u672C\u6B21\u4E0A\u4F20\u6216\u4FDD\u5B58\u5B8C\u6210\u540E\u91CD\u8BD5");
+              return;
             }
-            if (!valid.length) return;
-            void this.uploadLocalFiles(valid, localBtn, (path) => {
-              if (!this.draft.images[face.key].includes(path)) this.draft.images[face.key].push(path);
-              renderList();
-            });
+            const valid = files.filter(isSupportedImageFile);
+            if (valid.length < files.length) new import_obsidian5.Notice("\u5DF2\u8DF3\u8FC7\u975E\u56FE\u7247\u6587\u4EF6");
+            if (valid.length) void this.uploadLocalFiles(valid, localBtn, addImage);
+          };
+          fileInput.addEventListener("change", () => {
+            upload(Array.from(fileInput.files || []));
+            fileInput.value = "";
+          });
+          cell.tabIndex = 0;
+          cell.setAttribute("aria-label", face.label + "\u56FE\u7247\uFF0C\u53EF\u62D6\u5165\u6216\u7C98\u8D34");
+          cell.addEventListener("dragover", (e) => {
+            var _a;
+            if ((_a = e.dataTransfer) == null ? void 0 : _a.types.includes("Files")) e.preventDefault();
+          });
+          cell.addEventListener("drop", (e) => {
+            var _a;
+            if (!((_a = e.dataTransfer) == null ? void 0 : _a.files.length)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            upload(Array.from(e.dataTransfer.files));
+          });
+          cell.addEventListener("paste", (e) => {
+            var _a;
+            if (!((_a = e.clipboardData) == null ? void 0 : _a.files.length)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            upload(Array.from(e.clipboardData.files));
           });
           const pick = actions2.createEl("button", { cls: "pl-face-pick", text: "\u9009\u62E9\u4ED3\u5E93\u56FE\u7247" });
           pick.addEventListener("click", () => {
-            new MediaPickerModal(this.app, IMAGE_EXT, (path) => {
-              if (!this.draft.images[face.key].includes(path)) this.draft.images[face.key].push(path);
-              renderList();
-            }).open();
+            new MediaPickerModal(this.app, IMAGE_EXT, addImage).open();
           });
           const addRow = cell.createEl("div", { cls: "pl-face-add-row" });
           const input = addRow.createEl("input", {
@@ -1442,13 +1855,12 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
           const commitInput = () => {
             const val = input.value.trim();
             if (!val) return;
-            if (!this.draft.images[face.key].includes(val)) this.draft.images[face.key].push(val);
+            addImage(val);
             input.value = "";
-            renderList();
           };
           addBtn.addEventListener("click", commitInput);
           input.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !e.isComposing && !e.ctrlKey && !e.metaKey) {
               e.preventDefault();
               commitInput();
             }
@@ -1505,7 +1917,7 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
           fileInput.value = "";
           if (!file) return;
           if (!isSupportedVideoFile(file)) {
-            new import_obsidian3.Notice("\u8BF7\u9009\u62E9\u89C6\u9891\u6587\u4EF6\uFF08" + VIDEO_EXT.join(" / ") + "\uFF09");
+            new import_obsidian5.Notice("\u8BF7\u9009\u62E9\u89C6\u9891\u6587\u4EF6\uFF08" + VIDEO_EXT.join(" / ") + "\uFF09");
             return;
           }
           void this.uploadLocalFiles([file], localBtn, (path) => {
@@ -1517,25 +1929,15 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
         update();
       });
     });
-    this.section("SKU \u4E0E\u4EF7\u683C\u6863\uFF08\u652F\u6301\u96F6 SKU\u3001\u591A\u89C4\u683C \xD7 \u591A\u4EF6\u6570\uFF09", (body) => {
-      body.createEl("div", {
-        cls: "pl-hint",
-        text: "SKU \u4EE5\u300C\u7DE8\u78BC\u300D\u533A\u5206\uFF1B\u6BCF\u4E2A SKU \u53EF\u6DFB\u52A0\u591A\u4E2A\u4EF6\u6570\u6863\uFF0C\u4EA7\u54C1\u5141\u8BB8\u6CA1\u6709 SKU\u3002\u4EF7\u683C\u5217\u81EA\u52A8\u8BA1\u7B97\uFF1A\u7EA2\u7EBF\u5747\u4EF7\uFF1D\u7EA2\u7EBF\u4EF7\xF7\u4EF6\u6570\uFF0C\u5355\u54C1\u5B9D\u6807\u4EF7\uFF1D(\u5929\u732B\u552E\u4EF7\uFF0B\u4F18\u60E0\u5238)\xF7\u6298\u6263\uFF0C\u6210\u672C\uFF1D\u4F9B\u8D27\u4EF7\xD7\u4EF6\u6570\uFF0B\u8FD0\u7A0E\u8D39\uFF0B\u5929\u732B\u552E\u4EF7\xD7\u5E73\u53F0\u6263\u70B9\uFF0C\u5929\u732B\u5747\u4EF7\uFF1D\u5929\u732B\u552E\u4EF7\xF7\u4EF6\u6570\uFF0C\u5229\u6DA6\uFF1D\u5929\u732B\u552E\u4EF7\u2212\u6210\u672C\uFF0C\u5229\u6DA6\u542B\u63D0\u6210\u63A8\u5E7F\u8D39\uFF1D\u5929\u732B\u552E\u4EF7\u2212\u6210\u672C\u2212\u63D0\u6210\u2212\u63A8\u5E7F\u8D39\u3002"
-      });
-      this.skuWrap = body.createEl("div", { cls: "pl-sku-list" });
-      this.renderSkus();
-      const addSku = body.createEl("button", { cls: "pl-btn pl-add-sku", text: "+ \u6DFB\u52A0 SKU" });
-      addSku.addEventListener("click", () => {
-        this.draft.skus.push(emptySku());
-        this.renderSkus();
-      });
+    this.section("SKU \u4E0E\u4EF7\u683C\u6863", (body) => {
+      this.skuEditor = new SkuEditor(this.app, body, this.draft.skus, this.skuFields);
     });
     const actions = contentEl.createEl("div", { cls: "pl-editor-actions" });
     const cancel = actions.createEl("button", { cls: "pl-btn", text: "\u53D6\u6D88" });
     this.cancelBtn = cancel;
     cancel.addEventListener("click", () => {
       if (this.saving) {
-        new import_obsidian3.Notice("\u6B63\u5728\u4FDD\u5B58\uFF0C\u8BF7\u7B49\u5F85\u4FDD\u5B58\u7ED3\u679C");
+        new import_obsidian5.Notice("\u6B63\u5728\u4FDD\u5B58\uFF0C\u8BF7\u7B49\u5F85\u4FDD\u5B58\u7ED3\u679C");
         return;
       }
       this.close();
@@ -1558,11 +1960,13 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
   async handleSave(saveBtn) {
     if (this.saving || this.closedByUser) return;
     if (!this.draft.name.trim()) {
-      new import_obsidian3.Notice("\u8BF7\u586B\u5199\u4EA7\u54C1\u540D\u79F0");
+      new import_obsidian5.Notice("\u8BF7\u586B\u5199\u4EA7\u54C1\u540D\u79F0");
       if (this.nameInput) this.nameInput.focus();
       return;
     }
+    if (this.skuEditor && !this.skuEditor.validate()) return;
     this.saving = true;
+    this.contentEl.inert = true;
     const oldText = saveBtn.textContent || "";
     saveBtn.disabled = true;
     saveBtn.textContent = "\u4FDD\u5B58\u4E2D\u2026";
@@ -1572,7 +1976,7 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
       if (this.uploadErrors.length) {
         const list = this.uploadErrors.map((e) => `${e.name}\uFF08${e.message}\uFF09`).join("\u3001");
         this.uploadErrors = [];
-        new import_obsidian3.Notice("\u4EE5\u4E0B\u6587\u4EF6\u4E0A\u4F20\u5931\u8D25\uFF0C\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u5904\u7406\u540E\u91CD\u8BD5\uFF1A" + list);
+        new import_obsidian5.Notice("\u4EE5\u4E0B\u6587\u4EF6\u4E0A\u4F20\u5931\u8D25\uFF0C\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u5904\u7406\u540E\u91CD\u8BD5\uFF1A" + list);
         return;
       }
       const candidate = normalizeCurrentProduct({
@@ -1581,18 +1985,19 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
       });
       const ok = await this.onSave(candidate);
       if (!ok) {
-        new import_obsidian3.Notice("\u4FDD\u5B58\u5931\u8D25\uFF0C\u8349\u7A3F\u4E0E\u9644\u4EF6\u5DF2\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5");
+        new import_obsidian5.Notice("\u4FDD\u5B58\u5931\u8D25\uFF0C\u8349\u7A3F\u4E0E\u9644\u4EF6\u5DF2\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5");
         return;
       }
       this.session.commit();
       this.saved = true;
       this.draft = deepClone(candidate);
-      new import_obsidian3.Notice(this.isNew ? "\u4EA7\u54C1\u5DF2\u6DFB\u52A0" : "\u4EA7\u54C1\u5DF2\u66F4\u65B0");
+      new import_obsidian5.Notice(this.isNew ? "\u4EA7\u54C1\u5DF2\u6DFB\u52A0" : "\u4EA7\u54C1\u5DF2\u66F4\u65B0");
       if (!this.closedByUser) this.close();
     } catch (e) {
-      new import_obsidian3.Notice("\u4FDD\u5B58\u5931\u8D25\uFF1A" + (e instanceof Error ? e.message : String(e)));
+      new import_obsidian5.Notice("\u4FDD\u5B58\u5931\u8D25\uFF1A" + (e instanceof Error ? e.message : String(e)));
     } finally {
       this.saving = false;
+      this.contentEl.inert = false;
       saveBtn.disabled = false;
       saveBtn.textContent = oldText;
       if (this.cancelBtn) this.cancelBtn.disabled = false;
@@ -1607,13 +2012,13 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
     try {
       const report = await this.session.cancel(this.getExternalRefs());
       if (report.failed.length) {
-        new import_obsidian3.Notice("\u6E05\u7406\u9644\u4EF6\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.failed.map((f) => f.path).join("\u3001"));
+        new import_obsidian5.Notice("\u6E05\u7406\u9644\u4EF6\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.failed.map((f) => f.path).join("\u3001"));
       }
       if (report.ambiguous.length) {
-        new import_obsidian3.Notice("\u4EE5\u4E0B\u9644\u4EF6\u5F52\u5C5E\u4E0D\u660E\u786E\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.ambiguous.join("\u3001"));
+        new import_obsidian5.Notice("\u4EE5\u4E0B\u9644\u4EF6\u5F52\u5C5E\u4E0D\u660E\u786E\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.ambiguous.join("\u3001"));
       }
     } catch (e) {
-      new import_obsidian3.Notice("\u6E05\u7406\u9644\u4EF6\u5F02\u5E38\uFF0C\u5DF2\u4FDD\u7559\u6587\u4EF6\uFF1A" + (e instanceof Error ? e.message : String(e)));
+      new import_obsidian5.Notice("\u6E05\u7406\u9644\u4EF6\u5F02\u5E38\uFF0C\u5DF2\u4FDD\u7559\u6587\u4EF6\uFF1A" + (e instanceof Error ? e.message : String(e)));
     }
   }
   onClose() {
@@ -1626,8 +2031,9 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
   // ---------- 上传 ----------
   async uploadLocalFiles(files, btn, applyOne) {
     if (!files.length) return;
+    if (this.saving) return;
     if (this.session.isClosed) {
-      new import_obsidian3.Notice("\u7F16\u8F91\u5668\u5DF2\u5173\u95ED\uFF0C\u65E0\u6CD5\u7EE7\u7EED\u4E0A\u4F20");
+      new import_obsidian5.Notice("\u7F16\u8F91\u5668\u5DF2\u5173\u95ED\uFF0C\u65E0\u6CD5\u7EE7\u7EED\u4E0A\u4F20");
       return;
     }
     const oldText = btn.textContent || "";
@@ -1648,10 +2054,10 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
           const msg = e instanceof Error ? e.message : String(e);
           const name = file.name || "\u6587\u4EF6";
           this.uploadErrors.push({ name, message: msg });
-          new import_obsidian3.Notice(`\u4E0A\u4F20\u5931\u8D25\uFF08${name}\uFF09\uFF1A${msg}`);
+          new import_obsidian5.Notice(`\u4E0A\u4F20\u5931\u8D25\uFF08${name}\uFF09\uFF1A${msg}`);
         }
       }
-      if (ok) new import_obsidian3.Notice(files.length > 1 ? `\u5DF2\u4E0A\u4F20 ${ok} \u4E2A\u6587\u4EF6` : "\u5DF2\u4E0A\u4F20");
+      if (ok) new import_obsidian5.Notice(files.length > 1 ? `\u5DF2\u4E0A\u4F20 ${ok} \u4E2A\u6587\u4EF6` : "\u5DF2\u4E0A\u4F20");
     } finally {
       btn.disabled = false;
       btn.textContent = oldText;
@@ -1670,151 +2076,25 @@ var ProductEditorModal = class extends import_obsidian3.Modal {
     const body = field.createEl("div", { cls: "pl-field-body" });
     build(body);
   }
-  gridField(grid, meta, value, onChange) {
-    const cell = grid.createEl("div", { cls: "pl-grid-field" + (meta.wide ? " is-wide" : "") });
-    cell.createEl("label", { cls: "pl-field-label", text: meta.label });
-    let input;
-    if (meta.wide) {
-      input = cell.createEl("textarea", {
-        cls: "pl-textarea",
-        attr: { rows: "2", placeholder: "\u624B\u52A8\u586B\u5199" }
-      });
-      input.value = typeof value === "string" ? value : "";
-      input.addEventListener("input", () => onChange(input.value));
-    } else {
-      input = cell.createEl("input", { type: "text", attr: { placeholder: "\u624B\u52A8\u586B\u5199" } });
-      input.value = typeof value === "string" ? value : "";
-      input.addEventListener("input", () => onChange(input.value));
-    }
-  }
-  // ---------- SKU / 件数档 ----------
-  renderSkus() {
-    const wrap = this.skuWrap;
-    if (!wrap) return;
-    wrap.empty();
-    if (!this.draft.skus.length) {
-      wrap.createEl("div", { cls: "pl-hint", text: "\u5F53\u524D\u4EA7\u54C1\u6CA1\u6709 SKU\uFF08\u96F6 SKU \u4EA7\u54C1\u4ECD\u53EF\u4FDD\u5B58\u4E0E\u5BFC\u51FA\uFF09\u3002\u70B9\u51FB\u4E0B\u65B9\u300C+ \u6DFB\u52A0 SKU\u300D\u624B\u52A8\u6DFB\u52A0\u3002" });
-      return;
-    }
-    this.draft.skus.forEach((sku, si) => {
-      const box = wrap.createEl("div", { cls: "pl-sku" });
-      const head = box.createEl("div", { cls: "pl-sku-head" });
-      const title = head.createEl("span", {
-        cls: "pl-sku-title",
-        text: `SKU ${si + 1}${sku.code ? " \xB7 " + sku.code : ""}${sku.spec ? " \xB7 " + sku.spec : ""}`
-      });
-      const delSku = head.createEl("button", { cls: "pl-btn pl-btn-danger pl-sku-del", text: "\u5220\u9664 SKU" });
-      delSku.addEventListener("click", () => {
-        this.draft.skus.splice(si, 1);
-        this.renderSkus();
-      });
-      const fields = box.createEl("div", { cls: "pl-sku-fields" });
-      const refreshTitle = () => {
-        title.setText(
-          `SKU ${si + 1}${sku.code ? " \xB7 " + sku.code : ""}${sku.spec ? " \xB7 " + sku.spec : ""}`
-        );
-      };
-      const addText = (label, key, placeholder) => {
-        const c = fields.createEl("div", { cls: "pl-grid-field" });
-        c.createEl("label", { cls: "pl-field-label", text: label });
-        const inp = c.createEl("input", { type: "text", attr: { placeholder } });
-        inp.value = sku[key];
-        inp.addEventListener("input", () => {
-          sku[key] = inp.value;
-          refreshTitle();
-        });
-      };
-      const addNum = (label, key) => {
-        var _a;
-        const c = fields.createEl("div", { cls: "pl-grid-field" });
-        c.createEl("label", { cls: "pl-field-label", text: label });
-        const inp = c.createEl("input", { type: "number", attr: { step: "any" } });
-        inp.value = String((_a = sku[key]) != null ? _a : "");
-        inp.addEventListener("input", () => {
-          sku[key] = num(inp.value);
-          this.refreshAllCalcs(box, sku);
-        });
-      };
-      addText("\u89C4\u683C", "spec", "\u5982 16\u7C92");
-      addText("\u7DE8\u78BC", "code", "\u5982 858");
-      addText("\u6761\u5F62\u7801", "barcode", "13\u4F4D\u6761\u7801");
-      addNum("\u4F9B\u8D27\u4EF7", "supplyPrice");
-      const rowsWrap = box.createEl("div", { cls: "pl-rows" });
-      sku.rows.forEach((row, ri) => this.renderRow(rowsWrap, sku, row, ri));
-      const addRow = box.createEl("button", { cls: "pl-btn pl-add-row", text: "+ \u6DFB\u52A0\u4EF6\u6570\u6863" });
-      addRow.addEventListener("click", () => {
-        sku.rows.push(emptyRow());
-        this.renderSkus();
-      });
-    });
-  }
-  renderRow(parent, sku, row, ri) {
-    const wrap = parent.createEl("div", { cls: "pl-row" });
-    const head = wrap.createEl("div", { cls: "pl-row-head" });
-    head.createEl("span", { cls: "pl-row-title", text: `\u4EF6\u6570\u6863 ${ri + 1}` });
-    const del = head.createEl("button", { cls: "pl-btn pl-btn-danger pl-row-del", text: "\u5220\u9664" });
-    del.addEventListener("click", () => {
-      if (sku.rows.length <= 1) {
-        new import_obsidian3.Notice("\u6BCF\u4E2A SKU \u81F3\u5C11\u4FDD\u7559\u4E00\u4E2A\u4EF6\u6570\u6863");
-        return;
-      }
-      sku.rows.splice(ri, 1);
-      this.renderSkus();
-    });
-    const grid = wrap.createEl("div", { cls: "pl-row-inputs" });
-    const numField = (label, key, opts) => {
-      const c = grid.createEl("div", { cls: "pl-grid-field" });
-      c.createEl("label", { cls: "pl-field-label", text: label });
-      const inp = c.createEl("input", {
-        type: "number",
-        attr: Object.assign({ step: "any" }, opts || {})
-      });
-      inp.value = row[key] == null ? "" : String(row[key]);
-      inp.addEventListener("input", () => {
-        row[key] = num(inp.value);
-        this.refreshRowCalc(wrap, sku, row);
-      });
-    };
-    numField("\u4EF6\u6570", "qty", { min: "1", step: "1" });
-    numField("\u7EA2\u7EBF\u4EF7", "redLine");
-    numField("\u4F18\u60E0\u5238", "coupon");
-    numField("\u6298\u6263", "discount", { step: "0.01" });
-    numField("\u5929\u732B\u552E\u4EF7", "tmallPrice");
-    numField("\u8FD0\u7A0E\u8D39", "shipping");
-    numField("\u5E73\u53F0\u6263\u70B9", "commission", { step: "0.001" });
-    this.refreshRowCalc(wrap, sku, row);
-  }
-  refreshRowCalc(wrap, sku, row) {
-    let calc = wrap.querySelector(".pl-calc");
-    if (!calc) calc = wrap.createEl("div", { cls: "pl-calc" });
-    calc.empty();
-    const c = calcRow(row, sku);
-    CALC_COLS.forEach((col) => {
-      const cell = calc.createEl("div", { cls: "pl-calc-cell", attr: { title: col.formula } });
-      cell.createEl("span", { cls: "pl-calc-key", text: col.label });
-      cell.createEl("span", { cls: "pl-calc-val", text: fmt(c[col.key]) });
-    });
-  }
-  refreshAllCalcs(skuBox, sku) {
-    skuBox.querySelectorAll(".pl-row").forEach((rowEl, i) => {
-      const row = sku.rows[i];
-      if (row) this.refreshRowCalc(rowEl, sku, row);
+  gridField(grid, meta) {
+    var _a;
+    const cell = grid.createEl("label", { cls: "pl-grid-field" + (meta.wide ? " is-wide" : "") });
+    cell.createEl("span", { cls: "pl-field-label", text: meta.label });
+    const input = meta.wide ? cell.createEl("textarea", { cls: "pl-textarea", attr: { rows: "2" } }) : cell.createEl("input", { type: "text" });
+    input.placeholder = "\u624B\u52A8\u586B\u5199";
+    input.value = (_a = this.draft[meta.key]) != null ? _a : "";
+    input.addEventListener("input", () => {
+      this.draft[meta.key] = input.value;
     });
   }
 };
 
 // src/ui/library.ts
-var ProductLibraryView = class extends import_obsidian4.ItemView {
+var ProductLibraryView = class extends import_obsidian6.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
-    this.groups = [
-      { key: "status", label: "\u72B6\u6001" },
-      { key: "priority", label: "\u4F18\u5148\u7EA7" },
-      { key: "category", label: "\u54C1\u7C7B" },
-      { key: "brand", label: "\u54C1\u724C" },
-      { key: "form", label: "\u5242\u578B" },
-      { key: "audience", label: "\u4EBA\u7FA4" }
-    ];
+    this.fields = activeFields();
+    this.groups = filterFields(this.fields);
     this.query = "";
     this.filter = emptyFilter();
     this.grid = null;
@@ -1835,17 +2115,28 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
   }
   async onOpen() {
     this.contentEl.addClass("pl-root");
+    this.refreshFields();
     this.buildToolbar();
     this.grid = this.contentEl.createEl("div", { cls: "pl-stage" });
     this.renderStage();
   }
   async onClose() {
+    this.grid = null;
     this.contentEl.empty();
+  }
+  refreshFields() {
+    this.fields = activeFields(this.plugin.repository.data.fields);
+    const groups = filterFields(this.fields);
+    for (const { key } of this.groups) {
+      if (!groups.some((g) => g.key === key)) this.filter[key] = "";
+    }
+    this.groups = groups;
+    if (this.grid) this.renderStage();
   }
   buildToolbar() {
     const bar = this.contentEl.createEl("div", { cls: "pl-toolbar" });
     const title = bar.createEl("div", { cls: "pl-toolbar-title" });
-    (0, import_obsidian4.setIcon)(title.createEl("span", { cls: "pl-toolbar-icon" }), "library-big");
+    (0, import_obsidian6.setIcon)(title.createEl("span", { cls: "pl-toolbar-icon" }), "library-big");
     title.createEl("span", { text: "\u4EA7\u54C1\u5E93" });
     this.countEl = title.createEl("span", { cls: "pl-count", attr: { "aria-live": "polite" } });
     const actions = bar.createEl("div", { cls: "pl-toolbar-actions" });
@@ -1865,7 +2156,9 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       this.renderStage();
     });
     search.addEventListener("input", () => {
-      this.query = search.value.trim();
+      const query = search.value.trim();
+      if (query === this.query) return;
+      this.query = query;
       this.renderStage();
     });
     const addBtn = title.createEl("button", { cls: "pl-btn pl-btn-primary", text: "+ \u65B0\u589E\u4EA7\u54C1" });
@@ -1876,7 +2169,8 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     const modeDefs = [
       { key: "masonry", label: "\u5361\u7247", icon: "\u25A4" },
       { key: "grid", label: "\u7F51\u683C", icon: "\u25A6" },
-      { key: "list", label: "\u5217\u8868", icon: "\u2630" }
+      { key: "list", label: "\u5217\u8868", icon: "\u2630" },
+      { key: "table", label: "\u8868\u683C", icon: "\u25A5" }
     ];
     modeDefs.forEach((m) => {
       const b = modes.createEl("button", {
@@ -1886,7 +2180,9 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       b.createEl("span", { cls: "pl-mode-icon", text: m.icon });
       b.createEl("span", { cls: "pl-mode-label", text: m.label });
       b.addEventListener("click", () => {
+        var _a;
         if (this.viewMode === m.key) return;
+        const rebuild = this.viewMode === "table" || m.key === "table";
         this.viewMode = m.key;
         void this.plugin.repository.setViewMode(m.key);
         modes.querySelectorAll(".pl-mode-btn").forEach((el) => {
@@ -1895,7 +2191,8 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
         });
         b.addClass("is-active");
         b.setAttribute("aria-pressed", "true");
-        this.renderStage();
+        if (rebuild) this.renderStage();
+        else (_a = this.grid) == null ? void 0 : _a.setAttribute("data-mode", m.key);
       });
     });
     const exportBtn = actions.createEl("button", { cls: "pl-btn", text: "\u21E9 \u5BFC\u51FA\u8868\u683C" });
@@ -1921,6 +2218,14 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
         (_a = this.filterBtn) == null ? void 0 : _a.focus();
       });
     }
+    if (this.filter.incomplete) {
+      this.chips.createEl("button", { cls: "pl-filter-chip", text: "\u8D44\u6599\u5F85\u6838\u5BF9 \xD7" }).onclick = () => {
+        var _a;
+        this.filter.incomplete = false;
+        this.renderStage();
+        (_a = this.filterBtn) == null ? void 0 : _a.focus();
+      };
+    }
     if (isFilterActive(this.filter)) {
       this.chips.createEl("button", { cls: "pl-clear", text: "\u6E05\u9664\u7B5B\u9009" }).onclick = () => {
         var _a;
@@ -1932,8 +2237,13 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     if (this.filterBtn) this.filterBtn.toggleClass("is-filtered", isFilterActive(this.filter));
   }
   showFilterMenu(evt) {
-    const menu = new import_obsidian4.Menu();
+    const menu = new import_obsidian6.Menu();
     const products = this.plugin.repository.data.products;
+    menu.addItem((item) => item.setTitle("\u4EC5\u770B\u8D44\u6599\u5F85\u6838\u5BF9").setChecked(!!this.filter.incomplete).onClick(() => {
+      this.filter.incomplete = !this.filter.incomplete;
+      this.renderStage();
+    }));
+    menu.addSeparator();
     this.groups.forEach((g) => {
       const options = collectFilterOptions(products, g.key, ENUMS[g.key] || []);
       const activeKey = compareKey(this.filter[g.key]);
@@ -1961,17 +2271,18 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     menu.showAtMouseEvent(evt);
   }
   showExportMenu(evt) {
-    const menu = new import_obsidian4.Menu();
+    const menu = new import_obsidian6.Menu();
     menu.addItem(
-      (item) => item.setTitle("\u5BFC\u51FA\u4E3A\u8868\u683C (CSV)").setIcon("table").onClick(() => this.exportCsv())
+      (item) => item.setTitle("\u5BFC\u51FA\u5F53\u524D\u5B57\u6BB5 (CSV)").setIcon("table").onClick(() => this.exportCsv())
     );
+    menu.addItem((item) => item.setTitle("\u5BFC\u51FA\u539F\u7248 38 \u5217\uFF08\u542B\u5DF2\u79FB\u9664\u5185\u7F6E\u503C\uFF09").setIcon("table").onClick(() => this.exportCsv(true)));
     menu.addItem(
-      (item) => item.setTitle("\u5BFC\u51FA JSON").setIcon("export").onClick(() => this.exportJson())
+      (item) => item.setTitle("\u5BFC\u51FA\u5B8C\u6574 JSON").setIcon("export").onClick(() => this.exportJson())
     );
     menu.showAtMouseEvent(evt);
   }
   showMoreMenu(evt) {
-    const menu = new import_obsidian4.Menu();
+    const menu = new import_obsidian6.Menu();
     menu.addItem(
       (item) => item.setTitle("\u5BFC\u5165 JSON").setIcon("import").onClick(() => this.importData())
     );
@@ -1989,13 +2300,13 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     });
     if (ok) {
       this.renderStage();
-      new import_obsidian4.Notice("\u5DF2\u8F7D\u5165\u793A\u4F8B\u6570\u636E");
+      new import_obsidian6.Notice("\u5DF2\u8F7D\u5165\u793A\u4F8B\u6570\u636E");
     } else {
-      new import_obsidian4.Notice("\u8F7D\u5165\u793A\u4F8B\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
+      new import_obsidian6.Notice("\u8F7D\u5165\u793A\u4F8B\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
     }
   }
   getFiltered() {
-    return filterProducts(this.plugin.repository.data.products, this.filter, this.query);
+    return filterProducts(this.plugin.repository.data.products, this.filter, this.query, this.fields, this.plugin.repository.data.skuFields);
   }
   collectGallery(product) {
     const items = [];
@@ -2036,64 +2347,41 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       };
       return;
     }
-    products.forEach((p) => this.renderCard(p));
+    if (this.viewMode === "table") {
+      renderTable(this.grid, products, this.app, this.plugin.repository, {
+        detail: (p) => this.openDetail(p),
+        edit: (p) => this.openEditor(p),
+        refresh: () => this.renderStage()
+      });
+    } else products.forEach((p) => this.renderCard(p));
   }
   renderPrice(parent, product) {
     const skus = product.skus || [];
     if (!skus.length) return;
-    const prices = [];
-    const profits = [];
-    skus.forEach((s) => {
-      s.rows.forEach((r) => {
-        const c = calcRow(r, s);
-        if (c.AD > 0) prices.push(c.AD);
-        profits.push(c.AF);
-      });
-    });
     const box = parent.createEl("div", { cls: "pl-price pl-price-sku-list" });
     const head = box.createEl("div", { cls: "pl-price-head" });
-    const main = head.createEl("div", { cls: "pl-price-main" });
-    if (prices.length) {
-      const min = Math.min(...prices);
-      const max = Math.max(...prices);
-      main.createEl("span", {
-        cls: "pl-price-value",
-        text: prices.length > 1 ? "\xA5" + fmt(min) + " \u8D77" : "\xA5" + fmt(min)
-      });
-      if (max > min) main.createEl("span", { cls: "pl-price-range", text: "\u2014 \xA5" + fmt(max) });
-    } else {
-      main.createEl("span", { cls: "pl-price-empty", text: "\u6682\u65E0\u552E\u4EF7" });
-    }
-    const sub = head.createEl("div", { cls: "pl-price-sub" });
-    if (profits.length) {
-      const avg = profits.reduce((a, b) => a + b, 0) / profits.length;
-      sub.createEl("span", {
-        cls: "pl-profit " + (avg >= 0 ? "pl-profit-pos" : "pl-profit-neg"),
-        text: "\u5229\u6DA6 " + (avg >= 0 ? "+" : "") + fmt(avg)
-      });
-    }
-    sub.createEl("span", { cls: "pl-price-count", text: skus.length + " SKU" });
+    const fields = this.plugin.repository.data.skuFields;
+    renderPriceSummary(head, skus, "card", fields);
     const list = box.createEl("div", { cls: "pl-sku-prices" });
     skus.forEach((s, si) => {
-      const skuPrices = [];
-      s.rows.forEach((r) => {
-        const c = calcRow(r, s);
-        if (c.AD > 0) skuPrices.push(c.AD);
-      });
+      const skuPrices = s.rows.map((r) => r.tmallPrice).filter((v) => v != null && v > 0);
       const row = list.createEl("div", { cls: "pl-sku-price-row" });
       const label = row.createEl("span", { cls: "pl-sku-price-label" });
       const parts = [];
       if (s.spec) parts.push(s.spec);
-      if (s.code) parts.push(s.code);
+      if (enabled("code", fields) && s.code) parts.push(s.code);
       label.createEl("span", {
         cls: "pl-sku-price-name",
         text: parts.length ? parts.join(" \xB7 ") : "SKU " + (si + 1)
       });
+      const alerts = [...new Set(s.rows.map((r) => priceWarning(r, fields)).filter(Boolean))];
+      if (alerts.length) label.createEl("span", { cls: "pl-alert", text: alerts.join(" / ") });
+      if (!enabled("tmallPrice", fields)) return;
       let priceText = "\u6682\u65E0\u552E\u4EF7";
       if (skuPrices.length) {
         const mn = Math.min(...skuPrices);
         const mx = Math.max(...skuPrices);
-        priceText = mn === mx ? "\xA5" + fmt(mn) : "\xA5" + fmt(mn) + " \u8D77";
+        priceText = mn === mx ? "\xA5" + mn : "\xA5" + mn + " \u8D77";
       }
       row.createEl("span", { cls: "pl-sku-price-val", text: priceText });
     });
@@ -2151,12 +2439,17 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     const body = card.createEl("div", { cls: "pl-card-body" });
     body.createEl("button", { cls: "pl-card-name", text: product.name || "\u672A\u547D\u540D\u4EA7\u54C1" });
     const meta = body.createEl("div", { cls: "pl-card-meta" });
-    [product.status, product.priority, product.category, product.brand, product.form, product.audience].filter(Boolean).forEach((v, i) => {
-      meta.createEl("span", {
-        cls: "pl-meta-chip" + (i === 0 ? " is-status" : ""),
-        text: v
+    for (const { key, label } of this.groups) {
+      const value = product[key];
+      if (value) meta.createEl("span", {
+        cls: "pl-meta-chip" + (key === "status" ? " is-status" : ""),
+        text: isCustom(key) ? label + " \xB7 " + value : value,
+        attr: { title: label }
       });
-    });
+    }
+    if (this.filter.incomplete) {
+      body.createEl("div", { cls: "pl-hint", text: "\u8BF7\u6838\u5BF9\uFF1A" + missingFields(product, this.fields, this.plugin.repository.data.skuFields).join("\u3001") });
+    }
     this.renderPrice(body, product);
     const tools = body.createEl("div", { cls: "pl-card-tools" });
     const edit = tools.createEl("button", { cls: "pl-tools-btn", text: "\u7F16\u8F91" });
@@ -2164,6 +2457,11 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
       e.stopPropagation();
       this.openEditor(product);
     });
+    const copy = tools.createEl("button", { cls: "pl-tools-btn", text: "\u590D\u5236", attr: { title: "\u65B0\u5EFA\u526F\u672C\uFF0C\u4FDD\u7559 SKU \u7F16\u7801\u548C\u6761\u5F62\u7801" } });
+    copy.onclick = (event) => {
+      event.stopPropagation();
+      this.openEditor(copyProduct(product));
+    };
     const del = tools.createEl("button", { cls: "pl-tools-btn pl-tools-del", text: "\u5220\u9664" });
     del.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2171,12 +2469,15 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     });
     card.addEventListener("click", () => this.openDetail(product));
     card.addEventListener("contextmenu", (e) => {
-      const menu = new import_obsidian4.Menu();
+      const menu = new import_obsidian6.Menu();
       menu.addItem(
         (item) => item.setTitle("\u67E5\u770B\u8BE6\u60C5").setIcon("info").onClick(() => this.openDetail(product))
       );
       menu.addItem(
         (item) => item.setTitle("\u7F16\u8F91\u4EA7\u54C1").setIcon("pencil").onClick(() => this.openEditor(product))
+      );
+      menu.addItem(
+        (item) => item.setTitle("\u590D\u5236\u4EA7\u54C1").setIcon("copy").onClick(() => this.openEditor(copyProduct(product)))
       );
       menu.addItem(
         (item) => item.setTitle("\u5220\u9664\u4EA7\u54C1").setIcon("trash").onClick(() => void this.deleteProduct(product))
@@ -2185,10 +2486,13 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     });
   }
   openDetail(product) {
-    new ProductDetailModal(this.app, product, (p) => this.openEditor(p)).open();
+    new ProductDetailModal(this.app, product, (p) => this.openEditor(p), this.fields, this.plugin.repository.data.skuFields).open();
   }
   openEditor(product) {
     const modal = new ProductEditorModal(this.app, product, {
+      fields: this.fields,
+      skuFields: this.plugin.repository.data.skuFields,
+      isNew: !product || !this.plugin.repository.data.products.some((p) => p.id === product.id),
       onSave: async (saved) => {
         const ok = await this.plugin.repository.updateProduct(saved);
         if (ok) this.renderStage();
@@ -2209,9 +2513,9 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     const ok = await this.plugin.repository.deleteProduct(product.id);
     if (ok) {
       this.renderStage();
-      new import_obsidian4.Notice("\u4EA7\u54C1\u5DF2\u5220\u9664");
+      new import_obsidian6.Notice("\u4EA7\u54C1\u5DF2\u5220\u9664");
     } else {
-      new import_obsidian4.Notice("\u5220\u9664\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
+      new import_obsidian6.Notice("\u5220\u9664\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
     }
   }
   download(content, filename, mime) {
@@ -2228,15 +2532,20 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
     const p = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
   }
-  exportCsv() {
-    const csv = buildExportCsv(this.getFiltered());
+  exportCsv(original = false) {
+    var _a;
+    const csv = buildExportCsv(
+      this.getFiltered(),
+      original ? void 0 : this.fields,
+      original ? void 0 : (_a = this.plugin.repository.data.skuFields) != null ? _a : SKU_FIELDS
+    );
     this.download(csv, `\u4EA7\u54C1\u5E93-${this.stamp()}.csv`, "text/csv;charset=utf-8");
-    new import_obsidian4.Notice("\u5DF2\u5BFC\u51FA\u4E3A\u8868\u683C (CSV)");
+    new import_obsidian6.Notice("\u5DF2\u5BFC\u51FA\u4E3A\u8868\u683C (CSV)");
   }
   exportJson() {
-    const json = JSON.stringify({ products: this.plugin.repository.data.products }, null, 2);
+    const json = JSON.stringify(this.plugin.repository.data, null, 2);
     this.download(json, "product-library.json", "application/json");
-    new import_obsidian4.Notice("\u5DF2\u5BFC\u51FA JSON");
+    new import_obsidian6.Notice("\u5DF2\u5BFC\u51FA JSON");
   }
   importData() {
     const input = document.createElement("input");
@@ -2252,24 +2561,24 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
             const parsed = JSON.parse(String(reader.result));
             const checked = checkProductData(Array.isArray(parsed) ? { products: parsed } : parsed);
             if (checked.status === "error") {
-              new import_obsidian4.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + checked.error);
+              new import_obsidian6.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + checked.error);
               return;
             }
-            const normalize = checked.version === 0 ? normalizeLegacyProduct : normalizeCurrentProduct;
             const incoming = checked.products.map((raw) => {
-              const p = normalize(raw);
+              const p = normalizeStoredProduct(raw, checked.version);
               if (!p.id || String(p.id).startsWith("sample-")) p.id = uid();
               return p;
             });
-            const ok = await this.plugin.repository.importProducts(incoming);
+            const ok = await this.plugin.repository.importProducts(incoming, checked.fields, checked.skuFields);
             if (!ok) {
-              new import_obsidian4.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A\u6570\u636E\u6587\u4EF6\u5199\u5165\u5931\u8D25");
+              const error = this.plugin.repository.lastError;
+              new import_obsidian6.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + (error instanceof Error ? error.message : "\u6570\u636E\u6587\u4EF6\u5199\u5165\u5931\u8D25"));
               return;
             }
-            this.renderStage();
-            new import_obsidian4.Notice(`\u5DF2\u5BFC\u5165 ${incoming.length} \u4EF6\u4EA7\u54C1`);
+            this.refreshFields();
+            new import_obsidian6.Notice(`\u5DF2\u5BFC\u5165 ${incoming.length} \u4EF6\u4EA7\u54C1`);
           } catch (e) {
-            new import_obsidian4.Notice("\u5BFC\u5165\u5931\u8D25\uFF1AJSON \u683C\u5F0F\u4E0D\u6B63\u786E");
+            new import_obsidian6.Notice("\u5BFC\u5165\u5931\u8D25\uFF1AJSON \u683C\u5F0F\u4E0D\u6B63\u786E");
           }
         })();
       };
@@ -2279,7 +2588,7 @@ var ProductLibraryView = class extends import_obsidian4.ItemView {
   }
 };
 function buildSampleProducts() {
-  const mk = (id, name, description, code, spec, tmallPrice, supplyPrice) => {
+  const mk = (id, name, description, code, spec, prices, supplyPrice) => {
     const p = emptyProduct();
     p.id = "sample-" + id;
     p.name = name;
@@ -2292,8 +2601,7 @@ function buildSampleProducts() {
     s.rows = [1, 2, 3].map((q) => {
       const r = emptyRow();
       r.qty = q;
-      r.redLine = tmallPrice * 1.2 * q;
-      r.tmallPrice = tmallPrice * q;
+      r.tmallPrice = prices[q - 1];
       r.coupon = 9;
       r.discount = 0.8;
       return r;
@@ -2302,9 +2610,299 @@ function buildSampleProducts() {
     return p;
   };
   return [
-    mk("1", "\u4FBF\u643A\u5496\u5561\u673A Pro", "\u4E00\u952E\u8403\u53D6\uFF0C\u968F\u884C\u968F\u996E\u3002", "CF001", "\u6807\u51C6\u88C5", 138, 99),
-    mk("2", "\u964D\u566A\u84DD\u7259\u8033\u673A X2", "\u4E3B\u52A8\u964D\u566A 42dB\uFF0C\u7EED\u822A 36 \u5C0F\u65F6\u3002", "EA002", "\u57FA\u7840\u7248", 268, 180)
+    mk("1", "\u4FBF\u643A\u5496\u5561\u673A Pro", "\u4E00\u952E\u8403\u53D6\uFF0C\u968F\u884C\u968F\u996E\u3002", "CF001", "\u6807\u51C6\u88C5", [138, 260, 380], 99),
+    mk("2", "\u964D\u566A\u84DD\u7259\u8033\u673A X2", "\u4E3B\u52A8\u964D\u566A 42dB\uFF0C\u7EED\u822A 36 \u5C0F\u65F6\u3002", "EA002", "\u57FA\u7840\u7248", [268, 515, 754], 180)
   ];
+}
+
+// src/ui/settings.ts
+var kindNames = { text: "\u6587\u672C", number: "\u6570\u5B57", count: "\u6B63\u6574\u6570", discount: "\u6298", percent: "\u767E\u5206\u6BD4", rate: "\u767E\u5206\u6BD4" };
+var ProductSettings = class extends import_obsidian7.PluginSettingTab {
+  constructor(library) {
+    super(library.app, library);
+    this.library = library;
+    this.tab = "product";
+  }
+  display() {
+    const root = this.containerEl;
+    root.empty();
+    const { data } = this.library.repository;
+    const fields = readFields(data.fields);
+    const tabs = root.createEl("div", { cls: "pl-settings-tabs", attr: { role: "tablist", "aria-label": "\u4EA7\u54C1\u5E93\u8BBE\u7F6E" } });
+    const panel = root.createEl("div", { attr: { role: "tabpanel", id: "pl-field-panel" } });
+    for (const tab of ["product", "sku"]) {
+      const selected = this.tab === tab;
+      const button = tabs.createEl("button", {
+        text: tab === "sku" ? "SKU" : "\u4EA7\u54C1\u5C5E\u6027",
+        attr: { role: "tab", "aria-selected": String(selected), "aria-controls": panel.id, id: "pl-tab-" + tab }
+      });
+      button.tabIndex = selected ? 0 : -1;
+      if (selected) panel.setAttribute("aria-labelledby", button.id);
+      button.onclick = () => {
+        var _a;
+        this.tab = tab;
+        this.display();
+        (_a = root.querySelector("[aria-selected=true]")) == null ? void 0 : _a.focus();
+      };
+      button.onkeydown = (e) => {
+        var _a;
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          (_a = tabs.querySelector("[aria-selected=false]")) == null ? void 0 : _a.click();
+        }
+      };
+    }
+    if (this.tab === "product") {
+      this.group(panel, "\u4EA7\u54C1\u5C5E\u6027", fields);
+    } else {
+      const skuFields = readSkuFields(data.skuFields, fields);
+      panel.createEl("p", { cls: "pl-hint", text: "\u6BCF\u4E2A SKU \u72EC\u7ACB\u586B\u5199\u89C4\u683C\u8D44\u6599\uFF0C\u6BCF\u6863\u5355\u72EC\u586B\u5199\u4EF7\u683C\u548C\u5229\u6DA6\u3002\u89C4\u683C\u548C\u4EF6\u6570\u53EF\u6539\u540D\uFF0C\u5176\u4ED6\u5B57\u6BB5\u53EF\u79FB\u9664\u3002" });
+      this.group(panel, "\u89C4\u683C\u8D44\u6599", skuFields.filter((f) => f.scope === "sku"), "sku");
+      this.group(panel, "\u4EF7\u683C\u6863", skuFields.filter((f) => f.scope === "row"), "row");
+    }
+  }
+  group(root, title, fields, scope) {
+    const { products } = this.library.repository.data;
+    new import_obsidian7.Setting(root).setName(title).setDesc("\u6539\u540D\u4FDD\u7559\u539F\u503C\uFF0C\u79FB\u9664\u540E\u53EF\u91CD\u65B0\u542F\u7528\u3002").addButton((b) => b.setButtonText(scope ? "\u65B0\u589E" + title + "\u5B57\u6BB5" : "\u65B0\u589E\u5C5E\u6027").setCta().onClick(() => this.edit(void 0, scope)));
+    for (const field of fields.filter((f) => !f.removed)) {
+      const count = products.filter((p) => {
+        var _a;
+        return "scope" in field ? p.skus.some((s) => (field.scope === "sku" ? [s] : s.rows).some((r) => {
+          var _a2;
+          return String((_a2 = fieldValue(r, field)) != null ? _a2 : "").trim();
+        })) : (_a = p[field.key]) == null ? void 0 : _a.trim();
+      }).length;
+      const custom = isCustom(field.key) || field.key.startsWith("extra_");
+      const kind = "scope" in field ? kindNames[field.kind] : field.wide ? "\u591A\u884C\u6587\u672C" : "\u5355\u884C\u6587\u672C";
+      const item = new import_obsidian7.Setting(root).setName(field.label).setDesc([custom ? "\u81EA\u5B9A\u4E49" : "\u5185\u7F6E", kind, count + " \u4EF6\u4EA7\u54C1\u5DF2\u586B\u5199"].join(" \xB7 ")).addButton((b) => b.setButtonText("\u7F16\u8F91").onClick(() => this.edit(field, scope)));
+      if (!structural(field.key)) item.addButton((b) => b.setButtonText("\u79FB\u9664").onClick(() => this.remove(field, count)));
+    }
+    const removed = fields.filter((f) => f.removed);
+    if (removed.length) root.createEl("h3", { text: "\u5DF2\u79FB\u9664\u7684" + title });
+    for (const field of removed) {
+      new import_obsidian7.Setting(root).setName(field.label).addButton((b) => b.setButtonText("\u91CD\u65B0\u542F\u7528").onClick(async () => {
+        b.setDisabled(true);
+        if (!await this.save({ ...field, removed: false })) b.setDisabled(false);
+      }));
+    }
+  }
+  edit(field, scope) {
+    const modal = new import_obsidian7.Modal(this.app);
+    const title = scope === "row" ? "\u4EF7\u683C\u6863\u5B57\u6BB5" : scope ? "\u89C4\u683C\u8D44\u6599\u5B57\u6BB5" : "\u4EA7\u54C1\u5C5E\u6027";
+    modal.titleEl.setText((field ? "\u7F16\u8F91" : "\u65B0\u589E") + title);
+    const form = modal.contentEl.createEl("form", { cls: "pl-field-form" });
+    const name = form.createEl("label", { text: scope ? "\u5B57\u6BB5\u540D\u79F0" : "\u5C5E\u6027\u540D\u79F0" }).createEl("input", {
+      type: "text",
+      attr: { placeholder: scope ? "\u586B\u5199\u5B57\u6BB5\u540D\u79F0" : "\u4F8B\u5982\u751F\u4EA7\u5382\u5BB6\u3001\u4EA7\u5730" }
+    });
+    name.value = (field == null ? void 0 : field.label) || "";
+    const kind = form.createEl("label", { text: "\u586B\u5199\u65B9\u5F0F" }).createEl("select");
+    if (field && "scope" in field) {
+      kind.createEl("option", { text: kindNames[field.kind], value: field.kind });
+      kind.disabled = true;
+    } else if (scope) {
+      kind.createEl("option", { text: "\u6587\u672C", value: "text" });
+      kind.createEl("option", { text: "\u6570\u5B57", value: "number" });
+      kind.value = scope === "sku" ? "text" : "number";
+    } else {
+      kind.createEl("option", { text: "\u5355\u884C\u6587\u672C", value: "short" });
+      kind.createEl("option", { text: "\u591A\u884C\u6587\u672C", value: "long" });
+      kind.value = (field == null ? void 0 : field.wide) ? "long" : "short";
+    }
+    const buttons = form.createEl("div", { cls: "pl-editor-actions" });
+    const cancel = buttons.createEl("button", { text: "\u53D6\u6D88" });
+    cancel.type = "button";
+    cancel.onclick = () => modal.close();
+    const submit = buttons.createEl("button", { cls: "mod-cta", text: "\u4FDD\u5B58" });
+    submit.type = "submit";
+    form.onsubmit = async (e) => {
+      var _a;
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      const label = name.value;
+      const updated = field && "scope" in field ? { ...field, label } : scope ? { scope, key: "extra_" + uid(), label, kind: kind.value === "text" ? "text" : "number" } : { key: (_a = field == null ? void 0 : field.key) != null ? _a : `custom_${uid()}`, label, wide: kind.value === "long" };
+      if (await this.save(updated)) {
+        modal.close();
+      } else {
+        submit.disabled = false;
+        name.focus();
+      }
+    };
+    modal.open();
+    name.focus();
+  }
+  remove(field, count) {
+    const modal = new import_obsidian7.Modal(this.app);
+    modal.titleEl.setText("\u79FB\u9664\u300C" + field.label + "\u300D\uFF1F");
+    modal.contentEl.createEl("p", { text: count + " \u4EF6\u4EA7\u54C1\u5DF2\u586B\u5199\u8BE5\u5B57\u6BB5\u3002\u5DF2\u6709\u503C\u4F1A\u4FDD\u7559\u5728\u4EA7\u54C1\u5E93\u548C\u5B8C\u6574 JSON \u5907\u4EFD\u4E2D\uFF0C\u91CD\u65B0\u542F\u7528\u540E\u6062\u590D\u663E\u793A\u3002" });
+    new import_obsidian7.Setting(modal.contentEl).addButton((b) => b.setButtonText("\u53D6\u6D88").onClick(() => modal.close())).addButton((b) => b.setButtonText("\u786E\u8BA4\u79FB\u9664").setWarning().onClick(async () => {
+      b.setDisabled(true);
+      if (await this.save({ ...field, removed: true })) modal.close();
+      else b.setDisabled(false);
+    }));
+    modal.open();
+  }
+  async save(field) {
+    const repo = this.library.repository;
+    const ok = await repo.saveField(field);
+    if (!ok) {
+      new import_obsidian7.Notice("\u5B57\u6BB5\u672A\u4FDD\u5B58\uFF1A" + (repo.lastError instanceof Error ? repo.lastError.message : "\u8BF7\u68C0\u67E5\u5199\u5165\u6743\u9650"));
+      return false;
+    }
+    const top = this.containerEl.scrollTop;
+    this.display();
+    this.containerEl.scrollTop = top;
+    for (const { view } of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      if (view instanceof ProductLibraryView) view.refreshFields();
+    }
+    return true;
+  }
+};
+
+// src/main.ts
+var import_obsidian8 = require("obsidian");
+
+// src/storage/repository.ts
+function cloneData(data) {
+  try {
+    return JSON.parse(JSON.stringify(data));
+  } catch (e) {
+    return { ...data, products: [...data.products] };
+  }
+}
+var Repository = class {
+  constructor(initial, writer, backup) {
+    this.writer = writer;
+    this.backup = backup;
+    this.queue = Promise.resolve();
+    this._lastError = null;
+    this.snapshot = cloneData(initial);
+  }
+  get data() {
+    return this.snapshot;
+  }
+  get lastError() {
+    return this._lastError;
+  }
+  /** 串行执行一次修改；返回 true 表示写盘成功并已更新快照。失败不会抛出。 */
+  mutate(mutator, beforeWrite) {
+    const task = async () => {
+      const draft = cloneData(this.snapshot);
+      try {
+        const result = mutator(draft) || draft;
+        const next = normalizeCandidate(result);
+        if (beforeWrite) await beforeWrite(this.snapshot);
+        await this.writer(next);
+        this.snapshot = next;
+        this._lastError = null;
+        return true;
+      } catch (e) {
+        this._lastError = e;
+        return false;
+      }
+    };
+    const run = this.queue.then(task, task);
+    this.queue = run.then(
+      () => void 0,
+      () => void 0
+    );
+    return run;
+  }
+  // ---- 常用操作（均串行、幂等）----
+  updateProduct(product) {
+    return this.mutate((draft) => {
+      const idx = draft.products.findIndex((p) => p.id === product.id);
+      if (idx >= 0) draft.products[idx] = product;
+      else draft.products.unshift(product);
+    });
+  }
+  updateSelected(products, field, value) {
+    const expected = new Map(products.map((p) => [p.id, p[field]]));
+    if (!this.backup || !value.trim() || !expected.size || expected.size !== products.length) {
+      return Promise.resolve(false);
+    }
+    return this.mutate((draft) => {
+      const matched = draft.products.filter((p) => expected.has(p.id));
+      if (matched.length !== expected.size || new Set(matched.map((p) => p.id)).size !== expected.size) {
+        throw new Error("\u5F85\u4FEE\u6539\u4EA7\u54C1\u7F3A\u5931\u6216 ID \u91CD\u590D");
+      }
+      const now = Date.now();
+      for (const p of matched) {
+        if (expected.get(p.id) !== p[field]) throw new Error("\u5F85\u4FEE\u6539\u7684\u5B57\u6BB5\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5");
+        p[field] = value.trim();
+        p.updatedAt = now;
+      }
+    }, this.backup);
+  }
+  deleteProduct(id) {
+    return this.mutate((draft) => {
+      draft.products = draft.products.filter((p) => p.id !== id);
+    });
+  }
+  setViewMode(viewMode) {
+    return this.mutate((draft) => {
+      draft.viewMode = viewMode;
+    });
+  }
+  replaceProducts(products) {
+    return this.mutate((draft) => {
+      draft.products = products;
+    });
+  }
+  saveField(field) {
+    return this.mutate((draft) => {
+      const fields = readFields(draft.fields);
+      if ("scope" in field) {
+        const list = readSkuFields(draft.skuFields, fields);
+        const prev = list.find((f) => f.key === field.key);
+        if (prev && (prev.scope !== field.scope || prev.kind !== field.kind)) throw new Error("\u5DF2\u4FDD\u5B58\u5B57\u6BB5\u4E0D\u80FD\u53D8\u66F4\u7C7B\u578B\u6216\u5C42\u7EA7");
+        if (prev) Object.assign(prev, field, { removed: !!field.removed });
+        else list.push(field);
+        draft.skuFields = readSkuFields(list, fields);
+        return;
+      }
+      const index = fields.findIndex((f) => f.key === field.key);
+      if (index < 0) fields.push(field);
+      else fields[index] = field;
+      draft.fields = readFields(fields);
+      readSkuFields(draft.skuFields, draft.fields);
+    });
+  }
+  importProducts(incoming, fields, skuFields) {
+    return this.mutate((draft) => {
+      const local = readFields(draft.fields);
+      if (fields) {
+        const additions = fields.filter((f) => isCustom(f.key) && !local.some((l) => l.key === f.key));
+        draft.fields = readFields(!draft.products.length && JSON.stringify(local) === JSON.stringify(PRODUCT_TEXT_FIELDS) ? fields : local.concat(additions));
+      }
+      const attrs = readFields(draft.fields);
+      const merged = readSkuFields(draft.skuFields, attrs);
+      const defaults = !draft.products.length && JSON.stringify(merged) === JSON.stringify(SKU_FIELDS);
+      for (const field of skuFields != null ? skuFields : []) {
+        const prev = merged.find((f) => f.key === field.key);
+        if (!prev) merged.push(field);
+        else if (prev.kind !== field.kind || prev.scope !== field.scope) throw new Error("SKU \u5B57\u6BB5\u7C7B\u578B\u51B2\u7A81");
+      }
+      draft.skuFields = readSkuFields(defaults && skuFields ? skuFields : merged, attrs);
+      const map = new Map(draft.products.map((p) => [p.id, p]));
+      for (const p of incoming) {
+        const old = map.get(p.id);
+        map.set(p.id, old ? { ...customValues(old), ...p } : p);
+      }
+      draft.products = Array.from(map.values());
+    });
+  }
+};
+function normalizeCandidate(result) {
+  const schemaVersion = typeof result.schemaVersion === "number" ? result.schemaVersion : SCHEMA_VERSION;
+  return {
+    schemaVersion,
+    fields: result.fields,
+    skuFields: result.skuFields,
+    products: Array.isArray(result.products) ? result.products : [],
+    viewMode: result.viewMode || "masonry"
+  };
 }
 
 // src/main.ts
@@ -2324,7 +2922,7 @@ function createAdapterIO(adapter) {
     }
   };
 }
-var ProductLibraryPlugin = class extends import_obsidian5.Plugin {
+var ProductLibraryPlugin = class extends import_obsidian8.Plugin {
   constructor() {
     super(...arguments);
     this.loadError = "";
@@ -2349,14 +2947,18 @@ var ProductLibraryPlugin = class extends import_obsidian5.Plugin {
       this.repository = new Repository(createDefaultData(), async () => {
         throw new Error(this.loadError);
       });
-      new import_obsidian5.Notice("\u4EA7\u54C1\u5E93\u52A0\u8F7D\u5931\u8D25\uFF1A" + this.loadError, 0);
+      new import_obsidian8.Notice("\u4EA7\u54C1\u5E93\u52A0\u8F7D\u5931\u8D25\uFF1A" + this.loadError, 0);
     } else {
-      this.repository = new Repository(result.data, async (data) => {
-        await this.saveData(data);
+      this.repository = new Repository(result.data, (data) => this.saveData(data), async (previous) => {
+        const path = pluginDir + "/before-batch.json";
+        const raw = JSON.stringify(previous);
+        await adapter.write(path, raw);
+        if (await adapter.read(path) !== raw) throw new Error("\u6279\u91CF\u4FEE\u6539\u524D\u5907\u4EFD\u6821\u9A8C\u5931\u8D25");
       });
+      this.addSettingTab(new ProductSettings(this));
       if (result.status === "migrated") {
-        new import_obsidian5.Notice(
-          "\u4EA7\u54C1\u5E93\u6570\u636E\u5DF2\u5347\u7EA7\u5230\u65B0\u7248\u672C" + (result.backupPath ? "\uFF0C\u539F\u6570\u636E\u5DF2\u5907\u4EFD" : "")
+        new import_obsidian8.Notice(
+          "\u5DF2\u5347\u7EA7\u4EA7\u54C1\u5E93\u5E76\u5907\u4EFD\u539F\u6587\u4EF6\u3002\u539F\u8BA1\u7B97\u5217\u5DF2\u7559\u7A7A\uFF0C\u4EF7\u683C\u3001\u6210\u672C\u548C\u5229\u6DA6\u8BF7\u624B\u52A8\u586B\u5199\u3002"
         );
       }
     }
@@ -2381,7 +2983,7 @@ var ProductLibraryPlugin = class extends import_obsidian5.Plugin {
     });
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
-        if (!(file instanceof import_obsidian5.TFile)) return;
+        if (!(file instanceof import_obsidian8.TFile)) return;
         const ext = file.extension.toLowerCase();
         if (!IMAGE_EXT.includes(ext) && !VIDEO_EXT.includes(ext)) return;
         menu.addItem(

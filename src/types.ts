@@ -29,7 +29,16 @@ export const ENUMS: Record<string, string[]> = {
   usage: ['内服', '外用'],
 };
 
-export const PRODUCT_TEXT_FIELDS: Array<{ key: string; label: string; wide?: boolean }> = [
+export type CustomKey = `custom_${string}`;
+export type ProductAttrKey = (typeof PRODUCT_ATTR_KEYS)[number] | CustomKey;
+export interface ProductField {
+  key: ProductAttrKey;
+  label: string;
+  wide?: boolean;
+  removed?: boolean;
+}
+
+export const PRODUCT_TEXT_FIELDS: ProductField[] = [
   { key: 'status', label: '状态' },
   { key: 'priority', label: '优先级' },
   { key: 'category', label: '品类' },
@@ -51,51 +60,60 @@ export const PRODUCT_ATTR_KEYS = [
   'audience', 'usage', 'symptom', 'effect', 'ingredient', 'dosage',
 ] as const;
 
-export type ProductAttrKey = (typeof PRODUCT_ATTR_KEYS)[number];
+export type SkuScope = 'sku' | 'row';
+export interface SkuField {
+  scope: SkuScope;
+  key: string;
+  label: string;
+  kind: 'text' | 'number' | 'count' | 'discount' | 'percent' | 'rate';
+  removed?: boolean;
+}
 
-export const CALC_COLS = [
-  { key: 'U', label: '红线均价', formula: '红线价 ÷ 件数' },
-  { key: 'AB', label: '单品宝标价', formula: '(天猫售价 + 优惠券) ÷ 折扣' },
-  { key: 'AC', label: '成本', formula: '供货价×件数 + 运税费 + 天猫售价×平台扣点' },
-  { key: 'AE', label: '天猫均价', formula: '天猫售价 ÷ 件数' },
-  { key: 'AF', label: '利润', formula: '天猫售价 − 成本' },
-  { key: 'AG', label: '利润含提成推广费', formula: '天猫售价 − 成本 − 提成 − 推广费' },
-  { key: 'AH', label: '推广成本', formula: '天猫售价 × 25%' },
-  { key: 'AK', label: '折后价', formula: '单品宝标价 × 0.88 向下取整' },
-  { key: 'AL', label: '折让额', formula: '单品宝标价 − 折后价' },
-  { key: 'AM', label: '最终差额', formula: '折让额 − 天猫售价' },
-] as const;
+export type ViewMode = 'masonry' | 'grid' | 'list' | 'table';
+export const VIEW_MODES: ViewMode[] = ['masonry', 'grid', 'list', 'table'];
 
-export type ViewMode = 'masonry' | 'grid' | 'list';
-export const VIEW_MODES: ViewMode[] = ['masonry', 'grid', 'list'];
-
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 3;
 
 export interface RowOverrides {
   [key: string]: unknown;
 }
 
 export interface PriceRow {
+  [key: `extra_${string}`]: string | number | null | undefined;
+  U?: number | null;
+  AB?: number | null;
+  AC?: number | null;
+  AE?: number | null;
+  AF?: number | null;
+  AG?: number | null;
+  AH?: number | null;
+  AK?: number | null;
+  AL?: number | null;
+  AM?: number | null;
+  profitRate?: number | null;
+  afterRate?: number | null;
   qty: number;
-  redLine: number;
-  coupon: number;
-  discount: number;
-  tmallPrice: number;
-  shipping: number;
-  commission: number;
+  redLine: number | null;
+  coupon: number | null;
+  discount: number | null;
+  tmallPrice: number | null;
+  shipping: number | null;
+  commission: number | null;
   overrides: RowOverrides;
 }
 
 export interface Sku {
+  [key: `extra_${string}`]: string | number | null | undefined;
   id: string;
   spec: string;
   code: string;
   barcode: string;
-  supplyPrice: number;
+  supplyPrice: number | null;
   rows: PriceRow[];
 }
 
 export interface Product {
+  [key: CustomKey]: string | undefined;
   id: string;
   name: string;
   description: string;
@@ -120,12 +138,15 @@ export interface Product {
 }
 
 export interface PluginData {
+  fields?: ProductField[];
+  skuFields?: SkuField[];
   schemaVersion: number;
   products: Product[];
   viewMode: ViewMode;
 }
 
 export interface FilterState {
+  [key: CustomKey]: string | undefined;
   status: string;
   priority: string;
   category: string;
@@ -133,4 +154,5 @@ export interface FilterState {
   form: string;
   audience: string;
   skuQuery: string;
+  incomplete?: boolean;
 }

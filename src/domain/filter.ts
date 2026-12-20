@@ -1,7 +1,15 @@
-import type { FilterState, Product } from '../types';
+import { SKU_FIELDS, fieldValue } from './sku';
+import { missingFields } from './product';
+import { isCustom } from './fields';
+import { PRODUCT_TEXT_FIELDS, type CustomKey, type ProductField, type FilterState, type Product } from '../types';
 
 export const ATTRIBUTE_FILTER_KEYS = ['status', 'priority', 'category', 'brand', 'form', 'audience'] as const;
-export type AttributeFilterKey = (typeof ATTRIBUTE_FILTER_KEYS)[number];
+export type AttributeFilterKey = (typeof ATTRIBUTE_FILTER_KEYS)[number] | CustomKey;
+
+export function filterFields(fields: ProductField[]) {
+  return fields.filter((f): f is ProductField & { key: AttributeFilterKey } =>
+    !f.removed && (isCustom(f.key) ? !f.wide : ATTRIBUTE_FILTER_KEYS.some(k => k === f.key)));
+}
 
 export function emptyFilter(): FilterState {
   return { status: '', priority: '', category: '', brand: '', form: '', audience: '', skuQuery: '' };
@@ -14,7 +22,7 @@ export function compareKey(v: unknown): string {
 }
 
 export function isFilterActive(f: FilterState): boolean {
-  return ATTRIBUTE_FILTER_KEYS.some((k) => compareKey(f[k]) !== '') || compareKey(f.skuQuery) !== '';
+  return !!f.incomplete || Object.values(f).some(v => compareKey(v) !== '');
 }
 
 /**
@@ -37,41 +45,46 @@ export function collectFilterOptions(
     seen.add(k);
     out.push(display);
   };
-  products.forEach((p) => add((p as unknown as Record<string, unknown>)[key]));
+  products.forEach((p) => add(p[key]));
   fallback.forEach((v) => add(v));
   return out;
 }
 
-export function productMatchesAttributes(product: Product, filter: FilterState): boolean {
-  for (const key of ATTRIBUTE_FILTER_KEYS) {
-    const wanted = compareKey(filter[key]);
+export function productMatchesAttributes(product: Product, filter: FilterState, fields: ProductField[] = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS): boolean {
+  for (const { key, removed } of fields) {
+    if (removed || !(key in filter)) continue;
+    const wanted = compareKey(filter[key as AttributeFilterKey]);
     if (!wanted) continue;
-    const actual = compareKey((product as unknown as Record<string, unknown>)[key]);
+    const actual = compareKey(product[key]);
     if (actual !== wanted) return false;
   }
+  if (filter.incomplete && !missingFields(product, fields, skuFields).length) return false;
   if (filter.skuQuery) {
     const q = compareKey(filter.skuQuery);
     if (!q) return true;
-    const hay = product.skus
-      .map((s) => [s.code, s.barcode, s.spec].join(' '))
-      .join(' ')
-      .toLowerCase();
-    if (!hay.includes(q)) return false;
+    if (!skuSearch(product, skuFields).includes(q)) return false;
   }
   return true;
 }
 
-// 全文搜索保持原有范围：名称、描述、品牌、品类、SKU 编码/条形码/规格
-export function productMatchesText(product: Product, query: string): boolean {
+function skuSearch(product: Product, fields: typeof SKU_FIELDS) {
+  const searchable = fields.filter(f => !f.removed && (f.kind === 'text' || f.key.startsWith('extra_')));
+  return product.skus.flatMap(s => searchable.flatMap(f =>
+    f.scope === 'sku' ? [fieldValue(s, f)] : s.rows.map(r => fieldValue(r, f)))).join(' ').toLowerCase();
+}
+
+// 全文搜索包括已启用的自定义属性。
+export function productMatchesText(product: Product, query: string, fields: ProductField[] = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS): boolean {
   const q = compareKey(query);
   if (!q) return true;
-  const skuText = product.skus.map((s) => [s.code, s.barcode, s.spec].join(' ')).join(' ');
-  const hay = [product.name, product.description, product.brand, product.category, skuText]
+  const skuText = skuSearch(product, skuFields);
+  const attrs = fields.filter(f => !f.removed && (f.key === 'brand' || f.key === 'category' || isCustom(f.key)));
+  const hay = [product.name, product.description, ...attrs.map(f => product[f.key]), skuText]
     .join(' ')
     .toLowerCase();
   return hay.includes(q);
 }
 
-export function filterProducts(products: Product[], filter: FilterState, query = ''): Product[] {
-  return products.filter((p) => productMatchesText(p, query) && productMatchesAttributes(p, filter));
+export function filterProducts(products: Product[], filter: FilterState, query = '', fields: ProductField[] = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS): Product[] {
+  return products.filter((p) => productMatchesText(p, query, fields, skuFields) && productMatchesAttributes(p, filter, fields, skuFields));
 }

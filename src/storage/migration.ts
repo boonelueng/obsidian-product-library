@@ -1,5 +1,8 @@
+import { readSkuFields } from '../domain/sku';
+import type { SkuField, SkuScope } from '../types';
+import { readFields, customValues } from '../domain/fields';
 import { SCHEMA_VERSION, VIEW_MODES } from '../types';
-import type { PluginData, Product, ViewMode } from '../types';
+import type { PluginData, Product, ProductField, ViewMode } from '../types';
 import {
   normalizeCurrentProduct,
   normalizeLegacyProduct,
@@ -39,6 +42,18 @@ function normalizeViewMode(v: unknown): ViewMode {
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function normalizeStoredProduct(raw: unknown, version: number): Product {
+  const product = version === 0 ? normalizeLegacyProduct(raw) : normalizeCurrentProduct(raw);
+  if (version < 3) {
+    for (const sku of product.skus) for (const row of sku.rows) {
+      for (const key of ['U', 'AB', 'AC', 'AE', 'AF', 'AG', 'AH', 'AK', 'AL', 'AM', 'profitRate', 'afterRate'] as const) {
+        delete row[key];
+      }
+    }
+  }
+  return product;
 }
 
 export function validateProducts(products: Product[]): string | null {
@@ -102,39 +117,18 @@ export async function loadAndMigrate(
 
   const checked = checkProductData(parsed);
   if (checked.status === 'error') return checked;
-  const { version, products: rawProducts, viewMode } = checked;
+  const { version, products: rawProducts, viewMode, fields, skuFields } = checked;
 
-  if (version === SCHEMA_VERSION) {
-    let products: Product[];
-    try {
-      products = rawProducts.map(normalizeCurrentProduct);
-    } catch (e) {
-      return { status: 'error', error: `数据文件结构损坏：${errorMessage(e)}` };
-    }
-    const invalid = validateProducts(products);
-    if (invalid) return { status: 'error', error: `数据文件结构损坏：${invalid}` };
-    return {
-      status: 'ok',
-      data: { schemaVersion: SCHEMA_VERSION, products, viewMode: viewMode },
-    };
-  }
-
-  // ---- 迁移：旧版本 -> 当前版本 ----
-  let candidateProducts: Product[];
+  let products: Product[];
   try {
-    candidateProducts = rawProducts.map((rawP) =>
-      version === 0 ? normalizeLegacyProduct(rawP) : normalizeCurrentProduct(rawP)
-    );
+    products = rawProducts.map(p => normalizeStoredProduct(p, version));
   } catch (e) {
-    return { status: 'error', error: `迁移转换失败：${errorMessage(e)}` };
+    return { status: 'error', error: '数据文件结构损坏：' + errorMessage(e) };
   }
-  const candidate: PluginData = {
-    schemaVersion: SCHEMA_VERSION,
-    products: candidateProducts,
-    viewMode: viewMode,
-  };
-  const invalid = validateProducts(candidate.products);
-  if (invalid) return { status: 'error', error: `迁移结果校验失败：${invalid}` };
+  const invalid = validateProducts(products);
+  if (invalid) return { status: 'error', error: '数据文件结构损坏：' + invalid };
+  const candidate: PluginData = { schemaVersion: SCHEMA_VERSION, products, viewMode, fields, skuFields };
+  if (version === SCHEMA_VERSION) return { status: 'ok', data: candidate };
 
   // 1) 备份原文（失败即停止，不修改原文件）
   let backupPath = '';
@@ -229,7 +223,7 @@ function errorMessage(e: unknown): string {
 
 export function checkProductData(parsed: unknown):
   | { status: 'error'; error: string }
-  | { status: 'valid'; version: number; products: unknown[]; viewMode: ViewMode } {
+  | { status: 'valid'; version: number; products: unknown[]; viewMode: ViewMode; fields: ProductField[]; skuFields: SkuField[] } {
   if (!isRecord(parsed) || !Array.isArray(parsed.products)) {
     return { status: 'error', error: '数据文件结构损坏：缺少 products 数组' };
   }
@@ -258,12 +252,42 @@ export function checkProductData(parsed: unknown):
 
   // 标准化前先校验原始结构：区分合法零 SKU（skus: []）与损坏 SKU 数据
   const rawShapeError = validateRawProducts(rawProducts, {
-    requireSkus: version === SCHEMA_VERSION,
-    requireRows: version === SCHEMA_VERSION,
+    requireSkus: version > 0,
+    requireRows: version > 0,
   });
   if (rawShapeError) {
     return { status: 'error', error: `数据文件结构损坏：${rawShapeError}` };
   }
 
-  return { status: 'valid', version, products: rawProducts, viewMode: normalizeViewMode(parsed.viewMode) };
+  try {
+    const fields = readFields(parsed.fields);
+    const skuFields = readSkuFields(parsed.skuFields, fields);
+    const definitions = new Map(skuFields.map(f => [f.key, f]));
+    function checkValues(record: Record<string, unknown>, scope: SkuScope) {
+      for (const [key, v] of Object.entries(record)) {
+        const f = definitions.get(key);
+        if (version < 3 && key === 'qty' && v != null && v !== '') {
+          const qty = typeof v === 'string' ? Number(v.replace(/,/g, '')) : v;
+          if (!Number.isSafeInteger(qty)) throw new Error('旧库存在无效件数，已停止升级，请核对原数据');
+        }
+        if (!key.startsWith('extra_') && (!f || version < 3)) continue;
+        if (!f || f.scope !== scope) throw new Error('SKU 字段缺少定义或层级不符');
+        if (f.kind === 'count' ? !Number.isSafeInteger(v) || Number(v) < 1 :
+          v !== null && (f.kind === 'text' ? typeof v !== 'string' : !Number.isFinite(v))) {
+          throw new Error('SKU 字段「' + f.label + '」的值无效');
+        }
+      }
+    }
+    const keys = new Set<string>(fields.map(f => f.key));
+    for (const p of rawProducts) {
+      for (const sku of p.skus ?? []) {
+        checkValues(sku, 'sku');
+        for (const row of sku.rows ?? []) checkValues(row, 'row');
+      }
+      if (Object.keys(customValues(p)).some(k => !keys.has(k))) throw new Error('自定义属性缺少字段定义');
+    }
+    return { status: 'valid', version, products: rawProducts, fields, skuFields, viewMode: normalizeViewMode(parsed.viewMode) };
+  } catch (e) {
+    return { status: 'error', error: errorMessage(e) };
+  }
 }

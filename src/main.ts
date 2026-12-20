@@ -1,3 +1,4 @@
+import { ProductSettings } from './ui/settings';
 import { Notice, Plugin, TFile, type DataAdapter, type WorkspaceLeaf } from 'obsidian';
 import { IMAGE_EXT, VIDEO_EXT, VIEW_TYPE } from './types';
 import { emptyProduct } from './domain/product';
@@ -54,12 +55,16 @@ export default class ProductLibraryPlugin extends Plugin {
       });
       new Notice('产品库加载失败：' + this.loadError, 0);
     } else {
-      this.repository = new Repository(result.data, async (data) => {
-        await this.saveData(data);
+      this.repository = new Repository(result.data, data => this.saveData(data), async previous => {
+        const path = pluginDir + '/before-batch.json';
+        const raw = JSON.stringify(previous);
+        await adapter.write(path, raw);
+        if (await adapter.read(path) !== raw) throw new Error('批量修改前备份校验失败');
       });
+      this.addSettingTab(new ProductSettings(this));
       if (result.status === 'migrated') {
         new Notice(
-          '产品库数据已升级到新版本' + (result.backupPath ? '，原数据已备份' : '')
+          '已升级产品库并备份原文件。原计算列已留空，价格、成本和利润请手动填写。'
         );
       }
     }
