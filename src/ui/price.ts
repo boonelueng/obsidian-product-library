@@ -8,12 +8,13 @@ export function renderPriceSummary(head: HTMLElement, skus: Sku[], layout: 'card
     const main = head.createEl('div', { cls: 'pl-price-main' });
     if (prices.length) {
       const min = Math.min(...prices), max = Math.max(...prices);
-      main.createEl('span', { cls: 'pl-price-value', text: '¥' + min + (max > min ? ' 起' : '') });
+      main.createEl('span', { cls: 'pl-price-value', text: '¥' + min });
       if (max > min) main.createEl('span', { cls: 'pl-price-range', text: '— ¥' + max });
     } else {
       main.createEl('span', { cls: 'pl-price-empty', text: '暂无售价' });
     }
   }
+  if (layout === 'card') return;
   const sub = head.createEl('div', { cls: 'pl-price-sub' });
-  sub.createEl('span', { cls: 'pl-price-count', text: skus.length + ' SKU' + (layout === 'detail' ? ' · ' + rows.length + ' 档' : '') });
+  sub.createEl('span', { cls: 'pl-price-count', text: skus.length + ' SKU' + ' · ' + rows.length + ' 档' });
 }

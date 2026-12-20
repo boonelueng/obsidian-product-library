@@ -3,8 +3,8 @@ import { Modal, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type ProductLibraryPlugin from '../main';
 import { uid } from '../domain/product';
 import { isCustom, readFields } from '../domain/fields';
-import { VIEW_TYPE, type ProductField, type SkuField, type SkuScope } from '../types';
-import { ProductLibraryView } from './library';
+import type { ProductField, SkuField, SkuScope } from '../types';
+import { DraftModal } from './draft';
 
 type Field = ProductField | SkuField;
 const kindNames = { text: '文本', number: '数字', count: '正整数', discount: '折', percent: '百分比', rate: '百分比' };
@@ -19,10 +19,22 @@ export class ProductSettings extends PluginSettingTab {
   display(): void {
     const root = this.containerEl;
     root.empty();
+    root.addClass('pl-settings');
     const { data } = this.library.repository;
     const fields = readFields(data.fields);
-    const tabs = root.createEl('div', { cls: 'pl-settings-tabs', attr: { role: 'tablist', 'aria-label': '产品库设置' } });
+    const tabs = root.createEl('div', { cls: 'pl-settings-tabs pl-segments', attr: { role: 'tablist', 'aria-label': '产品库设置' } });
     const panel = root.createEl('div', { attr: { role: 'tabpanel', id: 'pl-field-panel' } });
+    const render = () => {
+      panel.empty();
+      if (this.tab === 'product') {
+        this.group(panel, '产品属性', fields);
+      } else {
+        const skuFields = readSkuFields(data.skuFields, fields);
+        panel.createEl('p', { cls: 'pl-hint', text: '每个 SKU 独立填写规格资料，每档单独填写价格和利润。规格和件数可改名，其他字段可移除。' });
+        this.group(panel, '规格资料', skuFields.filter(f => f.scope === 'sku'), 'sku');
+        this.group(panel, '价格档', skuFields.filter(f => f.scope === 'row'), 'row');
+      }
+    };
     for (const tab of ['product', 'sku'] as const) {
       const selected = this.tab === tab;
       const button = tabs.createEl('button', {
@@ -32,9 +44,15 @@ export class ProductSettings extends PluginSettingTab {
       button.tabIndex = selected ? 0 : -1;
       if (selected) panel.setAttribute('aria-labelledby', button.id);
       button.onclick = () => {
+        if (tab === this.tab) return;
         this.tab = tab;
-        this.display();
-        root.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus();
+        for (const el of tabs.querySelectorAll('button')) {
+          el.tabIndex = el === button ? 0 : -1;
+          el.setAttribute('aria-selected', String(el === button));
+        }
+        panel.setAttribute('aria-labelledby', button.id);
+        render();
+        button.focus();
       };
       button.onkeydown = e => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -43,17 +61,11 @@ export class ProductSettings extends PluginSettingTab {
         }
       };
     }
-    if (this.tab === 'product') {
-      this.group(panel, '产品属性', fields);
-    } else {
-      const skuFields = readSkuFields(data.skuFields, fields);
-      panel.createEl('p', { cls: 'pl-hint', text: '每个 SKU 独立填写规格资料，每档单独填写价格和利润。规格和件数可改名，其他字段可移除。' });
-      this.group(panel, '规格资料', skuFields.filter(f => f.scope === 'sku'), 'sku');
-      this.group(panel, '价格档', skuFields.filter(f => f.scope === 'row'), 'row');
-    }
+    render();
   }
 
-  private group(root: HTMLElement, title: string, fields: Field[], scope?: SkuScope): void {
+  private group(parent: HTMLElement, title: string, fields: Field[], scope?: SkuScope): void {
+    const root = parent.createEl('section', { cls: 'pl-settings-group' });
     const { products } = this.library.repository.data;
     new Setting(root)
       .setName(title)
@@ -82,7 +94,7 @@ export class ProductSettings extends PluginSettingTab {
   }
 
   private edit(field?: Field, scope?: SkuScope): void {
-    const modal = new Modal(this.app);
+    const modal = new DraftModal(this.app, this.library.repository);
     const title = scope === 'row' ? '价格档字段' : scope ? '规格资料字段' : '产品属性';
     modal.titleEl.setText((field ? '编辑' : '新增') + title);
     const form = modal.contentEl.createEl('form', { cls: 'pl-field-form' });
@@ -152,9 +164,6 @@ export class ProductSettings extends PluginSettingTab {
     const top = this.containerEl.scrollTop;
     this.display();
     this.containerEl.scrollTop = top;
-    for (const { view } of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      if (view instanceof ProductLibraryView) view.refreshFields();
-    }
     return true;
   }
 }

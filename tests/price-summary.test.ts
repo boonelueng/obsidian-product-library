@@ -14,7 +14,7 @@ it('卡片和详情共用价格范围，不再自动生成平均利润', () => {
   for (const layout of ['card', 'detail'] as const) {
     labels.length = 0;
     renderPriceSummary(head, [sku, emptySku()], layout);
-    expect(labels).toEqual(['¥20 起', '— ¥40', layout === 'card' ? '2 SKU' : '2 SKU · 3 档']);
+    expect(labels).toEqual(['¥20', '— ¥40', ...(layout === 'card' ? [] : ['2 SKU · 3 档'])]);
   }
   labels.length = 0;
   renderPriceSummary(head, [], 'detail');

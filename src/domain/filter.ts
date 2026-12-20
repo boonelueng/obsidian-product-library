@@ -25,15 +25,8 @@ export function isFilterActive(f: FilterState): boolean {
   return !!f.incomplete || Object.values(f).some(v => compareKey(v) !== '');
 }
 
-/**
- * 属性菜单选项：按比较值去重，保留首个显示文本（trim 后显示），空白无独立选项；
- * fallback（原枚举默认值）在未见过的比较值后追加，显示文本沿用默认值。
- */
-export function collectFilterOptions(
-  products: Product[],
-  key: AttributeFilterKey,
-  fallback: string[] = []
-): string[] {
+// 候选值只来自全库产品，搜索和其他条件不改变可选范围。
+export function collectFilterOptions(products: Product[], key: AttributeFilterKey): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   const add = (raw: unknown): void => {
@@ -46,9 +39,23 @@ export function collectFilterOptions(
     out.push(display);
   };
   products.forEach((p) => add(p[key]));
-  fallback.forEach((v) => add(v));
   return out;
 }
+
+export function currentFilters(products: Product[], fields: ProductField[], previous: FilterState) {
+  const filter = emptyFilter();
+  filter.skuQuery = previous.skuQuery;
+  if (previous.incomplete) filter.incomplete = true;
+  const groups = filterFields(fields).map(field => {
+    const options = collectFilterOptions(products, field.key);
+    const active = compareKey(previous[field.key]);
+    if (active) filter[field.key] = options.find(v => compareKey(v) === active) ?? '';
+    return { ...field, options };
+  });
+  return { filter, groups };
+}
+
+export type FilterGroup = ReturnType<typeof currentFilters>['groups'][number];
 
 export function productMatchesAttributes(product: Product, filter: FilterState, fields: ProductField[] = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS): boolean {
   for (const { key, removed } of fields) {

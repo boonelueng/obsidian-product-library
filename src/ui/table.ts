@@ -1,4 +1,5 @@
-import { Modal, Notice, type App } from 'obsidian';
+import { DraftModal } from './draft';
+import { Notice, type App } from 'obsidian';
 import { entryValue, priceWarning, SKU_FIELDS, unit } from '../domain/sku';
 import { missingFields } from '../domain/product';
 import type { BatchField, Repository } from '../storage/repository';
@@ -52,13 +53,15 @@ export function copyText(lines: Line[], columns = sheetLayout(PRODUCT_TEXT_FIELD
 
 export function renderTable(
   root: HTMLElement, products: Product[], app: App, repo: Repository,
-  actions: { detail(p: Product): void; edit(p: Product): void; refresh(): void }
-): void {
+  actions: { detail(p: Product): void; edit(p: Product): void }
+): (visible: Product[]) => void {
   const fields = activeFields(repo.data.fields);
   const { columns } = sheetLayout(fields, repo.data.skuFields);
   const lines = tableLines(products, fields, repo.data.skuFields);
   const editable = fields.filter(f => ['status', 'brand', 'category'].includes(f.key) || isCustom(f.key) && !f.wide);
   const selected = new Set<Product>();
+  let visible = new Set(products);
+  let countRows = lines.length;
   const bar = root.createEl('div', { cls: 'pl-sheet-tools' });
   bar.createEl('span', { text: '按产品勾选 · 点击列名排序' });
   const count = bar.createEl('span', { attr: { 'aria-live': 'polite' } });
@@ -71,10 +74,10 @@ export function renderTable(
   const body = table.createEl('tbody');
   const checks = new Map<Product, HTMLInputElement[]>();
   const sync = () => {
-    master.checked = selected.size === products.length;
+    master.checked = selected.size === visible.size;
     master.indeterminate = !!selected.size && !master.checked;
     batch.disabled = !selected.size || !editable.length;
-    count.setText(lines.length + ' 行 · 已选 ' + selected.size + ' 件产品');
+    count.setText(countRows + ' 行 · 已选 ' + selected.size + ' 件产品');
     copy.setText(selected.size ? '复制所选' : '复制表格');
   };
   const select = (p: Product, checked: boolean) => {
@@ -83,11 +86,12 @@ export function renderTable(
     for (const box of checks.get(p) || []) box.checked = checked;
   };
   master.onchange = () => {
-    products.forEach(p => select(p, master.checked));
+    visible.forEach(p => select(p, master.checked));
     sync();
   };
   copy.onclick = async () => {
-    const rows = selected.size ? lines.filter(line => selected.has(line.product)) : lines;
+    const include = selected.size ? selected : visible;
+    const rows = lines.filter(line => include.has(line.product));
     try {
       await navigator.clipboard.writeText(copyText(rows, columns));
       new Notice('已复制 ' + rows.length + ' 行，可粘贴到 Excel');
@@ -95,8 +99,7 @@ export function renderTable(
       new Notice('剪贴板不可用，请改用导出表格');
     }
   };
-  batch.onclick = () => editSelected(app, repo, [...selected], editable, actions.refresh);
-  sync();
+  batch.onclick = () => editSelected(app, repo, [...selected], editable);
   const trs = new Map<Line, HTMLElement>();
   for (const line of lines) {
     const p = line.product;
@@ -137,10 +140,23 @@ export function renderTable(
       wrap.scrollTop = 0;
     };
   });
+  return matches => {
+    for (const product of selected) select(product, false);
+    visible = new Set(matches);
+    bar.hidden = wrap.hidden = !matches.length;
+    countRows = 0;
+    for (const [line, tr] of trs) {
+      const hidden = !visible.has(line.product);
+      if (tr.hidden !== hidden) tr.hidden = hidden;
+      if (!hidden) countRows++;
+    }
+    sync();
+  };
 }
 
-function editSelected(app: App, repo: Repository, products: Product[], fields: ProductField[], refresh: () => void): void {
-  const modal = new Modal(app);
+function editSelected(app: App, repo: Repository, products: Product[], fields: ProductField[]): void {
+  const modal = new DraftModal(app, repo);
+  modal.contentEl.addClass('pl-batch');
   modal.titleEl.setText('批量修改 · ' + products.length + ' 件产品');
   const box = modal.contentEl;
   const field = box.createEl('select', { attr: { 'aria-label': '要修改的字段' } });
@@ -170,7 +186,6 @@ function editSelected(app: App, repo: Repository, products: Product[], fields: P
     box.inert = false;
     if (ok) {
       modal.close();
-      refresh();
       new Notice('批量修改已保存');
     } else new Notice('批量修改失败，请检查备份权限及数据是否已变更');
   };

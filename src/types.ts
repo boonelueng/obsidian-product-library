@@ -17,7 +17,7 @@ export type FaceImages = Record<FaceKey, string[]>;
 
 export const FACE_KEYS: FaceKey[] = FACES.map((f) => f.key);
 
-// 筛选菜单的默认候选值（用户可手动填写任意值，筛选时以实际值为准）
+// 仅用于识别旧版标签，不能作为筛选候选值。
 export const ENUMS: Record<string, string[]> = {
   status: ['在售', '下架'],
   priority: ['A', 'B', 'C'],

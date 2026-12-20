@@ -1,4 +1,4 @@
-import { App, Modal } from 'obsidian';
+import { App, Modal, setIcon } from 'obsidian';
 import { FACES, PRODUCT_TEXT_FIELDS, type ProductField } from '../types';
 import type { Product } from '../types';
 import { missingFields, normalizeCurrentProduct } from '../domain/product';
@@ -8,9 +8,9 @@ import { resolveSrc } from './media';
 
 export class ProductDetailModal extends Modal {
   private product: Product;
-  private onEdit?: (p: Product) => void;
+  private onEdit?: () => void;
 
-  constructor(app: App, product: Product, onEdit?: (p: Product) => void, private fields: ProductField[] = PRODUCT_TEXT_FIELDS, private skuFields = SKU_FIELDS) {
+  constructor(app: App, product: Product, onEdit?: () => void, private fields: ProductField[] = PRODUCT_TEXT_FIELDS, private skuFields = SKU_FIELDS) {
     super(app);
     this.product = normalizeCurrentProduct(product);
     this.onEdit = onEdit;
@@ -23,10 +23,13 @@ export class ProductDetailModal extends Modal {
     contentEl.addClass('pl-detail');
 
     const top = contentEl.createEl('div', { cls: 'pl-detail-actions' });
-    const editBtn = top.createEl('button', { cls: 'pl-btn pl-btn-primary', text: '✎ 编辑此产品' });
+    top.createEl('span', { text: p.skus.length + ' SKU · ' + p.skus.reduce((n, sku) => n + sku.rows.length, 0) + ' 个价格档' });
+    const editBtn = top.createEl('button', { cls: 'pl-btn pl-btn-primary' });
+    setIcon(editBtn.createEl('span'), 'pencil');
+    editBtn.createEl('span', { text: '编辑产品' });
     editBtn.addEventListener('click', () => {
       this.close();
-      if (this.onEdit) this.onEdit(normalizeCurrentProduct(p));
+      this.onEdit?.();
     });
 
     this.section('概览', (body) => {

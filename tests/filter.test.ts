@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   collectFilterOptions,
   compareKey,
+  currentFilters,
   emptyFilter,
   filterProducts,
   isFilterActive,
   productMatchesAttributes,
 } from '../src/domain/filter';
 import { emptyProduct } from '../src/domain/product';
-import type { Product } from '../src/types';
+import { PRODUCT_TEXT_FIELDS, type Product } from '../src/types';
 
 function product(partial: Partial<Product>): Product {
   return { ...emptyProduct(), id: Math.random().toString(36), ...partial };
@@ -49,13 +50,27 @@ describe('F1 属性比较忽略空白与大小写、选项去重', () => {
     expect(isFilterActive({ ...emptyFilter(), brand: '   ' })).toBe(false);
   });
 
-  it('默认候选值按比较值去重并追加未出现的项', () => {
-    const opts = collectFilterOptions(
-      [product({ status: '预售中' }), product({ status: '在售' }), product({ status: '在售 ' })],
-      'status',
-      ['在售', '下架', '下架', '']
-    );
-    expect(opts).toEqual(['预售中', '在售', '下架']);
+  it('没有产品时品牌和品类没有预设项，改名后旧品牌不会回来', () => {
+    expect(currentFilters([], PRODUCT_TEXT_FIELDS, emptyFilter()).groups.every(g => !g.options.length)).toBe(true);
+    const selected = { ...emptyFilter(), brand: '喜蛙', category: '茶叶', incomplete: true, skuQuery: '01' };
+    const p = product({ brand: '新品牌', category: '茶叶' });
+    const { groups, filter } = currentFilters([p], PRODUCT_TEXT_FIELDS, selected);
+    expect(groups.find(g => g.key === 'brand')?.options).toEqual(['新品牌']);
+    expect(filter).toEqual({ ...selected, brand: '' });
+    expect(selected.brand).toBe('喜蛙');
+  });
+
+  it('只移除不再使用的值或不再可筛选的字段，名称用全库首个实际写法', () => {
+    const origin = { key: 'custom_origin', label: '产地' } as const;
+    const fields = [...PRODUCT_TEXT_FIELDS, origin];
+    const selected = { ...emptyFilter(), brand: ' abc ', custom_origin: '浙江' };
+    const p = product({ brand: 'ABC', custom_origin: '浙江' });
+    const another = product({ brand: '新品牌' });
+    const state = currentFilters([another, p], fields, selected);
+    expect(state.filter).toMatchObject({ brand: 'ABC', custom_origin: '浙江' });
+    expect(currentFilters([another], fields, state.filter).filter.custom_origin).toBe('');
+    expect(currentFilters([p], PRODUCT_TEXT_FIELDS, state.filter).filter.custom_origin).toBeUndefined();
+    expect(isFilterActive(currentFilters([], fields, selected).filter)).toBe(false);
   });
 });
 

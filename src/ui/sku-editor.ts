@@ -55,6 +55,15 @@ export class SkuEditor {
     for (const sku of this.skus) {
       const button = this.nav.createEl('button');
       button.onclick = () => this.select(sku);
+      button.onkeydown = event => {
+        const offset = ['ArrowRight','ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft','ArrowUp'].includes(event.key) ? -1 : 0;
+        if (!offset) return;
+        event.preventDefault();
+        const next = this.skus[this.skus.indexOf(sku) + offset];
+        if (!next) return;
+        this.select(next);
+        this.links.get(next)?.focus();
+      };
       this.links.set(sku, button);
       this.label(sku);
     }
@@ -109,6 +118,8 @@ export class SkuEditor {
         panel.remove();
         this.panels.delete(sku);
         this.refresh(this.skus[index] ?? this.skus[index - 1]);
+        if (this.active) this.links.get(this.active)?.focus();
+        else this.blank.parentElement?.querySelector<HTMLButtonElement>('.pl-sku-bar button')?.focus();
       };
       modal.open();
     };
@@ -160,9 +171,11 @@ export class SkuEditor {
       };
       actions.createEl('button', { text: '删除', cls: 'pl-btn-danger', attr: { 'aria-label': '删除此价格档' } }).onclick = () => {
         if (sku.rows.length < 2) return;
-        sku.rows.splice(sku.rows.indexOf(row), 1);
+        const index = sku.rows.indexOf(row);
+        sku.rows.splice(index, 1);
         tr.remove();
         update();
+        body.rows[Math.min(index, sku.rows.length - 1)].querySelector('input')?.focus();
       };
       return tr;
     };

@@ -1,9 +1,9 @@
 {
   "id": "product-library",
   "name": "产品库 Product Library",
-  "version": "1.6.0",
+  "version": "1.7.1",
   "minAppVersion": "1.4.0",
-  "description": "产品、SKU 与件数档管理，支持自定义产品属性和 SKU 字段、手填多档价格、六面图、表格排序、批量修改与利润预警。",
+  "description": "产品、SKU 与件数档管理，支持实时筛选、分栏同步、手动刷新、自定义字段、手填多档价格、六面图和批量修改。",
   "author": "",
   "authorUrl": "",
   "isDesktopOnly": false

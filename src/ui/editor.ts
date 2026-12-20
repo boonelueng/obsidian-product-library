@@ -1,4 +1,4 @@
-import { App, Modal, Notice } from 'obsidian';
+import { App, Notice } from 'obsidian';
 import {
   FACES,
   IMAGE_EXT,
@@ -11,6 +11,8 @@ import {
   normalizeCurrentProduct,
   normalizeFaceImages,
 } from '../domain/product';
+import type { Repository } from '../storage/repository';
+import { DraftModal } from './draft';
 import { SkuEditor } from './sku-editor';
 import { AttachmentSession, type UploadLike } from '../storage/attachments';
 import {
@@ -24,6 +26,7 @@ import {
 
 export interface EditorOptions {
   isNew?: boolean;
+  repository?: Repository;
   fields?: ProductField[];
   skuFields?: SkuField[];
   onSave: (product: Product) => Promise<boolean>;
@@ -40,7 +43,7 @@ function deepClone<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
 
-export class ProductEditorModal extends Modal {
+export class ProductEditorModal extends DraftModal {
   private draft: Product;
   private fields: ProductField[];
   private isNew: boolean;
@@ -59,7 +62,7 @@ export class ProductEditorModal extends Modal {
   private skuEditor?: SkuEditor;
 
   constructor(app: App, product: Product | null, options: EditorOptions) {
-    super(app);
+    super(app, options.repository);
     this.skuFields = options.skuFields;
     this.fields = options.fields ?? PRODUCT_TEXT_FIELDS;
     this.isNew = options.isNew ?? !product;
@@ -74,6 +77,7 @@ export class ProductEditorModal extends Modal {
   }
 
   onOpen(): void {
+    super.onOpen();
     const { contentEl } = this;
     this.titleEl.setText(this.isNew ? '新增产品' : '编辑产品');
     contentEl.addClass('pl-editor');
@@ -221,18 +225,11 @@ export class ProductEditorModal extends Modal {
         const video = videoBox.createEl('video', {
           attr: { controls: 'controls', playsinline: 'playsinline' },
         });
-        const ph = videoBox.createEl('span', { cls: 'pl-ph', text: '无视频' });
         const update = (): void => {
           const src = resolveSrc(this.app, this.draft.video);
-          if (src) {
-            video.src = src;
-            video.style.display = '';
-            ph.style.display = 'none';
-          } else {
-            video.removeAttribute('src');
-            video.style.display = 'none';
-            ph.style.display = '';
-          }
+          videoBox.hidden = !src;
+          if (src) video.src = src;
+          else video.removeAttribute('src');
         };
         const row = wrap.createEl('div', { cls: 'pl-media-input-row' });
         const input = row.createEl('input', {
@@ -380,6 +377,7 @@ export class ProductEditorModal extends Modal {
   }
 
   onClose(): void {
+    super.onClose();
     this.closedByUser = true;
     this.contentEl.empty();
     if (this.saved) return;

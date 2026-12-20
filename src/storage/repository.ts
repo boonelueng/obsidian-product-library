@@ -1,3 +1,4 @@
+import { readCurrentData } from './migration';
 import { readSkuFields, SKU_FIELDS } from '../domain/sku';
 import type { SkuField } from '../types';
 import { customValues, isCustom, readFields } from '../domain/fields';
@@ -24,6 +25,9 @@ export function cloneData(data: PluginData): PluginData {
  */
 export class Repository {
   private snapshot: PluginData;
+  private listeners = new Set<() => void>();
+  private drafts = new Set<symbol>();
+  private invalidFile = false;
   private queue: Promise<void> = Promise.resolve();
   private _lastError: unknown = null;
 
@@ -39,22 +43,31 @@ export class Repository {
     return this._lastError;
   }
 
-  /** 串行执行一次修改；返回 true 表示写盘成功并已更新快照。失败不会抛出。 */
-  mutate(mutator: (draft: PluginData) => PluginData | void, beforeWrite?: DataWriter): Promise<boolean> {
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  beginEdit(): () => void {
+    const key = Symbol();
+    this.drafts.add(key);
+    return () => this.drafts.delete(key);
+  }
+
+  private enqueue(operation: () => Promise<PluginData>, notify = true): Promise<boolean> {
     const task = async (): Promise<boolean> => {
-      const draft = cloneData(this.snapshot);
       try {
-        const result = mutator(draft) || draft;
-        const next = normalizeCandidate(result);
-        if (beforeWrite) await beforeWrite(this.snapshot);
-        await this.writer(next);
-        this.snapshot = next;
+        this.snapshot = await operation();
         this._lastError = null;
-        return true;
       } catch (e) {
         this._lastError = e;
         return false;
       }
+      // 视图异常不能把已成功落盘的修改误报为保存失败。
+      if (notify) for (const listener of this.listeners) {
+        try { listener(); } catch (e) { console.error('产品库视图更新失败', e); }
+      }
+      return true;
     };
     const run = this.queue.then(task, task);
     this.queue = run.then(
@@ -64,11 +77,49 @@ export class Repository {
     return run;
   }
 
-  // ---- 常用操作（均串行、幂等）----
+  refresh(read: () => Promise<unknown>): Promise<boolean> {
+    const checkDrafts = () => {
+      if (this.drafts.size) throw new Error('有编辑窗口尚未关闭，请先保存或取消编辑');
+    };
+    return this.enqueue(async () => {
+      checkDrafts();
+      let next: PluginData;
+      try {
+        const raw = await read();
+        const empty = !this.snapshot.products.length && !this.snapshot.fields && !this.snapshot.skuFields;
+        next = raw == null && empty ? this.snapshot : readCurrentData(raw);
+      } catch (e) {
+        // 防止切换视图等后续写入用旧快照覆盖无法读取的文件。
+        this.invalidFile = true;
+        const reason = e instanceof Error ? e.message : '读取失败';
+        throw new Error(reason + '。已暂停写入，请检查文件后再次刷新');
+      }
+      checkDrafts();
+      this.invalidFile = false;
+      return next;
+    });
+  }
 
-  updateProduct(product: Product): Promise<boolean> {
+  private async save(next: PluginData, beforeWrite?: DataWriter): Promise<PluginData> {
+    if (this.invalidFile) throw new Error('上次刷新未成功，请修复数据文件并再次刷新后保存');
+    if (beforeWrite) await beforeWrite(this.snapshot);
+    await this.writer(next);
+    return next;
+  }
+
+  mutate(mutator: (draft: PluginData) => PluginData | void, beforeWrite?: DataWriter): Promise<boolean> {
+    return this.enqueue(async () => {
+      const draft = cloneData(this.snapshot);
+      return this.save(normalizeCandidate(mutator(draft) || draft), beforeWrite);
+    });
+  }
+
+  updateProduct(product: Product, expected?: Product): Promise<boolean> {
     return this.mutate((draft) => {
       const idx = draft.products.findIndex((p) => p.id === product.id);
+      if (expected && JSON.stringify(draft.products[idx]) !== JSON.stringify(expected)) {
+        throw new Error('此产品已变更或删除，请重新打开核对后保存');
+      }
       if (idx >= 0) draft.products[idx] = product;
       else draft.products.unshift(product);
     });
@@ -100,9 +151,7 @@ export class Repository {
   }
 
   setViewMode(viewMode: PluginData['viewMode']): Promise<boolean> {
-    return this.mutate((draft) => {
-      draft.viewMode = viewMode;
-    });
+    return this.enqueue(() => this.save({ ...this.snapshot, viewMode }), false);
   }
 
   replaceProducts(products: Product[]): Promise<boolean> {

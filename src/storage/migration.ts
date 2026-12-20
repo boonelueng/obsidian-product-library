@@ -77,6 +77,25 @@ function backupTime(name: string): { ts: number; seq: number } {
   return { ts: Number(m[3]), seq: Number(m[4] || 0) };
 }
 
+function normalizeData(checked: Extract<ReturnType<typeof checkProductData>, { status: 'valid' }>): PluginData {
+  const { version, products: rawProducts, fields, skuFields, viewMode } = checked;
+  const products = rawProducts.map(p => normalizeStoredProduct(p, version));
+  const invalid = validateProducts(products);
+  if (invalid) throw new Error(invalid);
+  return { schemaVersion: SCHEMA_VERSION, products, viewMode, fields, skuFields };
+}
+
+// 手动刷新只读，旧库升级仍由启动流程先备份再处理。
+export function readCurrentData(raw: unknown): PluginData {
+  if (raw == null) throw new Error('未找到产品库数据文件');
+  const checked = checkProductData(raw);
+  if (checked.status === 'error') throw new Error(checked.error);
+  if (checked.version !== SCHEMA_VERSION) throw new Error('发现旧版数据，请重新加载插件以备份并升级');
+  const invalid = validateProducts(checked.products as Product[]);
+  if (invalid) throw new Error('数据文件结构损坏：' + invalid);
+  return normalizeData(checked);
+}
+
 /**
  * 加载 data.json 并按版本迁移：
  * - 文件不存在：返回 fresh 默认数据，不写盘。
@@ -117,17 +136,13 @@ export async function loadAndMigrate(
 
   const checked = checkProductData(parsed);
   if (checked.status === 'error') return checked;
-  const { version, products: rawProducts, viewMode, fields, skuFields } = checked;
-
-  let products: Product[];
+  const { version } = checked;
+  let candidate: PluginData;
   try {
-    products = rawProducts.map(p => normalizeStoredProduct(p, version));
+    candidate = normalizeData(checked);
   } catch (e) {
     return { status: 'error', error: '数据文件结构损坏：' + errorMessage(e) };
   }
-  const invalid = validateProducts(products);
-  if (invalid) return { status: 'error', error: '数据文件结构损坏：' + invalid };
-  const candidate: PluginData = { schemaVersion: SCHEMA_VERSION, products, viewMode, fields, skuFields };
   if (version === SCHEMA_VERSION) return { status: 'ok', data: candidate };
 
   // 1) 备份原文（失败即停止，不修改原文件）
