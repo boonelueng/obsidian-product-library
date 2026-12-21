@@ -1,6 +1,6 @@
 {
   "name": "obsidian-product-library",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "description": "Obsidian 产品库插件（TypeScript 源码、自动化测试与构建）",
   "type": "module",

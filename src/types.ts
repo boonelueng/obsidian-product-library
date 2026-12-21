@@ -72,7 +72,7 @@ export interface SkuField {
 export type ViewMode = 'masonry' | 'grid' | 'list' | 'table';
 export const VIEW_MODES: ViewMode[] = ['masonry', 'grid', 'list', 'table'];
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export interface RowOverrides {
   [key: string]: unknown;

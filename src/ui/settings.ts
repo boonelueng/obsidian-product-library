@@ -1,3 +1,4 @@
+import { sizes, numeric, formats, mode, tones, copyModes } from '../domain/card-prices';
 import { Modal, Notice, PluginSettingTab } from 'obsidian';
 import type ProductLibraryPlugin from '../main';
 import { uid, emptyProduct, emptySku } from '../domain/product';
@@ -156,6 +157,11 @@ export class ProductSettings extends PluginSettingTab {
   }
   private async save() {
     if (this.saving) return;
+    const invalid = this.containerEl.querySelector<HTMLInputElement>('input:invalid');
+    if (invalid) {
+      invalid.reportValidity();
+      return;
+    }
     try {
       const valid = validateSetup(this.draft);
       if (JSON.stringify(valid) === this.original) {
@@ -183,7 +189,7 @@ export class ProductSettings extends PluginSettingTab {
     root.empty();
     root.addClass('pl-settings');
     const tabs = root.createEl('div', { cls: 'pl-settings-tabs pl-segments', attr: { role: 'tablist' } });
-    const labels = ['产品属性', 'SKU', '显示设置', '模板管理'];
+    const labels = ['产品属性', 'SKU', '显示设置', '价格显示', '模板管理'];
     labels.forEach((label, i) => {
       const b = button(
         tabs,
@@ -201,7 +207,7 @@ export class ProductSettings extends PluginSettingTab {
       b.onkeydown = (e) => {
         if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
           e.preventDefault();
-          (tabs.children[(i + (e.key === 'ArrowLeft' ? 3 : 1)) % 4] as HTMLButtonElement).click();
+          (tabs.children[(i + (e.key === 'ArrowLeft' ? 4 : 1)) % 5] as HTMLButtonElement).click();
         }
       };
     });
@@ -226,7 +232,8 @@ export class ProductSettings extends PluginSettingTab {
     button(foot, '保存设置', () => void this.save(), 'mod-cta');
     this.preview = body.createEl('div', { cls: 'pl-config-preview' });
     body.classList.toggle('is-expanded', this.expanded);
-    if (this.tab === 2) this.layouts(main);
+    if (this.tab === 3) this.priceSettings(main);
+    else if (this.tab === 2) this.layouts(main);
     else {
       select(
         main,
@@ -238,7 +245,7 @@ export class ProductSettings extends PluginSettingTab {
           this.draw();
         },
       );
-      if (this.tab === 3) this.templates(main);
+      if (this.tab === 4) this.templates(main);
       else {
         if (this.tab === 1) {
           const switcher = flex(main);
@@ -271,8 +278,8 @@ export class ProductSettings extends PluginSettingTab {
         this.sample = id;
         this.showPreview();
       });
-    const sample = { ...p, ...(this.tab !== 2 ? { templateId: this.t.id } : {}) };
-    const v = this.tab === 2 ? this.view : 'grid';
+    const sample = { ...p, ...(this.tab !== 2 && this.tab !== 3 ? { templateId: this.t.id } : {}) };
+    const v = this.tab === 2 || this.tab === 3 ? this.view : 'grid';
     if (this.tab === 2 && ['table', 'tier', 'simple'].includes(v)) {
       const t = templateFor(this.c, p);
       const l = this.layout(v);
@@ -297,13 +304,15 @@ export class ProductSettings extends PluginSettingTab {
       cls: 'pl-stage pl-root',
       attr: { 'data-mode': ['list', 'masonry'].includes(v) ? v : 'grid' },
     });
-    if (this.tab !== 2 || ['grid', 'masonry', 'list'].includes(v))
+    const width = this.c.layouts[v]?.appearance?.width;
+    if (width) stage.style.maxWidth = width + 'px';
+    if ((this.tab !== 2 && this.tab !== 3) || ['grid', 'masonry', 'list'].includes(v))
       renderCard(stage, this.app, sample, this.draft, v as ViewMode);
-    if (this.tab !== 2 || !['grid', 'masonry', 'list'].includes(v)) {
+    if ((this.tab !== 2 && this.tab !== 3) || !['grid', 'masonry', 'list'].includes(v)) {
       const fields =
         this.tab === 2
           ? this.viewFields(v)
-          : this.fields.filter((f) => this.tab === 3 || scope(f) === (this.tab ? this.sub : 'product'));
+          : this.fields.filter((f) => this.tab === 4 || scope(f) === (this.tab ? this.sub : 'product'));
       const t = this.tab === 2 ? templateFor(this.c, p) : this.t;
       const l = this.tab === 2 ? this.layout(v) : t;
       const list = group(el, this.tab === 2 ? views[v] : t.name);
@@ -528,7 +537,11 @@ export class ProductSettings extends PluginSettingTab {
           }
           next.config.templates.find((x) => x.id === t.id)!.rules[key] = r;
           if (f && 'kind' in f && kind !== f.kind) {
-            for (const l of Object.values(next.config.layouts)) if (l.source === key) delete l.source;
+            for (const l of Object.values(next.config.layouts)) {
+              if (l.source === key) delete l.source;
+              if (l.appearance?.description === key) delete l.appearance.description;
+            }
+            if (next.config.pricing?.external === key) delete next.config.pricing.external;
             convertValues(this.repo.data.products, setup(this.repo.data), next);
           }
           this.draft = validateSetup(next);
@@ -681,13 +694,305 @@ export class ProductSettings extends PluginSettingTab {
       .map((f) => f.key);
     return { ...l, hidden };
   }
+  private priceTab = 0;
+  private styleField = 'tmallPrice';
+  private priceSettings(el: HTMLElement) {
+    if (!['grid', 'masonry', 'list'].includes(this.view)) this.view = 'grid';
+    const v = this.view;
+    select(el, '配置视图', { masonry: '卡片', grid: '网格', list: '列表' }, v, (x) => {
+      this.view = x as View;
+      this.draw();
+    });
+    const l = clone(this.layout(v));
+    const a = (l.appearance ??= {});
+    const p = clone(this.c.pricing ?? {});
+    const update = () => {
+      this.c.layouts[v] = l;
+      this.c.pricing = p;
+      this.showPreview();
+    };
+    const nav = flex(el);
+    ['展示方式', '字段颜色', '明细与操作'].forEach((name, i) =>
+      button(nav, name, () => {
+        this.priceTab = i;
+        this.draw();
+      }).setAttribute('aria-pressed', String(this.priceTab === i)),
+    );
+    const nums = this.draft.skuFields.filter(numeric);
+    const entries = Object.fromEntries(nums.map((f) => [f.key, f.label + (f.scope === 'sku' ? ' · 规格' : '')]));
+    if (this.priceTab === 0) {
+      const box = group(el, '价格布局');
+      select(
+        box,
+        '展示方式',
+        {
+          segment: 'B · 分段切换',
+          matrix: 'A · 价格矩阵',
+          min: '全档最低价',
+          range: '全档区间',
+          none: '隐藏价格',
+        },
+        mode(l.price),
+        (x) => {
+          l.price = x;
+          update();
+        },
+      );
+      select(box, '主价格', entries, l.source ?? 'tmallPrice', (x) => {
+        l.source = x;
+        update();
+      });
+      select(
+        box,
+        '档位说明',
+        {
+          '': '按录入顺序',
+          ...Object.fromEntries(
+            this.draft.skuFields
+              .filter((f) => !f.removed && f.scope === 'row' && f.kind === 'text')
+              .map((f) => [f.key, f.label]),
+          ),
+        },
+        a.description ?? '',
+        (v) => {
+          if (v) a.description = v;
+          else delete a.description;
+          update();
+        },
+      );
+      const aux = [...(a.secondary ?? [])];
+      for (let i = 0; i < 2; i++)
+        select(box, '辅助字段 ' + (i + 1), { '': '不显示', ...entries }, aux[i] ?? '', (x) => {
+          aux[i] = x;
+          a.secondary = [...new Set(aux.filter(Boolean))];
+          update();
+        });
+      input(
+        box,
+        '优先件数 · 0 选最小',
+        a.preferred ?? 0,
+        (x) => {
+          a.preferred = Number(x);
+          update();
+        },
+        true,
+      );
+      input(
+        box,
+        '矩阵件数列上限 · 0 不限',
+        a.maxQty ?? 0,
+        (x) => {
+          a.maxQty = Number(x);
+          update();
+        },
+        true,
+      );
+      check(box, '隐藏缺档规格', !!a.hideEmpty, (on) => {
+        a.hideEmpty = on;
+        update();
+      });
+      check(box, '显示汇总价格', !!a.summary, (on) => {
+        a.summary = on;
+        update();
+      });
+      check(box, '显示异常提醒', l.warnings !== false, (on) => {
+        l.warnings = on;
+        update();
+      });
+      button(el, '重置本视图价格', () => {
+        delete l.price;
+        delete l.source;
+        delete l.warnings;
+        delete a.summary;
+        delete a.preferred;
+        delete a.hideEmpty;
+        delete a.maxQty;
+        delete a.description;
+        delete a.secondary;
+        update();
+        this.draw();
+      });
+    } else if (this.priceTab === 1) {
+      const names = { ...entries, ...tones };
+      const key = this.styleField in names ? this.styleField : 'name';
+      const box = group(el, '全库字段及状态颜色');
+      select(box, '调整项目', names, key, (k) => {
+        this.styleField = k;
+        this.draw();
+      });
+      const styles = (p.styles ??= {});
+      const look = (styles[key] ??= {});
+      for (const theme of ['light', 'dark'] as const) {
+        const row = flex(box);
+        const hex = input(row, theme === 'light' ? '浅色' : '深色', look[theme], (v) => {
+          if (!v) {
+            hex.setCustomValidity('');
+            delete look[theme];
+            update();
+            return;
+          }
+          if (/^#[a-f0-9]{6}$/i.test(v)) {
+            picker.value = v;
+            set(v);
+          } else hex.setCustomValidity('请输入 # 加六位色值');
+        });
+        hex.placeholder = '跟随主题';
+        hex.maxLength = 7;
+        const picker = row.createEl('input', { type: 'color', attr: { 'aria-label': '自定义颜色' } });
+        picker.value = look[theme] ?? '#007aff';
+        const warn = box.createEl('small');
+        const set = (v: string) => {
+          hex.setCustomValidity('');
+          hex.value = v;
+          picker.value = v;
+          look[theme] = v;
+          const rgb = [1, 3, 5]
+            .map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
+            .map((y) => (y <= 0.04045 ? y / 12.92 : ((y + 0.055) / 1.055) ** 2.4));
+          const lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+          warn.setText((theme === 'light' ? lum > 0.32 : lum < 0.17) ? '与常用背景对比度偏低，请核对预览' : '');
+          update();
+        };
+        picker.oninput = () => set(picker.value);
+        button(row, '默认', () => {
+          delete look[theme];
+          update();
+          this.draw();
+        });
+        const swatches = flex(box);
+        for (const color of [
+          '#007aff',
+          '#5856d6',
+          '#af52de',
+          '#ff375f',
+          '#ff9500',
+          '#34c759',
+          '#8e8e93',
+          '#202124',
+          '#ffffff',
+        ]) {
+          const b = button(swatches, '', () => set(color), 'pl-swatch');
+          b.style.background = color;
+          b.title = color;
+          b.setAttribute('aria-label', color);
+        }
+      }
+      if (entries[key]) {
+        const formatsBox = group(el, '数值显示 · 原值不变');
+        select(formatsBox, '显示格式', formats, look.format ?? 'auto', (x) => {
+          look.format = x as keyof typeof formats;
+          update();
+          this.draw();
+        });
+        if (look.format === 'custom')
+          for (const k of ['prefix', 'suffix'] as const)
+            input(formatsBox, k === 'prefix' ? '前缀' : '后缀', look[k], (x) => {
+              look[k] = x;
+              update();
+            }).maxLength = 32;
+      }
+      button(el, '重置全部颜色', () => {
+        for (const style of Object.values(styles)) {
+          delete style.light;
+          delete style.dark;
+        }
+        update();
+        this.draw();
+      });
+    } else {
+      const box = group(el, '价格复制');
+      select(box, '默认格式', copyModes, p.copy ?? 'number', (x) => {
+        p.copy = x as keyof typeof copyModes;
+        update();
+      });
+      const external = nums.filter((f) => f.scope === 'row' && f.kind === 'number');
+      select(
+        box,
+        '对外售价字段',
+        Object.fromEntries(external.map((f) => [f.key, f.label])),
+        p.external ?? 'tmallPrice',
+        (x) => {
+          if (x !== 'tmallPrice' && !confirm('批量复制仅使用此字段。确定它是可对外提供的售价？')) {
+            this.draw();
+            return;
+          }
+          p.external = x;
+          update();
+        },
+      );
+      for (const k of ['details', 'quick'] as const) {
+        const part = group(el, k === 'details' ? '明细常用字段' : '快速编辑 · 当前档位');
+        for (const f of nums.filter((f) => k === 'details' || f.scope === 'row')) {
+          const defaults =
+            k === 'details' ? ['supplyPrice', 'AC', 'AF', 'profitRate', 'redLine'] : ['tmallPrice', 'AC', 'AF'];
+          check(part, f.label, (p[k] ?? defaults).includes(f.key), (on) => {
+            const keys = new Set(p[k] ?? defaults);
+            if (on) keys.add(f.key);
+            else keys.delete(f.key);
+            p[k] = [...keys];
+            update();
+          });
+        }
+      }
+    }
+  }
+  private appearance(el: HTMLElement, l: Layout, update: () => void) {
+    const a = (l.appearance ??= {});
+    const box = group(el, '卡片外观');
+    const names = {
+      width: '目标宽度',
+      radius: '圆角',
+      gap: '卡片间距',
+      titleSize: '产品名字号',
+      skuSize: '规格字号',
+      priceSize: '主价格字号',
+      subSize: '辅助字号',
+    };
+    for (const k of Object.keys(sizes) as (keyof typeof sizes)[]) {
+      const [min, max, def] = sizes[k];
+      const label = line(box, names[k]);
+      const i = label.createEl('input', { type: 'range' });
+      i.min = String(min);
+      i.max = String(max);
+      i.value = String(a[k] ?? def);
+      const n = label.createEl('small', { text: i.value + 'px' });
+      i.oninput = () => {
+        a[k] = Number(i.value);
+        n.setText(i.value + 'px');
+        update();
+      };
+    }
+    select(
+      box,
+      '图片比例',
+      { '4/3': '4:3', '1/1': '1:1', '16/9': '16:9', auto: '原比例' },
+      a.ratio ?? '4/3',
+      (x) => {
+        a.ratio = x;
+        update();
+      },
+    );
+    select(box, '图片展示', { contain: '完整展示', cover: '裁剪填充' }, a.fit ?? 'contain', (x) => {
+      a.fit = x;
+      update();
+    });
+    for (const [k, name] of [
+      ['shadow', '显示阴影'],
+      ['bold', '主价格加粗'],
+      ['motion', '启用动效'],
+    ] as const)
+      check(box, name, a[k] !== false, (on) => {
+        a[k] = on;
+        update();
+      });
+  }
   private layouts(el: HTMLElement) {
     const v = this.view;
     select(el, '配置视图', views, v, (x) => {
       this.view = x as View;
       this.draw();
     });
-    const l = this.layout(v);
+    const l = clone(this.layout(v));
     const update = () => {
       this.c.layouts[v] = l;
       this.showPreview();
@@ -718,11 +1023,10 @@ export class ProductSettings extends PluginSettingTab {
         image: '产品图片',
         count: 'SKU 数量',
         tags: '属性标签',
-        warnings: '价格预警',
+
         missing: '常显资料缺失',
         code: '编码',
         barcode: '条形码',
-        quantity: '件数',
       };
       for (const key of Object.keys(labels) as (keyof typeof labels)[])
         check(box, labels[key], l[key] ?? !['barcode', 'quantity', 'missing'].includes(key), (on) => {
@@ -733,35 +1037,12 @@ export class ProductSettings extends PluginSettingTab {
         l.density = x;
         update();
       });
-      select(
-        box,
-        '价格显示',
-        { both: '区间＋规格', range: '仅区间', min: '仅最低价', spec: '仅规格', all: '全部档位', none: '隐藏' },
-        l.price ?? 'both',
-        (x) => {
-          l.price = x;
-          update();
-        },
-      );
-      select(
-        box,
-        '价格来源',
-        Object.fromEntries(
-          this.draft.skuFields
-            .filter((f) => !f.removed && f.scope === 'row' && f.kind === 'number')
-            .map((f) => [f.key, f.label]),
-        ),
-        l.source ?? 'tmallPrice',
-        (x) => {
-          l.source = x;
-          update();
-        },
-      );
+      this.appearance(el, l, update);
       for (const key of ['limit', 'skuLimit'] as const)
         input(
           box,
           (key === 'limit' ? '属性' : 'SKU') + ' 上限 · 0 不限',
-          l[key] ?? 0,
+          l[key] ?? (key === 'skuLimit' ? 3 : 0),
           (x) => {
             l[key] = Number(x);
             update();

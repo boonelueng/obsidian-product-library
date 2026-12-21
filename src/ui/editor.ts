@@ -329,6 +329,10 @@ export class ProductEditorModal extends DraftModal {
 
   // ---------- 保存 / 取消生命周期 ----------
 
+  focusTier(skuId: string, index: number, key: string) {
+    const sku = this.draft.skus.find((s) => s.id === skuId);
+    if (sku?.rows[index]) this.skuEditor?.focusField(sku.rows[index], key);
+  }
   private async handleSave(saveBtn: HTMLButtonElement): Promise<void> {
     if (this.saving || this.closedByUser) return;
     if (!this.draft.name.trim()) {

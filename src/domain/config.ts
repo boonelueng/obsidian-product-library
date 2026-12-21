@@ -1,3 +1,4 @@
+import { validatePricing, type Appearance, type Pricing } from './card-prices';
 import { PluginData, Product, ProductField, SkuField, PriceRow, Sku } from '../types';
 import { readFields } from './fields';
 import { readSkuFields, structural, parseValue, entryValue } from './sku';
@@ -29,6 +30,7 @@ export type Rule = {
   unit?: string;
 };
 export type Layout = {
+  appearance?: Appearance;
   order?: string[];
   hidden?: string[];
   widths?: Record<string, number>;
@@ -56,6 +58,7 @@ export type Template = Layout & {
   groups: string[];
 };
 export type Config = {
+  pricing?: Pricing;
   templates: Template[];
   fallback: string;
   layouts: Partial<Record<View, Layout>>;
@@ -173,7 +176,7 @@ export function validateSetup(s: Setup) {
   const object = (o: unknown) => !!o && typeof o === 'object' && !Array.isArray(o);
   const strings = (a: string[]) =>
     Array.isArray(a) && a.every((x) => typeof x === 'string' && x.trim()) && new Set(a).size === a.length;
-  assert(Object.keys(c).every((k) => ['templates', 'fallback', 'layouts', 'compact'].includes(k)));
+  assert(Object.keys(c).every((k) => ['templates', 'fallback', 'layouts', 'compact', 'pricing'].includes(k)));
   assert(
     Array.isArray(c.templates) &&
       c.templates[0]?.id === 'base' &&
@@ -217,6 +220,7 @@ export function validateSetup(s: Setup) {
   for (const l of [...c.templates, ...Object.values(c.layouts)]) {
     assert(object(l));
     const allowed = [
+      'appearance',
       'order',
       'hidden',
       'widths',
@@ -253,12 +257,14 @@ export function validateSetup(s: Setup) {
       assert(v === undefined || (Number.isSafeInteger(v) && v >= 0 && v <= 1000), '显示数量应为 0～1000 的整数');
     for (const v of [l.right, l.image, l.count, l.tags, l.warnings, l.missing, l.code, l.barcode, l.quantity])
       assert(v === undefined || typeof v === 'boolean');
+    assert(l.source === undefined || sku.some((f) => !['count', 'text'].includes(f.kind) && f.key === l.source));
     assert(
-      l.source === undefined || sku.some((f) => f.scope === 'row' && f.kind === 'number' && f.key === l.source),
+      l.price === undefined ||
+        ['matrix', 'segment', 'both', 'range', 'min', 'spec', 'all', 'none'].includes(l.price),
     );
-    assert(l.price === undefined || ['both', 'range', 'min', 'spec', 'all', 'none'].includes(l.price));
     assert(l.density === undefined || ['normal', 'tight', 'loose'].includes(l.density));
   }
+  validatePricing(c, sku);
   return { fields, skuFields: sku, config: c };
 }
 export function mergeSetup(local: Setup, raw: unknown): Setup {

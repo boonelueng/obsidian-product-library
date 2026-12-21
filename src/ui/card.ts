@@ -22,79 +22,35 @@ function limitItems(parent: HTMLElement, items: HTMLElement[], max = 0) {
   toggle(false);
 }
 
-function prices(parent: HTMLElement, p: Product, fields: SkuField[], l: Layout) {
-  const mode = l.price ?? 'both';
-  if (!p.skus.length || mode === 'none') return;
-  const source = fields.find((f) => f.key === (l.source ?? 'tmallPrice'));
-  const has = (key: string) => fields.some((f) => f.key === key);
-  const data = p.skus.map((s) => s.rows.map((r) => (source ? entryValue(r, source) : null)));
-  const valid = (v: unknown): v is number => typeof v === 'number' && (source?.key !== 'tmallPrice' || v > 0);
-  const values = data.flat().filter(valid);
-  const box = parent.createEl('div', { cls: 'pl-price pl-price-sku-list' });
-  if (source && ['both', 'min', 'range'].includes(mode)) {
-    const main = box.createEl('div', { cls: 'pl-price-main', attr: { title: source.label } });
-    if (values.length) {
-      const min = Math.min(...values),
-        max = Math.max(...values);
-      main.createEl('span', { cls: 'pl-price-value', text: '¥' + min });
-      if (max > min && mode !== 'min') main.createEl('span', { cls: 'pl-price-range', text: '— ¥' + max });
-    } else main.createEl('span', { text: '暂无售价' });
-  }
-  if (['min', 'range'].includes(mode)) {
-    if (l.warnings !== false) {
-      const alerts = [
-        ...new Set(p.skus.flatMap((s) => s.rows.map((r) => priceWarning(r, fields))).filter(Boolean)),
-      ];
-      if (alerts.length) box.createEl('span', { cls: 'pl-alert', text: alerts.join(' / ') });
-    }
-    return;
-  }
-  const list = box.createEl('div', { cls: 'pl-sku-prices' });
-  const items = p.skus.map((s, i) => {
-    const val = data[i].filter(valid);
-    const row = list.createEl('div', { cls: 'pl-sku-price-row' });
-    const label = row.createEl('span', { cls: 'pl-sku-price-label' });
-    const parts = [
-      s.spec,
-      l.code !== false && has('code') && s.code,
-      l.barcode && has('barcode') && s.barcode,
-    ].filter(Boolean);
-    label.createEl('span', { cls: 'pl-sku-price-name', text: parts.join(' · ') || 'SKU ' + (i + 1) });
-    const alerts = [...new Set(s.rows.map((r) => priceWarning(r, fields)).filter(Boolean))];
-    if (alerts.length && l.warnings !== false)
-      label.createEl('span', { cls: 'pl-alert', text: alerts.join(' / ') });
-    if (source) {
-      const text =
-        mode === 'all'
-          ? data[i]
-              .map((v, j) => (l.quantity !== false ? s.rows[j].qty + '件 ' : '') + (v == null ? '—' : '¥' + v))
-              .join(' / ')
-          : val.length
-            ? (l.quantity ? s.rows[data[i].indexOf(Math.min(...val))].qty + '件 ' : '') +
-              '¥' +
-              Math.min(...val) +
-              (Math.max(...val) > Math.min(...val) ? ' 起' : '')
-            : '暂无售价';
-      row.createEl('span', { cls: 'pl-sku-price-val', text });
-    }
-    return row;
-  });
-  limitItems(list, items, l.skuLimit);
-}
-
+import { renderPrices } from './card-price';
+import { tint, type CardActions } from './price-panel';
+import { galleryModal, gestures } from './gallery';
 export function renderCard(
   root: HTMLElement,
   app: App,
   product: Product,
   settings: Setup,
   mode: ViewMode,
-  handlers?: { edit(p: Product): void; detail(p: Product): void; remove(p: Product): void },
+  handlers?: CardActions,
 ) {
   const t = templateFor(settings.config, product),
     l = settings.config.layouts[mode] ?? {};
   const fields = selected(settings.fields, t, l);
   const sku = selected(settings.skuFields, t);
   const card = root.createEl('div', { cls: 'pl-card', attr: { 'data-id': product.id } });
+  const a = l.appearance ?? {},
+    prefs = settings.config.pricing ?? {};
+  const size = (name: string, n?: number) => {
+    if (n) card.style.setProperty('--pl-' + name, n + 'px');
+  };
+  size('title', a.titleSize);
+  size('spec', a.skuSize);
+  size('money', a.priceSize);
+  size('aux', a.subSize);
+  if (a.radius != null) card.style.borderRadius = a.radius + 'px';
+  if (a.shadow === false) card.classList.add('pl-flat');
+  if (a.motion === false) card.classList.add('pl-static');
+  if (a.bold === false) card.style.setProperty('--pl-weight', '400');
   const media = card.createEl('div', { cls: 'pl-card-media' });
   const gallery =
     l.image === false
@@ -102,6 +58,11 @@ export function renderCard(
       : FACES.flatMap((f) => normalizeFaceImages(product.images[f.key]).map((src) => ({ src, label: f.label })));
   if (gallery.length) {
     const img = media.createEl('img', { attr: { loading: 'lazy', draggable: 'false' } });
+    img.style.objectFit = a.fit === 'cover' ? 'cover' : 'contain';
+    if (a.ratio && mode !== 'list') media.style.aspectRatio = a.ratio;
+    if (a.ratio === 'auto' && mode !== 'list') img.style.height = 'auto';
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
     const total = gallery.length;
     let idx = 0;
     const info = media.createEl('span', { cls: 'pl-gallery-info' });
@@ -109,7 +70,10 @@ export function renderCard(
       const it = gallery[idx];
       img.alt = product.name + ' · ' + it.label;
       img.src = resolveSrc(app, it.src);
-      info.setText(`${it.label} ${idx + 1}/${total}`);
+      info.setText(
+        total <= 6 ? gallery.map((_, i) => (i === idx ? '●' : '○')).join(' ') : idx + 1 + ' / ' + total,
+      );
+      img.title = '放大查看 · ' + it.label;
     };
     const prev = media.createEl('button', {
       cls: 'pl-media-nav pl-media-prev',
@@ -136,6 +100,23 @@ export function renderCard(
       next.style.display = 'none';
       info.style.display = 'none';
     }
+    gestures(img, (dir) => {
+      idx = (idx + dir + total) % total;
+      show();
+    });
+    img.onclick = (e) => {
+      e.stopPropagation();
+      galleryModal(app, product.name, gallery, idx, (i) => {
+        idx = i;
+        show();
+      });
+    };
+    img.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        img.click();
+      }
+    };
     show();
   } else {
     const ph = media.createEl('div', { cls: 'pl-card-ph', attr: { title: '暂无图片' } });
@@ -145,8 +126,7 @@ export function renderCard(
   const skuCount = product.skus.length;
   const rowCount = product.skus.reduce((n, s) => n + s.rows.length, 0);
   card.dataset.density = l.density ?? 'normal';
-  if (l.count !== false && !skuCount && !gallery.length)
-    media.createEl('span', { cls: 'pl-badge', text: '暂无 SKU' });
+  if (l.count !== false && !skuCount) media.createEl('span', { cls: 'pl-badge', text: '暂无 SKU' });
   if (l.count !== false && skuCount)
     media.createEl('span', { cls: 'pl-badge', text: skuCount + ' SKU · ' + rowCount + ' 档' });
   if (product.video) media.createEl('span', { cls: 'pl-badge pl-badge-video', text: '▶ 视频' });
@@ -154,7 +134,7 @@ export function renderCard(
   const body = card.createEl('div', { cls: 'pl-card-body' });
   const heading = body.createEl('div', { cls: 'pl-card-heading' });
   const name = product.name || '未命名产品';
-  heading.createEl('button', { cls: 'pl-card-name', text: name });
+  tint(heading.createEl('button', { cls: 'pl-card-name', text: name }), prefs, 'name');
   const tools = heading.createEl('div', {
     cls: 'pl-card-tools',
     attr: { role: 'group', 'aria-label': name + '的操作' },
@@ -184,12 +164,19 @@ export function renderCard(
   const meta = body.createEl('div', { cls: 'pl-card-meta' });
   for (const { key, label } of l.tags === false ? [] : l.hidden ? fields : filterFields(fields)) {
     const value = product[key];
-    if (value)
-      meta.createEl('span', {
+    if (value) {
+      const active = handlers?.filterable.has(key);
+      const chip = meta.createEl(active ? 'button' : 'span', {
         cls: 'pl-meta-chip' + (key === 'status' ? ' is-status' : ''),
         text: isCustom(key) ? label + ' · ' + value : value,
-        attr: { title: label },
+        attr: { title: active ? '筛选 · ' + label : label },
       });
+      if (active)
+        chip.onclick = (e) => {
+          e.stopPropagation();
+          handlers?.filter(key, value);
+        };
+    }
   }
 
   limitItems(meta, Array.from(meta.children) as HTMLElement[], l.limit);
@@ -199,7 +186,10 @@ export function renderCard(
       cls: 'pl-hint pl-missing' + (l.missing ? ' pl-always' : ''),
       text: '请核对：' + missing.join('、'),
     });
-  prices(body, product, sku, l);
+  const target = body.createEl('div', { cls: 'pl-rates' });
+  const paint = () => renderPrices(target, { p: product, app, t, fields: sku, prefs, l, actions: handlers });
+  if (handlers?.defer && product.skus.length) handlers.defer(target, paint);
+  else paint();
   if (!handlers) {
     card.inert = true;
     return card;

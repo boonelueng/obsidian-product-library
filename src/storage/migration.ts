@@ -1,3 +1,4 @@
+import {migrateCards} from '../domain/card-prices';
 import { validateSetup, type Config } from '../domain/config';
 import { readSkuFields } from '../domain/sku';
 import type { SkuField, SkuScope } from '../types';
@@ -279,6 +280,7 @@ export function checkProductData(parsed: unknown):
     const fields = readFields(parsed.fields);
     const skuFields = readSkuFields(parsed.skuFields, fields);
     const config=parsed.config===undefined ? undefined : validateSetup({fields,skuFields,config:parsed.config as Config}).config;
+    if(config&&version<5)migrateCards(config);
     const definitions = new Map(skuFields.map(f => [f.key, f]));
     function checkValues(record: Record<string, unknown>, scope: SkuScope) {
       for (const [key, v] of Object.entries(record)) {

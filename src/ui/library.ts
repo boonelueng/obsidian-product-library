@@ -1,3 +1,5 @@
+import { chooser } from './price-panel';
+import { mode, quantities, type Override } from '../domain/card-prices';
 import { renderCard } from './card';
 import { allFields, setup, selected, ordered, templateFor, type Setup } from '../domain/config';
 import { activeFields } from '../domain/fields';
@@ -31,6 +33,36 @@ export class ProductLibraryView extends ItemView {
   private unsubscribe?: () => void;
   private matched = 0;
   private searchFrame = 0;
+  private overrides: Override = {};
+  private local = new Map<string, Override>();
+  private observer?: IntersectionObserver;
+  private priceModes?: HTMLElement;
+  private pricesButton?: HTMLButtonElement;
+  private priceUpdates = new WeakMap<Element, () => void>();
+  private defer = (target: HTMLElement, paint: () => void) => {
+    this.priceUpdates.set(target, paint);
+    if (this.plugin.repository.data.products.length < 80 || typeof IntersectionObserver === 'undefined') {
+      paint();
+      return;
+    }
+    this.observer ??= new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) {
+            this.observer?.unobserve(e.target);
+            e.target.classList.remove('pl-pending');
+            this.priceUpdates.get(e.target)?.();
+          }
+      },
+      { rootMargin: '500px' },
+    );
+    target.classList.add('pl-pending');
+    this.observer.observe(target);
+  };
+  private clearCards() {
+    this.observer?.disconnect();
+    this.cards.clear();
+  }
   private cards = new Map<Product, HTMLElement>();
   private table?: ReturnType<typeof renderTable>;
   private chips!: HTMLElement;
@@ -72,7 +104,7 @@ export class ProductLibraryView extends ItemView {
   async onClose(): Promise<void> {
     this.unsubscribe?.();
     this.panel?.close();
-    this.cards.clear();
+    this.clearCards();
     this.table = undefined;
     this.grid = null;
     if (this.searchFrame) cancelAnimationFrame(this.searchFrame);
@@ -81,6 +113,7 @@ export class ProductLibraryView extends ItemView {
   }
 
   private refreshFromRepository(): void {
+    const previous = this.settings;
     this.settings = setup(this.plugin.repository.data);
     this.fields = activeFields(this.plugin.repository.data.fields);
     const state = currentFilters(
@@ -94,13 +127,51 @@ export class ProductLibraryView extends ItemView {
       );
     this.filter = state.filter;
     this.groups = state.groups;
-    this.cards.clear();
+    const products = this.plugin.repository.data.products;
+    const live = new Set(products.map((p) => p.id));
+    for (const id of this.local.keys()) if (!live.has(id)) this.local.delete(id);
+    const changed = JSON.stringify(previous) !== JSON.stringify(this.settings);
+    if (changed) {
+      this.overrides = {};
+      this.local.clear();
+    }
+    const rebuild = changed || this.viewMode === 'table';
+    if (rebuild) this.clearCards();
+    else {
+      const old = new Map([...this.cards.keys()].map((p) => [p.id, p]));
+      const retained = new Map<Product, HTMLElement>();
+      for (const p of products) {
+        const before = old.get(p.id);
+        if (before && JSON.stringify(before) === JSON.stringify(p)) {
+          const node = this.cards.get(before)!;
+          retained.set(p, node);
+          this.cards.delete(before);
+        }
+      }
+      for (const node of this.cards.values()) {
+        const target = node.querySelector('.pl-rates');
+        if (target) this.observer?.unobserve(target);
+        node.remove();
+      }
+      this.cards = retained;
+    }
     this.table = undefined;
     if (this.grid) {
-      this.grid.empty();
+      if (rebuild) this.grid.empty();
       this.renderStage();
       this.panel?.refresh(this.groups, this.filter, this.matched);
     }
+  }
+
+  private syncPriceModes() {
+    if (!this.priceModes) return;
+    this.priceModes.hidden = this.viewMode === 'table';
+    const current = mode(this.overrides.price ?? this.settings.config.layouts[this.viewMode]?.price);
+    this.priceModes.querySelectorAll('button').forEach((button) => {
+      const active = button.dataset.mode === current;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
   }
 
   private buildToolbar(): void {
@@ -180,6 +251,60 @@ export class ProductLibraryView extends ItemView {
     setIcon(this.filterBtn.createEl('span'), 'sliders-horizontal');
     this.filterBtn.createEl('span', { text: '筛选' });
     this.filterBtn.onclick = () => this.openFilters();
+    const prices = (this.pricesButton = actions.createEl('button', {
+      cls: 'pl-btn pl-window-prices',
+      attr: { title: '当前窗口价格', 'aria-label': '当前窗口价格' },
+    }));
+    setIcon(prices.createEl('span'), 'tags');
+    prices.createEl('span', { text: '价格' });
+    const refreshPrices = () => {
+      this.syncPriceModes();
+      for (const node of this.cards.values()) {
+        const target = node.querySelector<HTMLElement>('.pl-rates');
+        if (!target || target.classList.contains('pl-pending')) continue;
+        const paint = this.priceUpdates.get(target);
+        if (!paint) continue;
+        if (target.hidden) target.hidden = false;
+        this.defer(target, paint);
+      }
+    };
+    const switcher = (this.priceModes = actions.createEl('div', {
+      cls: 'pl-price-modes pl-segments',
+      attr: { role: 'group', 'aria-label': '价格展示模式' },
+    }));
+    for (const [key, label, title] of [
+      ['matrix', 'A', 'A 模式 · 价格矩阵'],
+      ['segment', 'B', 'B 模式 · 分段切换'],
+    ]) {
+      const button = switcher.createEl('button', {
+        text: label,
+        attr: { title, 'aria-label': title, 'data-mode': key },
+      });
+      button.onclick = () => {
+        if (button.getAttribute('aria-pressed') === 'true') return;
+        this.overrides.price = key;
+        refreshPrices();
+      };
+    }
+    prices.onclick = () =>
+      chooser(
+        this.app,
+        this.settings.skuFields,
+        this.settings.config.layouts[this.viewMode] ?? {},
+        this.overrides,
+        quantities(this.plugin.repository.data.products.flatMap((p) => p.skus)),
+        (next) => {
+          for (const key of Object.keys(this.overrides)) Reflect.deleteProperty(this.overrides, key);
+          Object.assign(this.overrides, next);
+          for (const local of this.local.values()) {
+            delete local.qty;
+            delete local.secondary;
+            delete local.source;
+            delete local.price;
+          }
+          refreshPrices();
+        },
+      );
     const modes = actions.createEl('div', {
       cls: 'pl-mode-group pl-segments',
       attr: { role: 'group', 'aria-label': '展示方式' },
@@ -214,7 +339,8 @@ export class ProductLibraryView extends ItemView {
         b.setAttribute('aria-pressed', 'true');
         const customCards = ['grid', 'list', 'masonry'].some((v) => v in this.settings.config.layouts);
         if (rebuild || customCards) {
-          if (customCards) this.cards.clear();
+          if (customCards) this.clearCards();
+          prices.hidden = m.key === 'table';
           this.table = undefined;
           this.grid?.empty();
           this.renderStage();
@@ -373,6 +499,11 @@ export class ProductLibraryView extends ItemView {
     if (!this.grid) return;
     this.updateFilterIndicator();
     this.grid.setAttribute('data-mode', this.viewMode);
+    const appearance = this.settings.config.layouts[this.viewMode]?.appearance;
+    this.grid.style.setProperty('--pl-width', appearance?.width ? appearance.width + 'px' : '');
+    this.grid.style.setProperty('--pl-gap', appearance?.gap != null ? appearance.gap + 'px' : '');
+    this.syncPriceModes();
+    if (this.pricesButton) this.pricesButton.hidden = this.viewMode === 'table';
     this.grid.toggleClass('pl-checking', !!this.filter.incomplete);
     this.grid.querySelector('.pl-empty')?.remove();
     const all = this.plugin.repository.data.products;
@@ -389,12 +520,15 @@ export class ProductLibraryView extends ItemView {
       this.table?.(products);
     } else {
       const visible = new Set(products);
+      let index = 0;
       for (const product of all) {
         let card = this.cards.get(product);
         if (!card) {
           card = this.renderCard(product);
           this.cards.set(product, card);
         } else if (!card.parentElement) this.grid.appendChild(card);
+        if (this.grid.children[index] !== card) this.grid.insertBefore(card, this.grid.children[index] ?? null);
+        index++;
         const hidden = !visible.has(product);
         if (card.hidden !== hidden) card.hidden = hidden;
       }
@@ -425,8 +559,23 @@ export class ProductLibraryView extends ItemView {
   }
 
   private renderCard(product: Product) {
+    const local = this.local.get(product.id) ?? {};
+    this.local.set(product.id, local);
     return renderCard(this.grid!, this.app, product, this.settings, this.viewMode, {
-      edit: (p) => this.openEditor(p),
+      overrides: this.overrides,
+      local,
+      repo: this.plugin.repository,
+      defer: this.defer,
+      filterable: new Set(this.groups.map((g) => g.key)),
+      filter: (key, val) => {
+        const g = this.groups.find((g) => g.key === key);
+        if (!g) return;
+        const norm = (v?: string) => v?.trim().toLowerCase();
+        this.filter[g.key] =
+          norm(this.filter[g.key]) === norm(val) ? '' : (g.options.find((o) => norm(o) === norm(val)) ?? val);
+        this.renderStage();
+      },
+      edit: (p, id, i, key) => this.openEditor(p, id, i, key),
       detail: (p) => this.openDetail(p),
       remove: (p) => void this.deleteProduct(p),
     });
@@ -450,9 +599,13 @@ export class ProductLibraryView extends ItemView {
     ).open();
   }
 
-  openEditor(product: Product | null): void {
+  openEditor(product: Product | null, skuId?: string, index = 0, key = 'qty'): void {
     const repository = this.plugin.repository;
     const original = product ? repository.data.products.find((p) => p.id === product.id) : undefined;
+    if (skuId && JSON.stringify(original) !== JSON.stringify(product)) {
+      new Notice('此产品已变更或删除，请重新打开');
+      return;
+    }
     const modal = new ProductEditorModal(this.app, product, {
       repository,
       fields: this.fields,
@@ -472,6 +625,12 @@ export class ProductLibraryView extends ItemView {
       },
     });
     modal.open();
+    if (skuId)
+      modal.focusTier(
+        skuId,
+        index,
+        this.settings.skuFields.some((f) => f.key === key && f.scope === 'row') ? key : 'qty',
+      );
   }
 
   private async deleteProduct(product: Product): Promise<void> {
