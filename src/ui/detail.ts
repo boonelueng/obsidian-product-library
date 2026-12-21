@@ -20,6 +20,7 @@ export class ProductDetailModal extends Modal {
     private skuFields = SKU_FIELDS,
     private config = fresh(),
     private template?: Template,
+    private exportCsv?: () => void,
   ) {
     super(app);
     this.product = normalizeCurrentProduct(product);
@@ -36,6 +37,7 @@ export class ProductDetailModal extends Modal {
     top.createEl('span', {
       text: p.skus.length + ' SKU · ' + p.skus.reduce((n, sku) => n + sku.rows.length, 0) + ' 个价格档',
     });
+    if (this.exportCsv) top.createEl('button', { cls: 'pl-btn', text: '导出 CSV' }).onclick = this.exportCsv;
     const editBtn = top.createEl('button', { cls: 'pl-btn pl-btn-primary' });
     setIcon(editBtn.createEl('span'), 'pencil');
     editBtn.createEl('span', { text: '编辑产品' });

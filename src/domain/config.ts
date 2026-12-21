@@ -1,3 +1,4 @@
+import { validateExports, type ExportSettings } from '../export/csv';
 import { validatePricing, type Appearance, type Pricing } from './card-prices';
 import { PluginData, Product, ProductField, SkuField, PriceRow, Sku } from '../types';
 import { readFields } from './fields';
@@ -58,6 +59,7 @@ export type Template = Layout & {
   groups: string[];
 };
 export type Config = {
+  exports?: ExportSettings;
   pricing?: Pricing;
   templates: Template[];
   fallback: string;
@@ -176,7 +178,9 @@ export function validateSetup(s: Setup) {
   const object = (o: unknown) => !!o && typeof o === 'object' && !Array.isArray(o);
   const strings = (a: string[]) =>
     Array.isArray(a) && a.every((x) => typeof x === 'string' && x.trim()) && new Set(a).size === a.length;
-  assert(Object.keys(c).every((k) => ['templates', 'fallback', 'layouts', 'compact', 'pricing'].includes(k)));
+  assert(
+    Object.keys(c).every((k) => ['templates', 'fallback', 'layouts', 'compact', 'pricing', 'exports'].includes(k)),
+  );
   assert(
     Array.isArray(c.templates) &&
       c.templates[0]?.id === 'base' &&
@@ -265,6 +269,7 @@ export function validateSetup(s: Setup) {
     assert(l.density === undefined || ['normal', 'tight', 'loose'].includes(l.density));
   }
   validatePricing(c, sku);
+  if (c.exports !== undefined) validateExports(c.exports);
   return { fields, skuFields: sku, config: c };
 }
 export function mergeSetup(local: Setup, raw: unknown): Setup {

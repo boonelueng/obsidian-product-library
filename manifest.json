@@ -1,9 +1,9 @@
 {
   "id": "product-library",
   "name": "产品库 Product Library",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "minAppVersion": "1.4.0",
-  "description": "产品与 SKU 管理，支持模板、字段分组、分段与矩阵价格卡片、快速改价、批量创建规格及手填价格档、组合筛选与分栏同步。",
+  "description": "产品与 SKU 管理，支持模板、字段分组、分段与矩阵价格卡片、快速改价、批量创建规格及手填价格档、组合筛选、分栏同步与横向 CSV 导出。",
   "author": "",
   "authorUrl": "",
   "isDesktopOnly": false

@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { CSV_HEADERS, buildExportCsv, parseCsv } from '../src/export/csv';
+import { expect, it } from 'vitest';
+import { parseCsv } from './helpers/csv';
+import { defaults, matrix, filename, csvBlob, validateExports } from '../src/export/csv';
+import { setup } from '../src/domain/config';
+import { MemIO } from './helpers/memio';
+import { loadAndMigrate } from '../src/storage/migration';
 import { emptyProduct, emptyRow, emptySku, normalizeCurrentProduct } from '../src/domain/product';
 
 function zeroSkuProduct() {
@@ -57,100 +61,90 @@ function twoSkuProduct() {
   return normalizeCurrentProduct(p);
 }
 
-describe('E1 导出 38 列与零 SKU 行', () => {
-  it('表头为 38 列且顺序固定', () => {
-    expect(CSV_HEADERS).toHaveLength(38);
-    const csv = buildExportCsv([]);
-    expect(csv.charCodeAt(0)).toBe(0xfeff);
-    const rows = parseCsv(csv);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toEqual(CSV_HEADERS);
+const s = setup({}),
+  basic = defaults(s).templates[1];
+it('矩阵排除媒体，零 SKU 保留空白，原始数值不换算', () => {
+  const p = twoSkuProduct();
+  p.skus[0].rows[0].AF = -5;
+  const m = matrix([zeroSkuProduct(), p], s, {
+    ...basic,
+    keys: ['name', 'spec', 'tmallPrice', 'commission', 'AF'],
   });
-
-  it('零 SKU 产品 1 行 + 两个 SKU 各两档 4 行 = 5 行数据，每行 38 列', () => {
-    const zero = zeroSkuProduct();
-    const two = twoSkuProduct();
-    const csv = buildExportCsv([zero, two]);
-    expect(csv.charCodeAt(0)).toBe(0xfeff);
-    expect(csv).toContain('\r\n');
-    const rows = parseCsv(csv);
-    // 表头 + 5 行
-    expect(rows).toHaveLength(6);
-    rows.forEach((r) => expect(r).toHaveLength(38));
-
-    // 零 SKU 行（索引 1）
-    const z = rows[1];
-    // 1-5 产品信息
-    expect(z.slice(0, 5)).toEqual(['零 SKU 产品', '在售', 'A', 'OTC', '喜蛙']);
-    // 6-8 规格/编码/条形码为空
-    expect(z.slice(5, 8)).toEqual(['', '', '']);
-    // 9-17 属性保留
-    expect(z.slice(8, 17)).toEqual(['730', '丸剂', '盒', '成人', '内服', '症状', '功效', '成分', '用法']);
-    // 18-35 件数与价格列全部为空（不是 0）
-    expect(z.slice(17, 35)).toEqual(new Array(18).fill(''));
-    // 36-38 描述/六面图/视频保留
-    expect(z.slice(35, 38)).toEqual(['零 SKU 描述', 'front.png | front2.png', 'video.mp4']);
-
-    // SKU 行（索引 2-5）
-    const skuRows = rows.slice(2);
-    expect(skuRows.map((r) => r[5])).toEqual(['16粒', '16粒', '36粒', '36粒']);
-    expect(skuRows.map((r) => r[6])).toEqual(['C1', 'C1', 'C2', 'C2']);
-    expect(skuRows.map((r) => r[17])).toEqual(['1', '2', '1', '2']);
-    // 供货价列 21（0-based 20）
-    expect(skuRows.map((r) => r[20])).toEqual(['20', '20', '20', '20']);
-    // 天猫售价列 28（0-based 27）
-    expect(skuRows.map((r) => r[27])).toEqual(['90', '180', '120', '240']);
-    // 手填之前，原计算列均为空
-    expect(skuRows[0].slice(28,35)).toEqual(Array(7).fill(''));
-    two.skus[0].rows[0].AM = -17.5;
-    expect(parseCsv(buildExportCsv([two]))[1][34]).toBe('-17.5');
-  });
-
-  it('零 SKU 产品不生成虚拟 SKU 行', () => {
-    const csv = buildExportCsv([zeroSkuProduct()]);
-    const rows = parseCsv(csv);
-    expect(rows).toHaveLength(2);
-    expect(rows[1].slice(5, 8)).toEqual(['', '', '']);
-  });
+  expect(m.rows).toBe(3);
+  expect(m.headers.slice(2, 4)).toEqual(['1件天猫售价', '2件天猫售价']);
+  expect(m.row(0).slice(1)).toEqual(Array(7).fill(''));
+  expect(m.row(1).slice(1)).toEqual(['16粒', '90', '180', '0.05', '0.05', '-5', '']);
+  expect(m.row(2).slice(2, 4)).toEqual(['120', '240']);
+  expect(defaults(s).templates[0].keys.filter((k) => ['video', 'images'].includes(k))).toEqual([]);
 });
-
-describe('E2 CSV 转义与往返', () => {
-  it('含逗号、换行、引号和中文的资料解析后原文一致', () => {
-    const p = zeroSkuProduct();
-    p.name = '产品,"特殊"\n名称';
-    p.description = '第一行\n第二行,带逗号 "引号"';
-    p.symptom = '症状,含\n换行';
-    p.brand = '中文品牌';
-    p.images.front = ['路径/图 "1".png'];
-    const csv = buildExportCsv([p]);
-    expect(csv.startsWith('\uFEFF')).toBe(true);
-    expect(csv.endsWith('\r\n') || csv.includes('\r\n')).toBe(true);
-    const rows = parseCsv(csv);
-    expect(rows).toHaveLength(2);
-    const r = rows[1];
-    expect(r).toHaveLength(38);
-    expect(r[0]).toBe('产品,"特殊"\n名称');
-    expect(r[35]).toBe('第一行\n第二行,带逗号 "引号"');
-    expect(r[13]).toBe('症状,含\n换行');
-    expect(r[4]).toBe('中文品牌');
-    expect(r[36]).toBe('路径/图 "1".png');
-    // 引号转义为双引号
-    expect(csv).toContain('""特殊""');
-    // 行分隔符为 CRLF
-    expect(csv.split('\r\n').length).toBeGreaterThan(1);
-  });
-
-  it('空值不写成 0（SKU 价格列为空时保留空字符串）', () => {
-    const p = emptyProduct();
-    p.name = '空值';
-    const s = emptySku();
-    s.rows = [{ qty: 1, redLine: 0, coupon: 0, discount: 0, tmallPrice: 0, shipping: 0, commission: 0, overrides: {} }];
-    p.skus = [s];
-    const rows = parseCsv(buildExportCsv([normalizeCurrentProduct(p)]));
-    const r = rows[1];
-    expect(r.slice(25, 28)).toEqual(['', '', '0']);
-    expect(r).toHaveLength(38);
-    expect(r[5]).toBe('');
-    expect(r[17]).toBe('1');
-  });
+it('产品粒度与空规格', () => {
+  const p = twoSkuProduct();
+  p.skus[0].rows = [];
+  expect(matrix([p], s, { ...basic, keys: ['name'] }).rows).toBe(1);
+  expect(matrix([p], s, basic).row(0).slice(-2)).toEqual(['', '']);
+});
+it('重复件数、按件数排列、保留零和空列', () => {
+  const p = twoSkuProduct();
+  p.skus[0].rows.push({ ...emptyRow(), tmallPrice: 0 });
+  const t = { ...basic, keys: ['spec', 'tmallPrice', 'AF'], byQty: true, quantities: [6, 1] };
+  const m = matrix([p], s, t);
+  expect(m.headers).toEqual([
+    '规格',
+    '1件天猫售价 #1',
+    '1件天猫售价 #2',
+    '1件利润 #1',
+    '1件利润 #2',
+    '6件天猫售价',
+    '6件利润',
+  ]);
+  expect(m.row(0).slice(1, 3)).toEqual(['90', '0']);
+  expect(matrix([p], s, { ...t, hideEmpty: true }).headers).toHaveLength(3);
+});
+it('CSV 表头和文本防公式，数字编码及引号换行保留', async () => {
+  const p = twoSkuProduct();
+  p.name = '=1';
+  p.description = '中文,"备注"\n换行';
+  p.skus[0].code = '000123456789012345';
+  const m = matrix([p], s, { ...basic, keys: ['name', 'description', 'code'], aliases: { name: '@标题' } });
+  const blob = (await csvBlob(
+    m,
+    () => {},
+    () => false,
+  ))!;
+  expect([...new Uint8Array(await blob.slice(0, 3).arrayBuffer())]).toEqual([239, 187, 191]);
+  const rows = parseCsv(await blob.text());
+  expect(rows[0][0]).toBe("'@标题");
+  expect(rows[1]).toEqual(["'=1", p.description, p.skus[0].code]);
+});
+it('拒绝重名、空数据、错误模板', () => {
+  expect(() => matrix([], s, basic)).toThrow();
+  expect(() => matrix([twoSkuProduct()], s, { ...basic, pattern: '售价' })).toThrow();
+  expect(() => validateExports({ ...defaults(s), favorites: ['bad'] })).toThrow();
+});
+it('文件名仅引用所选字段', () => {
+  const p = zeroSkuProduct();
+  expect(filename({ ...basic, filename: '{品牌}/{数量}' }, [p])).toBe('多品牌_1.csv');
+});
+it('分批取消后无残缺文件', async () => {
+  const m = matrix(Array(250).fill(zeroSkuProduct()), s, basic);
+  let stop = false;
+  expect(
+    await csvBlob(
+      m,
+      () => (stop = true),
+      () => stop,
+    ),
+  ).toBeUndefined();
+  expect(stop).toBe(true);
+});
+it('v5 备份后迁移，导出配置可恢复', async () => {
+  const raw = JSON.stringify({ ...s, schemaVersion: 5, products: [twoSkuProduct()], viewMode: 'grid' });
+  const io = new MemIO({ 'data.json': raw });
+  const x = await loadAndMigrate(io, 'data.json', 'backups');
+  expect(x.status).toBe('migrated');
+  expect(await io.read(x.backupPath!)).toBe(raw);
+  expect(x.data!.schemaVersion).toBe(6);
+  x.data!.config!.exports = defaults(s);
+  await io.write('data.json', JSON.stringify(x.data));
+  expect((await loadAndMigrate(io, 'data.json', 'backups')).data?.config?.exports).toEqual(defaults(s));
 });

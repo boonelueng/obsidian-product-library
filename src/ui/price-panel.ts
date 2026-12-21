@@ -7,6 +7,7 @@ import type { Repository } from '../storage/repository';
 import { DraftModal } from './draft';
 
 export interface CardActions {
+  exportCsv?(p: Product): void;
   edit(p: Product, skuId?: string, index?: number, key?: string): void;
   detail(p: Product): void;
   remove(p: Product): void;

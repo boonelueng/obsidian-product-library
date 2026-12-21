@@ -1068,7 +1068,8 @@
 }
 
 /* 卡片报价、件数分段和价格矩阵 */
-.pl-settings .pl-settings-tabs{--pl-n:5}
+.pl-settings .pl-settings-tabs{--pl-n:6}
+.pl-settings-tabs:has(button:nth-child(6).is-active)::before{transform:translateX(500%)}
 .pl-settings-tabs:has(button:nth-child(5).is-active)::before{transform:translateX(400%)}
 .pl-settings .pl-settings-group .pl-swatch{width:23px;height:23px;min-width:20px;min-height:20px;border-radius:50%;border:1px solid var(--pl-line);padding:0}
 .pl-settings .pl-settings-group .pl-flex:has(.pl-swatch){flex-wrap:wrap;gap:7px}
@@ -1157,3 +1158,47 @@
 .pl-price-modes[hidden] { display: none; }
 .pl-price-modes:not(:has(.is-active))::before { display: none; }
 .pl-price-modes button.is-active { color: var(--text-accent); }
+
+/* CSV 导出 */
+.pl-x-pick[hidden],.pl-x [hidden]{display:none}
+.pl-x-pick span{margin-right:auto}
+.pl-card input.pl-x-check{position:absolute;top:10px;left:10px;z-index:4;width:22px;height:22px;box-shadow:0 0 0 3px var(--background-primary)}
+.modal.pl-x-modal{width:min(740px,94vw);max-height:92vh;overflow:auto;border-radius:22px}
+.pl-x {container:export-panel / inline-size;min-width:0;color:var(--text-normal);font-size:14px;line-height:1.5}
+.pl-x .pl-setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0;padding:7px 0}
+.pl-x .pl-setting-row span{overflow-wrap:anywhere}
+.pl-x .pl-setting-row select,.pl-x .pl-setting-row input:not([type=checkbox]){max-width:62%;min-width:0;border-radius:9px;height:34px;background:var(--background-secondary);color:var(--text-normal);border:0;padding:0 10px}
+.pl-x .pl-flex{margin:8px 0}
+.pl-x button,.pl-x-pick button{border:0;box-shadow:none;border-radius:10px;min-height:32px;cursor:pointer;color:var(--text-accent);background:var(--background-secondary);transition:background .15s}
+.pl-x button:hover{background:var(--background-modifier-hover)}
+.pl-x button:active{opacity:.72}
+.pl-x button:disabled{opacity:.45;cursor:default}
+.pl-x .pl-flex button:is(.mod-cta,[aria-pressed=true]),.pl-x-pick .mod-cta{background:var(--interactive-accent);color:var(--text-on-accent,#fff)}
+.pl-x-modal .pl-x>.pl-flex:last-child{justify-content:flex-end;position:sticky;bottom:0;background:var(--background-primary);padding:10px 0 2px;z-index:3}
+.pl-x-info,.pl-x details,.pl-x-dual>div{padding:12px 14px;border-radius:14px;background:var(--background-primary-alt);margin:10px 0}
+.pl-x-info{white-space:pre-wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pl-x summary{cursor:pointer;color:var(--text-accent)}
+.pl-x small{color:var(--text-muted);display:block}
+.pl-x progress{width:100%;accent-color:var(--interactive-accent)}
+.pl-x-dual{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px}
+.pl-x-dual>div,.pl-x-tiers{overflow:auto;max-height:42vh;overscroll-behavior:contain}
+.pl-x-dual h5{margin:10px 0 4px;color:var(--text-muted)}
+.pl-x-order{display:flex;align-items:center;gap:4px;cursor:grab;border-bottom:1px solid var(--background-modifier-border)}
+.pl-x-order label{flex:1;flex-wrap:wrap}
+.pl-x-order label input[type=text]{width:100%;max-width:100%;height:27px}
+.pl-x-order button{padding:0 7px}
+.pl-x .pl-x-tabs{display:none}
+.pl-x-scroll{overflow:auto;max-height:55vh;border:1px solid var(--background-modifier-border);border-radius:12px}
+.pl-x-scroll table{border-spacing:0;border-collapse:separate;min-width:100%;font-size:13px}
+.pl-x-scroll :is(td,th){padding:9px 12px;white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis;text-align:left;border-bottom:1px solid var(--background-modifier-border);background:var(--background-primary)}
+.pl-x-scroll th{position:sticky;top:0;z-index:2;background:var(--background-secondary)}
+.pl-x-scroll :is(th,td):first-child{position:sticky;left:0;z-index:1;border-right:1px solid var(--background-modifier-border)}
+.pl-x-scroll th:first-child{z-index:3}
+.pl-x-scroll .pl-number{text-align:right;font-variant-numeric:tabular-nums}
+.pl-x-scroll .pl-x-open{white-space:pre-wrap;overflow-wrap:anywhere}
+@container export-panel (max-width:540px){
+.pl-x .pl-x-tabs{display:flex}
+.pl-x-dual{display:block}
+.pl-x-dual:not(.pl-x-right)>div:last-child,.pl-x-dual.pl-x-right>div:first-child{display:none}
+}
+@media(prefers-reduced-motion:reduce){.pl-x button{transition:none}}

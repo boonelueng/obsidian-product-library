@@ -5,7 +5,7 @@ import { checkProductData, createDefaultData, loadAndMigrate, normalizeStoredPro
 import { filterProducts, emptyFilter } from '../src/domain/filter';
 import { Repository } from '../src/storage/repository';
 import { MemIO } from './helpers/memio';
-import { buildExportCsv, parseCsv } from '../src/export/csv';
+import { buildExportCsv, parseCsv } from './helpers/csv';
 import { sheetLayout, tableLines } from '../src/ui/table';
 
 const size = { key: 'extra_size', scope: 'sku', label: '尺寸', kind: 'text' } as const;
@@ -84,8 +84,8 @@ it('两级自定义字段增删改保持原值，重载、复制、筛选、表�
   expect(lines.map(l => l.cells[columns.indexOf('包装费用')])).toEqual([0, 8]);
   const csv = parseCsv(buildExportCsv(data.products, data.fields, data.skuFields));
   expect(csv[1][csv[0].indexOf('外盒尺寸')]).toBe('090X');
-  expect(csv[2][csv[0].indexOf('利润')]).toBe('');
-  expect(csv[1][csv[0].indexOf('利润率')]).toBe('-12');
+  expect(csv[1][csv[0].indexOf('1件利润 #2')]).toBe('');
+  expect(csv[1][csv[0].indexOf('1件利润率 #1')]).toBe('-12');
   expect(copySku(data.products[0].skus[0]).rows[1].extra_cost).toBe(8);
   const imported = new Repository(createDefaultData(), async () => {});
   expect(await imported.importProducts(data.products, data.fields, data.skuFields)).toBe(true);
@@ -151,8 +151,8 @@ it('表格使用折和百分点，CSV 延用小数存储，文本不会执行公
   expect(cells[columns.indexOf('单品立减折扣 (折)')]).toBe(8.5);
   expect(cells[columns.indexOf('平台扣点 (%)')]).toBe(7);
   const [header, values] = parseCsv(buildExportCsv([p], [], fields));
-  expect(values[header.indexOf('单品立减折扣')]).toBe('0.85');
-  expect(values[header.indexOf('平台扣点')]).toBe('0.07');
+  expect(values[header.indexOf('1件单品立减折扣')]).toBe('0.85');
+  expect(values[header.indexOf('1件平台扣点')]).toBe('0.07');
   expect(values[header.indexOf('尺寸')]).toBe("'=1+1");
-  expect(values[header.indexOf('利润')]).toBe('-7.5');
+  expect(values[header.indexOf('1件利润')]).toBe('-7.5');
 });

@@ -15,7 +15,7 @@ import { emptyProduct, emptyRow, emptySku } from '../src/domain/product';
 import { matchesConditions } from '../src/domain/filter';
 import { Repository } from '../src/storage/repository';
 import { loadAndMigrate, readCurrentData, createDefaultData } from '../src/storage/migration';
-import { buildExportCsv, parseCsv } from '../src/export/csv';
+import { buildExportCsv, parseCsv } from './helpers/csv';
 import { MemIO } from './helpers/memio';
 
 function sample() {
@@ -55,12 +55,12 @@ it('v3 先逐字备份再升级，保留历史手填利润、零 SKU、停用字
   expect(await io.read(result.backupPath!)).toBe(raw);
   expect(result.data!.products).toEqual(d.products);
   expect(result.data!.fields).toEqual(d.fields);
-  expect(result.data!.schemaVersion).toBe(5);
+  expect(result.data!.schemaVersion).toBe(6);
 });
 it('三个层级的备注独立导出，层内重名拒绝', () => {
   const d = sample(),
     [header, row] = parseCsv(buildExportCsv(d.products, d.fields, d.skuFields));
-  expect(['产品·备注', 'SKU·备注', '价格档·备注'].map((k) => row[header.indexOf(k)])).toEqual(['甲', '012', '0']);
+  expect(['产品·备注', 'SKU·备注', '1件价格档·备注'].map((k) => row[header.indexOf(k)])).toEqual(['甲', '012', '0']);
   d.skuFields[1].label = '备注';
   expect(() => validateSetup(d)).toThrow();
 });

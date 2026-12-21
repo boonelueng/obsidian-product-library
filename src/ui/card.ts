@@ -197,12 +197,19 @@ export function renderCard(
 
   card.addEventListener('click', () => handlers?.detail(product));
   card.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
     const menu = new Menu();
     menu.addItem((item) =>
       item
         .setTitle('查看详情')
         .setIcon('info')
         .onClick(() => handlers?.detail(product)),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle('导出 CSV')
+        .setIcon('download')
+        .onClick(() => handlers.exportCsv?.(product)),
     );
     for (const { label, icon, run } of actions) {
       menu.addItem((item) =>

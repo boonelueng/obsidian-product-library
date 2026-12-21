@@ -3,7 +3,7 @@ import { PRODUCT_TEXT_FIELDS, SCHEMA_VERSION, type ProductField } from '../src/t
 import { activeFields, readFields } from '../src/domain/fields';
 import { copyProduct, emptyProduct, emptySku, missingFields, normalizeCurrentProduct } from '../src/domain/product';
 import { collectFilterOptions, emptyFilter, filterProducts, isFilterActive } from '../src/domain/filter';
-import { buildExportCsv, parseCsv } from '../src/export/csv';
+import { buildExportCsv, parseCsv } from './helpers/csv';
 import { checkProductData, createDefaultData, loadAndMigrate } from '../src/storage/migration';
 import { Repository } from '../src/storage/repository';
 import { copyText, sheetLayout, tableLines } from '../src/ui/table';
@@ -71,7 +71,7 @@ it('自定义字段支持筛选、批量修改、带换行的 CSV 和表格复�
   expect(filterProducts(repo.data.products, f, '', repo.data.fields)).toHaveLength(0);
   const p = { ...product, custom_origin: '福建,泉州\n测试', skus: [emptySku(), emptySku()] };
   const rows = parseCsv(buildExportCsv([product, p], initial().fields));
-  expect(rows.map(r => r[38])).toEqual(['产地', '福建', p.custom_origin, p.custom_origin]);
+  expect(rows.map(r => r[rows[0].indexOf('产地')])).toEqual(['产地', '福建', p.custom_origin, p.custom_origin]);
   const table = copyText(tableLines([product], initial().fields), sheetLayout(initial().fields).columns);
   expect(table).toContain('产地');
   expect(table).toContain('福建');

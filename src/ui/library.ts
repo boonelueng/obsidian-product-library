@@ -10,9 +10,9 @@ import type { FilterState, Product, ViewMode } from '../types';
 import { currentFilters, type FilterGroup, emptyFilter, filterProducts, isFilterActive } from '../domain/filter';
 import { FilterPanel } from './filter-panel';
 import { renderTable } from './table';
-import { SKU_FIELDS } from '../domain/sku';
+import { button } from './controls';
 import { collectProductMediaPaths, emptyProduct, emptySku, emptyRow, uid } from '../domain/product';
-import { buildExportCsv } from '../export/csv';
+import { exportPanel, backup } from './export-panel';
 import type { Repository } from '../storage/repository';
 import { ProductDetailModal } from './detail';
 import { ProductEditorModal } from './editor';
@@ -129,6 +129,7 @@ export class ProductLibraryView extends ItemView {
     this.groups = state.groups;
     const products = this.plugin.repository.data.products;
     const live = new Set(products.map((p) => p.id));
+    for (const id of this.picked) if (!live.has(id)) this.picked.delete(id);
     for (const id of this.local.keys()) if (!live.has(id)) this.local.delete(id);
     const changed = JSON.stringify(previous) !== JSON.stringify(this.settings);
     if (changed) {
@@ -348,13 +349,25 @@ export class ProductLibraryView extends ItemView {
       });
     });
 
+    const multi = button(
+      actions,
+      '多选',
+      () => {
+        this.selecting = !this.selecting;
+        multi.setAttribute('aria-pressed', String(this.selecting));
+        multi.setText(this.selecting ? '退出多选' : '多选');
+        if (!this.selecting) this.picked.clear();
+        this.renderStage();
+      },
+      'pl-btn',
+    );
     const exportBtn = actions.createEl('button', {
       cls: 'pl-btn pl-export',
-      attr: { title: '导出表格或 JSON', 'aria-label': '导出表格或 JSON' },
+      attr: { title: '导出 CSV', 'aria-label': '导出 CSV' },
     });
     setIcon(exportBtn.createEl('span'), 'download');
     exportBtn.createEl('span', { text: '导出' });
-    exportBtn.addEventListener('click', (e) => this.showExportMenu(e));
+    exportBtn.onclick = () => this.exportCsv();
 
     const more = actions.createEl('button', {
       cls: 'pl-btn pl-more',
@@ -362,6 +375,20 @@ export class ProductLibraryView extends ItemView {
     });
     setIcon(more, 'more-horizontal');
     more.addEventListener('click', (e) => this.showMoreMenu(e));
+    this.pickBar = bar.createEl('div', { cls: 'pl-flex pl-x-pick' });
+    this.pickCount = this.pickBar.createEl('span');
+    for (const op of ['全选当前结果', '反选', '清空'])
+      button(this.pickBar, op, () => {
+        if (op === '清空') this.picked.clear();
+        else for (const p of this.getFiltered()) this.pick(p.id, op === '全选当前结果' || !this.picked.has(p.id));
+        this.renderStage();
+      });
+    button(
+      this.pickBar,
+      '导出所选',
+      () => (this.picked.size ? this.exportCsv() : new Notice('请先选择产品')),
+      'mod-cta',
+    );
     this.chips = bar.createEl('div', { cls: 'pl-filters' });
   }
 
@@ -431,31 +458,34 @@ export class ProductLibraryView extends ItemView {
     this.panel.open();
   }
 
-  private showExportMenu(evt: MouseEvent): void {
-    const menu = new Menu();
-    menu.addItem((item) =>
-      item
-        .setTitle('导出当前字段 (CSV)')
-        .setIcon('table')
-        .onClick(() => this.exportCsv()),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle('导出原版 38 列（含已移除内置值）')
-        .setIcon('table')
-        .onClick(() => this.exportCsv(true)),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle('导出完整 JSON')
-        .setIcon('export')
-        .onClick(() => this.exportJson()),
-    );
-    menu.showAtMouseEvent(evt);
+  private selecting = false;
+  private picked = new Set<string>();
+  private pickBar!: HTMLElement;
+  private pickCount!: HTMLElement;
+  private tableOrder: string[] = [];
+  private pick(id: string, on: boolean) {
+    if (on) this.picked.add(id);
+    else this.picked.delete(id);
+    this.pickCount.setText('已选 ' + this.picked.size + ' 件产品');
   }
-
+  private exportCsv(product?: Product) {
+    exportPanel(
+      this.app,
+      this.plugin.repository,
+      () => this.getFiltered(),
+      this.picked,
+      this.viewMode === 'table' ? this.tableOrder : [],
+      product?.id,
+    );
+  }
   private showMoreMenu(evt: MouseEvent): void {
     const menu = new Menu();
+    menu.addItem((item) =>
+      item
+        .setTitle('完整 JSON 备份')
+        .setIcon('download')
+        .onClick(() => backup(this.app, this.plugin.repository)),
+    );
     menu.addItem((item) =>
       item
         .setTitle('导入 JSON')
@@ -508,11 +538,17 @@ export class ProductLibraryView extends ItemView {
     this.grid.querySelector('.pl-empty')?.remove();
     const all = this.plugin.repository.data.products;
     const products = this.getFiltered();
+    this.pickBar.hidden = !this.selecting;
+    this.pickCount.setText('已选 ' + this.picked.size + ' 件产品');
     this.matched = products.length;
     if (this.countEl) this.countEl.setText(`${products.length} / ${all.length}`);
     if (this.viewMode === 'table') {
       if (!this.table && products.length) {
+        this.tableOrder = [];
         this.table = renderTable(this.grid, all, this.app, this.plugin.repository, {
+          selection: () => (this.selecting ? this.picked : undefined),
+          pick: (p, on) => this.pick(p.id, on),
+          sorted: (ids) => (this.tableOrder = ids),
           detail: (p) => this.openDetail(p),
           edit: (p) => this.openEditor(p),
         });
@@ -529,6 +565,20 @@ export class ProductLibraryView extends ItemView {
         } else if (!card.parentElement) this.grid.appendChild(card);
         if (this.grid.children[index] !== card) this.grid.insertBefore(card, this.grid.children[index] ?? null);
         index++;
+        const last = card.lastElementChild;
+        let box = last instanceof HTMLInputElement && last.classList.contains('pl-x-check') ? last : null;
+        if (this.selecting) {
+          if (!box) {
+            box = card.createEl('input', {
+              cls: 'pl-x-check',
+              type: 'checkbox',
+              attr: { 'aria-label': '选择产品 ' + product.name },
+            });
+            box.onclick = (e) => e.stopPropagation();
+            box.onchange = () => this.pick(product.id, box!.checked);
+          }
+          box.checked = this.picked.has(product.id);
+        } else box?.remove();
         const hidden = !visible.has(product);
         if (card.hidden !== hidden) card.hidden = hidden;
       }
@@ -562,6 +612,7 @@ export class ProductLibraryView extends ItemView {
     const local = this.local.get(product.id) ?? {};
     this.local.set(product.id, local);
     return renderCard(this.grid!, this.app, product, this.settings, this.viewMode, {
+      exportCsv: (p) => this.exportCsv(p),
       overrides: this.overrides,
       local,
       repo: this.plugin.repository,
@@ -596,6 +647,7 @@ export class ProductLibraryView extends ItemView {
       selected(skuFields, t, l),
       config,
       t,
+      () => this.exportCsv(product),
     ).open();
   }
 
@@ -641,38 +693,6 @@ export class ProductLibraryView extends ItemView {
     } else {
       new Notice('删除失败，请检查数据文件是否可写');
     }
-  }
-
-  private download(content: string, filename: string, mime: string): void {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  private stamp(): string {
-    const d = new Date();
-    const p = (n: number): string => String(n).padStart(2, '0');
-    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
-  }
-
-  private exportCsv(original = false): void {
-    const csv = buildExportCsv(
-      this.getFiltered(),
-      original ? undefined : this.fields,
-      original ? undefined : (this.plugin.repository.data.skuFields ?? SKU_FIELDS),
-    );
-    this.download(csv, `产品库-${this.stamp()}.csv`, 'text/csv;charset=utf-8');
-    new Notice('已导出为表格 (CSV)');
-  }
-
-  private exportJson(): void {
-    const json = JSON.stringify(this.plugin.repository.data, null, 2);
-    this.download(json, 'product-library.json', 'application/json');
-    new Notice('已导出 JSON');
   }
 
   private importData(): void {

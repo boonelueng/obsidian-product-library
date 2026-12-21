@@ -83,7 +83,13 @@ export function renderTable(
   products: Product[],
   app: App,
   repo: Repository,
-  actions: { detail(p: Product): void; edit(p: Product): void },
+  actions: {
+    detail(p: Product): void;
+    edit(p: Product): void;
+    selection?(): Set<string> | undefined;
+    pick?(p: Product, on: boolean): void;
+    sorted?(ids: string[]): void;
+  },
 ): (visible: Product[]) => void {
   const fields = activeFields(repo.data.fields);
   const s = setup(repo.data),
@@ -110,7 +116,7 @@ export function renderTable(
     const t = templateFor(s.config, p);
     const missing = missingFields(p, fields, s.skuFields).join('、');
     for (const sku of p.skus.length ? p.skus : [undefined])
-      for (const row of sku?.rows ?? [undefined]) {
+      for (const row of sku?.rows.length ? sku.rows : [undefined]) {
         const values = visibleFields.map((f) => {
           const record = 'scope' in f ? (f.scope === 'sku' ? sku : row) : p;
           return record && !t.hidden?.includes(f.key) ? (valueOf(record, f) ?? null) : null;
@@ -148,6 +154,7 @@ export function renderTable(
     copy.setText(selected.size ? '复制所选' : '复制表格');
   };
   const select = (p: Product, checked: boolean) => {
+    if (actions.selection?.()) actions.pick?.(p, checked);
     if (checked) selected.add(p);
     else selected.delete(p);
     for (const box of checks.get(p) || []) box.checked = checked;
@@ -215,6 +222,7 @@ export function renderTable(
         );
       });
       for (const line of lines) body.appendChild(trs.get(line)!);
+      actions.sorted?.([...new Set(lines.map(l => l.product.id))]);
       wrap.scrollTop = 0;
     };
   });
@@ -222,8 +230,14 @@ export function renderTable(
     if (!(await repo.saveLayout('table', layout))) new Notice('表格布局保存失败');
   });
   return (matches) => {
-    for (const product of selected) select(product, false);
     visible = new Set(matches);
+    const ids = actions.selection?.();
+    selected.clear();
+    for (const [p, boxes] of checks) {
+      const checked = visible.has(p) && !!ids?.has(p.id);
+      if (checked) selected.add(p);
+      for (const box of boxes) box.checked = checked;
+    }
     bar.hidden = wrap.hidden = !matches.length;
     countRows = 0;
     for (const [line, tr] of trs) {
