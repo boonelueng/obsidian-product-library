@@ -1,169 +1,817 @@
-import { fieldValue, readSkuFields, structural } from '../domain/sku';
-import { Modal, Notice, PluginSettingTab, Setting } from 'obsidian';
+import { Modal, Notice, PluginSettingTab } from 'obsidian';
 import type ProductLibraryPlugin from '../main';
-import { uid } from '../domain/product';
-import { isCustom, readFields } from '../domain/fields';
-import type { ProductField, SkuField, SkuScope } from '../types';
-import { DraftModal } from './draft';
+import { uid, emptyProduct, emptySku } from '../domain/product';
+import { structural } from '../domain/sku';
+import { filterFields } from '../domain/filter';
+import { isCustom } from '../domain/fields';
+import {
+  selected,
+  convertValues,
+  templateFor,
+  allFields,
+  clone,
+  ordered,
+  setup,
+  scope,
+  views,
+  validateSetup,
+  mergeSetup,
+  simpleLayout,
+  valueOf,
+  type Field,
+  type Setup,
+  type View,
+  type Layout,
+  type Rule,
+} from '../domain/config';
+import type { SkuScope, ViewMode } from '../types';
+import { renderCard } from './card';
 
-type Field = ProductField | SkuField;
-const kindNames = { text: '文本', number: '数字', count: '正整数', discount: '折', percent: '百分比', rate: '百分比' };
-
+const scopes = { product: '产品属性', sku: '规格资料', row: '价格档' };
+const kinds = { text: '文本', number: '数字', count: '正整数', rate: '百分比', percent: '百分比', discount: '折' };
+const flex = (el: HTMLElement) => el.createEl('div', { cls: 'pl-flex' });
+const group = (el: HTMLElement, title: string) => {
+  el.createEl('h4', { text: title });
+  return el.createEl('section', { cls: 'pl-settings-group' });
+};
+function button(el: HTMLElement, text: string, fn: () => void, cls = '') {
+  const b = el.createEl('button', { text, cls });
+  b.type = 'button';
+  b.onclick = fn;
+  return b;
+}
+function line(el: HTMLElement, text: string) {
+  const l = el.createEl('label', { cls: 'pl-setting-row' });
+  l.createEl('span', { text });
+  return l;
+}
+function input(
+  el: HTMLElement,
+  title: string,
+  value: string | number | undefined,
+  change: (s: string) => void,
+  num = false,
+) {
+  const i = line(el, title).createEl('input', { type: num ? 'number' : 'text' });
+  i.value = String(value ?? '');
+  i.oninput = () => change(i.value);
+  return i;
+}
+function check(el: HTMLElement, title: string, on: boolean, fn: (on: boolean) => void) {
+  const b = line(el, title).createEl('input', { type: 'checkbox' });
+  b.checked = on;
+  b.onchange = () => fn(b.checked);
+  return b;
+}
+function select(
+  el: HTMLElement,
+  title: string,
+  items: Record<string, string>,
+  current: string,
+  fn: (s: string) => void,
+) {
+  const s = line(el, title).createEl('select');
+  for (const [v, label] of Object.entries(items)) s.add(new Option(label, v));
+  s.value = current;
+  s.onchange = () => fn(s.value);
+  return s;
+}
+function reorder(el: HTMLElement, items: string[], key: string, apply: (items: string[], from: string) => void) {
+  const move = (from: string, to: number) => {
+    const old = items.indexOf(from);
+    if (old < 0 || old === to || to < 0 || to >= items.length) return;
+    const next = items.slice();
+    next.splice(old, 1);
+    next.splice(to, 0, from);
+    apply(next, from);
+  };
+  const pos = items.indexOf(key);
+  el.draggable = true;
+  el.ondragstart = (e) => {
+    e.stopPropagation();
+    e.dataTransfer?.setData('text/plain', key);
+  };
+  el.ondragover = (e) => e.preventDefault();
+  el.ondrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    move(e.dataTransfer?.getData('text/plain') ?? '', pos);
+  };
+  for (const [symbol, d] of [
+    ['↑', -1],
+    ['↓', 1],
+  ] as const) {
+    const b = button(el, symbol, () => move(key, pos + d));
+    b.disabled = pos + d < 0 || pos + d >= items.length;
+    b.title = d === 1 ? '下移' : '上移';
+  }
+}
+function toggle(layout: Layout, key: string, show: boolean) {
+  layout.hidden = (layout.hidden ?? []).filter((k) => k !== key);
+  if (!show) layout.hidden.push(key);
+}
 export class ProductSettings extends PluginSettingTab {
-  private tab: 'product' | 'sku' = 'product';
-
+  private tab = 0;
+  private sub: SkuScope = 'sku';
+  private view: View = 'grid';
+  private current = 'base';
+  private original = '';
+  private draft!: Setup;
+  private sample = '';
+  private preview?: HTMLElement;
+  private saving = false;
+  private expanded = false;
   constructor(private library: ProductLibraryPlugin) {
     super(library.app, library);
   }
-
-  display(): void {
+  private get repo() {
+    return this.library.repository;
+  }
+  private get c() {
+    return this.draft.config;
+  }
+  private get t() {
+    return this.c.templates.find((t) => t.id === this.current) ?? this.c.templates[0];
+  }
+  private get fields() {
+    return allFields(this.draft);
+  }
+  display() {
+    if (!this.original) this.reset();
+    this.draw();
+  }
+  private reset() {
+    this.draft = setup(this.repo.data);
+    this.original = JSON.stringify(this.draft);
+    this.current = this.t.id;
+  }
+  hide() {
+    if (!this.original || this.saving) return;
+    if (
+      JSON.stringify(this.draft) !== this.original &&
+      !window.confirm('有未保存设置。放弃修改？取消可在下次打开时继续编辑。')
+    )
+      return;
+    this.original = '';
+  }
+  private async save() {
+    if (this.saving) return;
+    try {
+      const valid = validateSetup(this.draft);
+      if (JSON.stringify(valid) === this.original) {
+        new Notice('设置没有变化');
+        return;
+      }
+      const changes = convertValues(this.repo.data.products, setup(this.repo.data), valid);
+      if (changes && !confirm('将转换 ' + changes + ' 个字段值，保存前会自动备份。继续？')) return;
+      this.saving = true;
+      this.containerEl.inert = true;
+      if (!(await this.repo.saveSetup(clone(valid), this.original))) throw this.repo.lastError;
+      this.reset();
+      this.draw();
+      new Notice('设置已保存，已同步产品库');
+    } catch (e) {
+      new Notice(String(e));
+    } finally {
+      this.saving = false;
+      this.containerEl.inert = false;
+    }
+  }
+  private draw() {
     const root = this.containerEl;
+    const top = root.scrollTop;
     root.empty();
     root.addClass('pl-settings');
-    const { data } = this.library.repository;
-    const fields = readFields(data.fields);
-    const tabs = root.createEl('div', { cls: 'pl-settings-tabs pl-segments', attr: { role: 'tablist', 'aria-label': '产品库设置' } });
-    const panel = root.createEl('div', { attr: { role: 'tabpanel', id: 'pl-field-panel' } });
-    const render = () => {
-      panel.empty();
-      if (this.tab === 'product') {
-        this.group(panel, '产品属性', fields);
-      } else {
-        const skuFields = readSkuFields(data.skuFields, fields);
-        panel.createEl('p', { cls: 'pl-hint', text: '每个 SKU 独立填写规格资料，每档单独填写价格和利润。规格和件数可改名，其他字段可移除。' });
-        this.group(panel, '规格资料', skuFields.filter(f => f.scope === 'sku'), 'sku');
-        this.group(panel, '价格档', skuFields.filter(f => f.scope === 'row'), 'row');
-      }
-    };
-    for (const tab of ['product', 'sku'] as const) {
-      const selected = this.tab === tab;
-      const button = tabs.createEl('button', {
-        text: tab === 'sku' ? 'SKU' : '产品属性',
-        attr: { role: 'tab', 'aria-selected': String(selected), 'aria-controls': panel.id, id: 'pl-tab-' + tab },
-      });
-      button.tabIndex = selected ? 0 : -1;
-      if (selected) panel.setAttribute('aria-labelledby', button.id);
-      button.onclick = () => {
-        if (tab === this.tab) return;
-        this.tab = tab;
-        for (const el of tabs.querySelectorAll('button')) {
-          el.tabIndex = el === button ? 0 : -1;
-          el.setAttribute('aria-selected', String(el === button));
-        }
-        panel.setAttribute('aria-labelledby', button.id);
-        render();
-        button.focus();
-      };
-      button.onkeydown = e => {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const tabs = root.createEl('div', { cls: 'pl-settings-tabs pl-segments', attr: { role: 'tablist' } });
+    const labels = ['产品属性', 'SKU', '显示设置', '模板管理'];
+    labels.forEach((label, i) => {
+      const b = button(
+        tabs,
+        label,
+        () => {
+          this.tab = i;
+          this.draw();
+          this.containerEl.querySelector<HTMLElement>('[aria-selected=true]')?.focus();
+        },
+        this.tab === i ? 'is-active' : '',
+      );
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(i === this.tab));
+      b.tabIndex = i === this.tab ? 0 : -1;
+      b.onkeydown = (e) => {
+        if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
           e.preventDefault();
-          tabs.querySelector<HTMLButtonElement>('[aria-selected=false]')?.click();
+          (tabs.children[(i + (e.key === 'ArrowLeft' ? 3 : 1)) % 4] as HTMLButtonElement).click();
         }
       };
-    }
-    render();
-  }
-
-  private group(parent: HTMLElement, title: string, fields: Field[], scope?: SkuScope): void {
-    const root = parent.createEl('section', { cls: 'pl-settings-group' });
-    const { products } = this.library.repository.data;
-    new Setting(root)
-      .setName(title)
-      .setDesc('改名保留原值，移除后可重新启用。')
-      .addButton(b => b.setButtonText(scope ? '新增' + title + '字段' : '新增属性').setCta().onClick(() => this.edit(undefined, scope)));
-    for (const field of fields.filter(f => !f.removed)) {
-      const count = products.filter(p => 'scope' in field
-        ? p.skus.some(s => (field.scope === 'sku' ? [s] : s.rows).some(r => String(fieldValue(r, field) ?? '').trim()))
-        : p[field.key]?.trim()).length;
-      const custom = isCustom(field.key) || field.key.startsWith('extra_');
-      const kind = 'scope' in field ? kindNames[field.kind] : field.wide ? '多行文本' : '单行文本';
-      const item = new Setting(root)
-        .setName(field.label)
-        .setDesc([custom ? '自定义' : '内置', kind, count + ' 件产品已填写'].join(' · '))
-        .addButton(b => b.setButtonText('编辑').onClick(() => this.edit(field, scope)));
-      if (!structural(field.key)) item.addButton(b => b.setButtonText('移除').onClick(() => this.remove(field, count)));
-    }
-    const removed = fields.filter(f => f.removed);
-    if (removed.length) root.createEl('h3', { text: '已移除的' + title });
-    for (const field of removed) {
-      new Setting(root).setName(field.label).addButton(b => b.setButtonText('重新启用').onClick(async () => {
-        b.setDisabled(true);
-        if (!await this.save({ ...field, removed: false })) b.setDisabled(false);
-      }));
-    }
-  }
-
-  private edit(field?: Field, scope?: SkuScope): void {
-    const modal = new DraftModal(this.app, this.library.repository);
-    const title = scope === 'row' ? '价格档字段' : scope ? '规格资料字段' : '产品属性';
-    modal.titleEl.setText((field ? '编辑' : '新增') + title);
-    const form = modal.contentEl.createEl('form', { cls: 'pl-field-form' });
-    const name = form.createEl('label', { text: scope ? '字段名称' : '属性名称' }).createEl('input', {
-      type: 'text', attr: { placeholder: scope ? '填写字段名称' : '例如生产厂家、产地' },
     });
-    name.value = field?.label || '';
-    const kind = form.createEl('label', { text: '填写方式' }).createEl('select');
-    if (field && 'scope' in field) {
-      kind.createEl('option', { text: kindNames[field.kind], value: field.kind });
-      kind.disabled = true;
-    } else if (scope) {
-      kind.createEl('option', { text: '文本', value: 'text' });
-      kind.createEl('option', { text: '数字', value: 'number' });
-      kind.value = scope === 'sku' ? 'text' : 'number';
-    } else {
-      kind.createEl('option', { text: '单行文本', value: 'short' });
-      kind.createEl('option', { text: '多行文本', value: 'long' });
-      kind.value = field?.wide ? 'long' : 'short';
+    const body = root.createEl('div', { cls: 'pl-config-body', attr: { role: 'tabpanel' } });
+    const main = body.createEl('div', { cls: 'pl-config-controls' });
+    const foot = root.createEl('div', { cls: 'pl-config-footer pl-flex' });
+    const previewToggle = button(
+      foot,
+      this.expanded ? '返回设置' : '预览效果',
+      () => {
+        this.expanded = !this.expanded;
+        body.classList.toggle('is-expanded', this.expanded);
+        previewToggle.setText(this.expanded ? '返回设置' : '预览效果');
+        this.containerEl.scrollTop = 0;
+      },
+      'pl-preview-toggle',
+    );
+    button(foot, '取消', () => {
+      this.reset();
+      this.draw();
+    });
+    button(foot, '保存设置', () => void this.save(), 'mod-cta');
+    this.preview = body.createEl('div', { cls: 'pl-config-preview' });
+    body.classList.toggle('is-expanded', this.expanded);
+    if (this.tab === 2) this.layouts(main);
+    else {
+      select(
+        main,
+        '当前模板',
+        Object.fromEntries(this.c.templates.map((t) => [t.id, t.name])),
+        this.t.id,
+        (id) => {
+          this.current = id;
+          this.draw();
+        },
+      );
+      if (this.tab === 3) this.templates(main);
+      else {
+        if (this.tab === 1) {
+          const switcher = flex(main);
+          for (const k of ['sku', 'row'] as const)
+            button(switcher, scopes[k], () => {
+              this.sub = k;
+              this.draw();
+            }).setAttribute('aria-pressed', String(this.sub === k));
+        }
+        this.list(main, this.tab === 0 ? 'product' : this.sub);
+      }
     }
-    const buttons = form.createEl('div', { cls: 'pl-editor-actions' });
-    const cancel = buttons.createEl('button', { text: '取消' });
-    cancel.type = 'button';
-    cancel.onclick = () => modal.close();
-    const submit = buttons.createEl('button', { cls: 'mod-cta', text: '保存' });
-    submit.type = 'submit';
-    form.onsubmit = async e => {
-      e.preventDefault();
-      if (submit.disabled) return;
-      submit.disabled = true;
-      const label = name.value;
-      const updated: Field = field && 'scope' in field ? { ...field, label }
-        : scope ? { scope, key: 'extra_' + uid(), label, kind: kind.value === 'text' ? 'text' : 'number' }
-        : { key: field?.key ?? `custom_${uid()}`, label, wide: kind.value === 'long' };
-      if (await this.save(updated)) {
-        modal.close();
-      } else {
-        submit.disabled = false;
-        name.focus();
+    this.showPreview();
+    root.scrollTop = top;
+  }
+  private showPreview() {
+    const el = this.preview!;
+    el.empty();
+    const products = this.repo.data.products;
+    const p = products.find((p) => p.id === this.sample) ??
+      products[0] ?? {
+        ...emptyProduct(),
+        name: '示例产品',
+        brand: '示例品牌',
+        skus: [{ ...emptySku(), spec: '标准装' }],
+      };
+    this.sample = p.id;
+    if (products.length)
+      select(el, '只读预览', Object.fromEntries(products.map((p) => [p.id, p.name])), p.id, (id) => {
+        this.sample = id;
+        this.showPreview();
+      });
+    const sample = { ...p, ...(this.tab !== 2 ? { templateId: this.t.id } : {}) };
+    const v = this.tab === 2 ? this.view : 'grid';
+    if (this.tab === 2 && ['table', 'tier', 'simple'].includes(v)) {
+      const t = templateFor(this.c, p);
+      const l = this.layout(v);
+      const list = selected(this.viewFields(v), t, l);
+      const wrap = el.createEl('div', { cls: 'pl-sheet-scroll' });
+      const table = wrap.createEl('table', { cls: 'pl-sheet' });
+      const head = table.createEl('thead').createEl('tr');
+      for (const f of list) head.createEl('th', { text: f.label });
+      const body = table.createEl('tbody');
+      for (const sku of p.skus.length ? p.skus : [undefined])
+        for (const row of sku?.rows ?? [undefined]) {
+          const tr = body.createEl('tr');
+          for (const f of list) {
+            const target = 'scope' in f ? (f.scope === 'sku' ? sku : row) : p;
+            tr.createEl('td', { text: String(target ? (valueOf(target, f) ?? '—') : '—') });
+          }
+        }
+      el.createEl('p', { cls: 'pl-hint', text: '左右滚动检查列顺序。实际列宽可在表头拖动调整。' });
+      return;
+    }
+    const stage = el.createEl('div', {
+      cls: 'pl-stage pl-root',
+      attr: { 'data-mode': ['list', 'masonry'].includes(v) ? v : 'grid' },
+    });
+    if (this.tab !== 2 || ['grid', 'masonry', 'list'].includes(v))
+      renderCard(stage, this.app, sample, this.draft, v as ViewMode);
+    if (this.tab !== 2 || !['grid', 'masonry', 'list'].includes(v)) {
+      const fields =
+        this.tab === 2
+          ? this.viewFields(v)
+          : this.fields.filter((f) => this.tab === 3 || scope(f) === (this.tab ? this.sub : 'product'));
+      const t = this.tab === 2 ? templateFor(this.c, p) : this.t;
+      const l = this.tab === 2 ? this.layout(v) : t;
+      const list = group(el, this.tab === 2 ? views[v] : t.name);
+      for (const f of selected(fields, t, l)) {
+        const obj = 'scope' in f ? (f.scope === 'sku' ? p.skus[0] : p.skus[0]?.rows[0]) : p;
+        const r = t.rules[f.key];
+        const value = obj ? valueOf(obj, f) : null;
+        line(list, (r?.group ? r.group + ' · ' : '') + f.label + (r?.required ? ' *' : '')).createEl('small', {
+          text: String(value ?? '—'),
+        });
+      }
+    }
+  }
+  private modal(title: string) {
+    const m = new Modal(this.app);
+    m.titleEl.setText(title);
+    m.contentEl.addClass('pl-field-form');
+    return m;
+  }
+  private prompt(title: string, value: string, fn: (s: string) => void) {
+    const m = this.modal(title);
+    let next = value;
+    const i = input(m.contentEl, '名称', value, (s) => (next = s));
+    const submit = () => {
+      try {
+        if (!next.trim()) throw Error('名称不能为空');
+        fn(next.trim());
+        m.close();
+        this.draw();
+      } catch (e) {
+        new Notice(String(e));
       }
     };
-    modal.open();
-    name.focus();
+    button(m.contentEl, '确定', submit, 'mod-cta');
+    i.onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.isComposing) submit();
+    };
+    m.open();
+    i.select();
   }
-
-  private remove(field: Field, count: number): void {
-    const modal = new Modal(this.app);
-    modal.titleEl.setText('移除「' + field.label + '」？');
-    modal.contentEl.createEl('p', { text: count + ' 件产品已填写该字段。已有值会保留在产品库和完整 JSON 备份中，重新启用后恢复显示。' });
-    new Setting(modal.contentEl)
-      .addButton(b => b.setButtonText('取消').onClick(() => modal.close()))
-      .addButton(b => b.setButtonText('确认移除').setWarning().onClick(async () => {
-        b.setDisabled(true);
-        if (await this.save({ ...field, removed: true })) modal.close();
-        else b.setDisabled(false);
-      }));
-    modal.open();
-  }
-
-  private async save(field: Field): Promise<boolean> {
-    const repo = this.library.repository;
-    const ok = await repo.saveField(field);
-    if (!ok) {
-      new Notice('字段未保存：' + (repo.lastError instanceof Error ? repo.lastError.message : '请检查写入权限'));
-      return false;
+  private list(el: HTMLElement, k: 'product' | SkuScope) {
+    const t = this.t;
+    const fields = this.fields.filter((f) => scope(f) === k);
+    const tools = flex(el);
+    button(tools, '＋ 添加字段', () => this.edit(k), 'mod-cta');
+    button(tools, '＋ 添加分组', () =>
+      this.prompt('添加模板分组', '', (name) => {
+        if (t.groups.includes(name)) throw Error('分组重名');
+        t.groups.push(name);
+      }),
+    );
+    el.createEl('p', {
+      cls: 'pl-hint',
+      text: '字段定义全库共用。勾选、排序、分组与填写规则仅用于当前模板。拖到组名可移组，拖动行或用箭头排序。',
+    });
+    for (const name of [...t.groups, '']) {
+      const items = ordered(fields, t, true).filter((f) => (t.rules[f.key]?.group || '') === name);
+      const box = el.createEl('details', { cls: 'pl-settings-group' });
+      box.open = true;
+      const title = box.createEl('summary', { text: (name || '未分组') + ' · ' + items.length });
+      title.ondragover = (e) => e.preventDefault();
+      title.ondrop = (e) => {
+        e.preventDefault();
+        const key = e.dataTransfer?.getData('text/plain');
+        if (!key || !fields.some((f) => f.key === key)) return;
+        (t.rules[key] ??= {}).group = name;
+        this.draw();
+      };
+      if (name) {
+        const bar = flex(box);
+        reorder(bar, t.groups, name, (next) => {
+          t.groups = next;
+          this.draw();
+        });
+        button(bar, '改名', () =>
+          this.prompt('重命名分组', name, (v) => {
+            if (t.groups.includes(v) && v !== name) throw Error('分组重名');
+            t.groups[t.groups.indexOf(name)] = v;
+            for (const r of Object.values(t.rules)) if (r.group === name) r.group = v;
+          }),
+        );
+        button(bar, '解散分组', () => {
+          if (!confirm('本模板各层级的组内字段将移到未分组，继续？')) return;
+          t.groups = t.groups.filter((g) => g !== name);
+          for (const r of Object.values(t.rules)) if (r.group === name) delete r.group;
+          this.draw();
+        });
+      }
+      for (const f of items) {
+        const row = flex(box);
+        const b = check(
+          row,
+          f.label + (t.rules[f.key]?.required ? ' *' : ''),
+          structural(f.key) || !t.hidden?.includes(f.key),
+          (on) => {
+            toggle(t, f.key, on);
+            this.showPreview();
+          },
+        );
+        b.disabled = structural(f.key);
+        row.createEl('small', { text: 'kind' in f ? kinds[f.kind] : f.wide ? '多行' : '单行' });
+        reorder(
+          row,
+          items.map((f) => f.key),
+          f.key,
+          (next) => {
+            t.order = [...next, ...(t.order ?? []).filter((k) => !next.includes(k))];
+            this.draw();
+          },
+        );
+        button(row, '编辑', () => this.edit(k, f));
+      }
     }
-    const top = this.containerEl.scrollTop;
-    this.display();
-    this.containerEl.scrollTop = top;
-    return true;
+    const inactive = fields.filter((f) => f.removed);
+    if (inactive.length) {
+      const box = group(el, '全库停用');
+      for (const f of inactive)
+        button(box, '重新启用 · ' + f.label, () => {
+          delete f.removed;
+          this.draw();
+        });
+    }
+  }
+  private edit(k: 'product' | SkuScope, f?: Field) {
+    const m = this.modal((f ? '编辑' : '添加') + scopes[k]),
+      el = m.contentEl;
+    const t = this.t;
+    const r: Rule = clone(f ? (t.rules[f.key] ?? {}) : {});
+    let label = f?.label ?? '',
+      kind = f
+        ? 'kind' in f
+          ? f.kind
+          : f.wide
+            ? 'long'
+            : 'short'
+        : k === 'product'
+          ? 'short'
+          : k === 'sku'
+            ? 'text'
+            : 'number';
+    input(el, '全库字段名', label, (v) => (label = v));
+    const choice = select(
+      el,
+      '填写方式',
+      k === 'product'
+        ? { short: '单行文本', long: '多行文本' }
+        : f && 'kind' in f && !f.key.startsWith('extra_')
+          ? { [kind]: kinds[f.kind] }
+          : { text: '文本', number: '数字' },
+      kind,
+      (v) => {
+        kind = v;
+        numeric.hidden = v === 'text';
+      },
+    );
+    choice.disabled = !!f && k !== 'product' && !f.key.startsWith('extra_');
+    const box = group(el, '模板 · ' + t.name);
+    select(
+      box,
+      '分组',
+      Object.fromEntries(['', ...t.groups].map((n) => [n, n || '未分组'])),
+      r.group ?? '',
+      (v) => (r.group = v),
+    );
+    input(box, '默认值', r.initial, (v) => (r.initial = v));
+    input(box, '输入提示', r.hint, (v) => (r.hint = v));
+    input(box, '填写说明', r.help, (v) => (r.help = v));
+    check(box, '必填', !!r.required, (v) => (r.required = v));
+    check(box, '重复值提醒', !!r.duplicate, (v) => (r.duplicate = v));
+    const numeric = el.createEl('div');
+    numeric.hidden = k === 'product' || kind === 'text';
+    for (const key of ['min', 'max', 'digits'] as const)
+      input(
+        numeric,
+        { min: '最小值', max: '最大值', digits: '小数位数' }[key],
+        r[key],
+        (v) => (r[key] = v === '' ? undefined : Number(v)),
+        true,
+      );
+    if (!f || kind === 'number' || f.key.startsWith('extra_'))
+      input(numeric, '固定显示单位', r.unit, (v) => (r.unit = v));
+    const bar = flex(el);
+    if (f && !structural(f.key))
+      button(
+        bar,
+        '全库停用',
+        () => {
+          const count = this.repo.data.products.filter((p) =>
+            (k === 'product' ? [p] : k === 'sku' ? p.skus : p.skus.flatMap((s) => s.rows)).some((o) =>
+              String(valueOf(o, f) ?? '').trim(),
+            ),
+          ).length;
+          if (!confirm('已有 ' + count + ' 件产品填写「' + f.label + '」。所有模板都将隐藏，保留数据，继续？'))
+            return;
+          f.removed = true;
+          m.close();
+          this.draw();
+        },
+        'pl-btn-danger',
+      );
+    button(bar, '取消', () => m.close());
+    button(
+      bar,
+      '应用到草稿',
+      () => {
+        try {
+          const next = clone(this.draft),
+            key = f?.key ?? (k === 'product' ? 'custom_' : 'extra_') + uid();
+          const field = allFields(next).find((x) => x.key === key);
+          if (field) {
+            field.label = label;
+            if (!('scope' in field)) field.wide = kind === 'long';
+            else if (key.startsWith('extra_')) field.kind = kind === 'number' ? 'number' : 'text';
+          } else if (k === 'product')
+            next.fields.push({ key: key as `custom_${string}`, label, wide: kind === 'long' });
+          else next.skuFields.push({ key, label, kind: kind === 'text' ? 'text' : 'number', scope: k });
+          if (numeric.hidden) {
+            delete r.min;
+            delete r.max;
+            delete r.digits;
+            delete r.unit;
+          }
+          next.config.templates.find((x) => x.id === t.id)!.rules[key] = r;
+          if (f && 'kind' in f && kind !== f.kind) {
+            for (const l of Object.values(next.config.layouts)) if (l.source === key) delete l.source;
+            convertValues(this.repo.data.products, setup(this.repo.data), next);
+          }
+          this.draft = validateSetup(next);
+          m.close();
+          this.draw();
+        } catch (e) {
+          let msg = el.querySelector('pre') ?? el.createEl('pre', { cls: 'pl-alert' });
+          msg.setText(String(e));
+          msg.scrollIntoView({ block: 'nearest' });
+        }
+      },
+      'mod-cta',
+    );
+    m.open();
+  }
+  private templates(el: HTMLElement) {
+    const t = this.t,
+      box = group(el, '模板与品类');
+    input(box, '模板名称', t.name, (v) => {
+      t.name = v;
+      this.showPreview();
+    });
+    input(
+      box,
+      '关联品类（逗号分隔）',
+      t.categories.join('，'),
+      (v) =>
+        (t.categories = v
+          .split(/[,，、]/)
+          .map((x) => x.trim())
+          .filter(Boolean)),
+    );
+    check(box, '新产品默认模板', t.id === this.c.fallback, (on) => {
+      this.c.fallback = on ? t.id : 'base';
+      this.draw();
+    });
+    const bar = flex(el);
+    for (const copy of [false, true])
+      button(bar, copy ? '复制模板' : '＋ 新建模板', () =>
+        this.prompt(copy ? '复制模板' : '新建模板', copy ? t.name + ' 副本' : '', (name) => {
+          if (this.c.templates.some((t) => t.name === name)) throw Error('模板名重复');
+          this.current = uid();
+          this.c.templates.push({
+            ...(copy ? clone(t) : { groups: [], rules: {} }),
+            name,
+            id: this.current,
+            categories: [],
+          });
+        }),
+      );
+    if (t.id !== 'base')
+      button(
+        bar,
+        '删除模板',
+        () => {
+          const count = this.repo.data.products.filter((p) => templateFor(this.c, p).id === t.id).length;
+          if (!confirm(count + ' 件关联产品将回到通用模板，保留数据。确认删除？')) return;
+          this.c.templates = this.c.templates.filter((x) => x !== t);
+          if (this.c.fallback === t.id) this.c.fallback = 'base';
+          this.current = 'base';
+          this.draw();
+        },
+        'pl-btn-danger',
+      );
+    el.createEl('p', {
+      cls: 'pl-hint',
+      text: '选择模板后到产品属性和 SKU 标签配置字段。手动指定优先于品类关联。',
+    });
+    const files = group(el, '配置迁移');
+    button(files, '导出设置 JSON', () => {
+      try {
+        const data = validateSetup(this.draft);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify({ format: 'product-library-settings/1', ...data }, null, 2)], {
+            type: 'application/json',
+          }),
+        );
+        a.download = 'product-library-settings.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      } catch (e) {
+        new Notice(String(e));
+      }
+    });
+    button(files, '导入设置 JSON', () => {
+      const file = document.createElement('input');
+      file.type = 'file';
+      file.accept = '.json';
+      file.onchange = async () => {
+        try {
+          if (!file.files?.length) return;
+          const next = mergeSetup(this.draft, JSON.parse(await file.files[0].text()));
+          const old = this.fields;
+          const changed = allFields(next).filter(
+            (f) => JSON.stringify(old.find((o) => o.key === f.key)) !== JSON.stringify(f),
+          );
+          if (
+            !confirm(
+              '将替换模板和显示布局。模板 ' +
+                this.c.templates.length +
+                ' → ' +
+                next.config.templates.length +
+                '，新增或修改 ' +
+                changed.length +
+                ' 个字段：' +
+                changed.map((f) => f.label).join('、') +
+                '。保留本地独有字段和产品值。载入草稿？',
+            )
+          )
+            return;
+          this.draft = next;
+          this.current = 'base';
+          this.draw();
+        } catch (e) {
+          new Notice(String(e));
+        }
+      };
+      file.click();
+    });
+    button(files, '恢复全部视图布局', () => {
+      this.c.layouts = {};
+      this.c.compact = false;
+      this.draw();
+    });
+  }
+  private viewFields(v: View) {
+    return this.fields.filter(
+      (f) =>
+        !f.removed &&
+        (['simple', 'tier'].includes(v)
+          ? scope(f) === 'row'
+          : ['grid', 'list', 'masonry'].includes(v)
+            ? scope(f) === 'product'
+            : true),
+    );
+  }
+  private layout(v: View): Layout {
+    const l = this.c.layouts[v];
+    if (v === 'simple') return simpleLayout(this.draft.skuFields, this.c);
+    if (l?.hidden) return l;
+    const allowed = filterFields(this.draft.fields).map((f) => String(f.key));
+    const hidden = this.viewFields(v)
+      .filter((f) => {
+        if ('scope' in f) return false;
+        if (['grid', 'masonry', 'list'].includes(v)) return !allowed.includes(f.key);
+        if (v === 'table') return !isCustom(f.key) && !['brand', 'status', 'category'].includes(f.key);
+        return false;
+      })
+      .map((f) => f.key);
+    return { ...l, hidden };
+  }
+  private layouts(el: HTMLElement) {
+    const v = this.view;
+    select(el, '配置视图', views, v, (x) => {
+      this.view = x as View;
+      this.draw();
+    });
+    const l = this.layout(v);
+    const update = () => {
+      this.c.layouts[v] = l;
+      this.showPreview();
+    };
+    const bar = flex(el);
+    const sources = Object.entries(views).filter(
+      ([k]) =>
+        k !== v &&
+        (['grid', 'masonry', 'list'].includes(v)
+          ? ['grid', 'masonry', 'list'].includes(k)
+          : ['simple', 'tier'].includes(v)
+            ? ['simple', 'tier'].includes(k)
+            : ['table', 'detail', 'filter'].includes(k)),
+    );
+    select(bar, '复制自', Object.fromEntries([['', '选择视图'], ...sources]), '', (s) => {
+      if (s) {
+        this.c.layouts[v] = clone(this.layout(s as View));
+        this.draw();
+      }
+    });
+    button(bar, '恢复默认', () => {
+      delete this.c.layouts[v];
+      this.draw();
+    });
+    if (['grid', 'masonry', 'list'].includes(v)) {
+      const box = group(el, '卡片内容');
+      const labels = {
+        image: '产品图片',
+        count: 'SKU 数量',
+        tags: '属性标签',
+        warnings: '价格预警',
+        missing: '常显资料缺失',
+        code: '编码',
+        barcode: '条形码',
+        quantity: '件数',
+      };
+      for (const key of Object.keys(labels) as (keyof typeof labels)[])
+        check(box, labels[key], l[key] ?? !['barcode', 'quantity', 'missing'].includes(key), (on) => {
+          l[key] = on;
+          update();
+        });
+      select(box, '信息密度', { tight: '紧凑', normal: '标准', loose: '宽松' }, l.density ?? 'normal', (x) => {
+        l.density = x;
+        update();
+      });
+      select(
+        box,
+        '价格显示',
+        { both: '区间＋规格', range: '仅区间', min: '仅最低价', spec: '仅规格', all: '全部档位', none: '隐藏' },
+        l.price ?? 'both',
+        (x) => {
+          l.price = x;
+          update();
+        },
+      );
+      select(
+        box,
+        '价格来源',
+        Object.fromEntries(
+          this.draft.skuFields
+            .filter((f) => !f.removed && f.scope === 'row' && f.kind === 'number')
+            .map((f) => [f.key, f.label]),
+        ),
+        l.source ?? 'tmallPrice',
+        (x) => {
+          l.source = x;
+          update();
+        },
+      );
+      for (const key of ['limit', 'skuLimit'] as const)
+        input(
+          box,
+          (key === 'limit' ? '属性' : 'SKU') + ' 上限 · 0 不限',
+          l[key] ?? 0,
+          (x) => {
+            l[key] = Number(x);
+            update();
+          },
+          true,
+        );
+    }
+    if (['tier', 'table'].includes(v)) {
+      input(
+        el,
+        '左侧冻结列数',
+        l.freeze ?? 1,
+        (x) => {
+          l.freeze = Number(x);
+          update();
+        },
+        true,
+      );
+      if (v === 'tier') {
+        el.createEl('p', { cls: 'pl-hint', text: '选择「常用列」调整简洁模式显示的字段。' });
+        check(el, '冻结右侧操作', l.right !== false, (on) => {
+          l.right = on;
+          update();
+        });
+        check(el, '使用简洁模式', this.c.compact, (on) => (this.c.compact = on));
+      }
+    }
+    const fields = ordered(this.viewFields(v), l, true);
+    const list = group(el, '显示字段 · 拖动排序');
+    for (const f of fields) {
+      const row = flex(list);
+      check(
+        row,
+        ('scope' in f ? scopes[f.scope] + ' · ' : '') + f.label,
+        structural(f.key) || !l.hidden?.includes(f.key),
+        (on) => {
+          toggle(l, f.key, on);
+          update();
+        },
+      ).disabled = structural(f.key);
+      reorder(
+        row,
+        fields.map((f) => f.key),
+        f.key,
+        (order) => {
+          l.order = order;
+          update();
+          this.draw();
+        },
+      );
+    }
   }
 }

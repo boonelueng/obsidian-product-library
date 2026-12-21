@@ -33,6 +33,7 @@ function facesText(p: Product): string {
  */
 export function buildExportCsv(products: Product[], fields: ProductField[] = PRODUCT_TEXT_FIELDS, skuFields?: SkuField[]): string {
   type Column = {
+    scope?: string;
     label: string;
     get: (product: Product, sku?: Sku, row?: PriceRow) => unknown;
   };
@@ -42,7 +43,7 @@ export function buildExportCsv(products: Product[], fields: ProductField[] = PRO
   const active = (skuFields ?? SKU_FIELDS).filter(f => !f.removed);
   const columns: Column[] = [];
   function addSku(f: SkuField, label = f.label) {
-    columns.push({ label, get: (_, sku, row) => {
+    columns.push({ label, scope: f.scope === 'sku' ? 'SKU' : '价格档', get: (_, sku, row) => {
       const record = f.scope === 'sku' ? sku : row;
       return record ? fieldValue(record, f) : null;
     } });
@@ -69,7 +70,9 @@ export function buildExportCsv(products: Product[], fields: ProductField[] = PRO
   if (skuFields) for (const f of active) {
     if (f.kind === 'rate' || f.key.startsWith('extra_')) addSku(f);
   }
-  const lines = [columns.map(c => csvCell(c.label)).join(',')];
+  const labels = columns.map(c => c.label.toLowerCase());
+  const lines = [columns.map((c,i) => csvCell(labels.indexOf(labels[i]) !== labels.lastIndexOf(labels[i])
+    ? (c.scope ?? '产品') + '·' + c.label : c.label)).join(',')];
   for (const p of products) {
     const append = (sku?: Sku, row?: PriceRow) => {
       const values = columns.map(c => c.get(p, sku, row));

@@ -210,7 +210,7 @@
   object-fit: cover;
   display: block;
 }
-.pl-stage:not(.pl-checking) .pl-missing { display: none; }
+.pl-stage:not(.pl-checking) .pl-missing:not(.pl-always) { display: none; }
 .pl-stage:not([data-mode=list]) .pl-card-media:has(.pl-card-ph) {
   aspect-ratio: auto;
   display: flex;
@@ -981,4 +981,88 @@
   :is(.pl-root,.pl-editor,.pl-detail,.pl-settings,.pl-panel,.pl-field-form,.pl-batch) *,
   .pl-segments::before { animation: none !important; transition: none !important; scroll-behavior: auto; scale: none !important; }
   .pl-card:hover { transform: none; }
+}
+
+/* 字段、模板与视图设置 */
+.pl-settings {container:pl-settings / inline-size; font-size:var(--font-ui-small); color:var(--text-normal);}
+.pl-settings .pl-settings-tabs {--pl-n:4; margin-bottom:14px;position:sticky;top:0;z-index:5;background:var(--background-secondary);}
+.pl-settings-tabs button {font-size:var(--font-ui-small);padding-inline:2px;white-space:normal;line-height:1.15;}
+.pl-config-body {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(268px,1fr);gap:20px;align-items:start}
+.pl-config-controls,.pl-config-preview{min-width:0;}
+.pl-config-preview {position:sticky;top:56px;max-height:66vh;overflow:auto;padding:12px;border:1px solid var(--pl-line);background:var(--background-primary);border-radius:18px}
+.pl-config-preview .pl-stage {border-radius:16px;padding:8px;display:block;columns:auto}
+.pl-config-preview .pl-card {cursor:default}
+.pl-config-preview .pl-stage[data-mode=list] .pl-card-media {min-width:0;width:30%}
+.pl-config-preview .pl-stage[data-mode=list] .pl-card-body {padding:10px}
+.pl-config-preview .pl-settings-group small {max-width:56%;text-align:end;overflow-wrap:anywhere}
+.pl-flex {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.pl-flex :is(input,select,button){max-width:100%;min-width:0}
+.pl-flex button[aria-pressed=true],.pl-sku-bar button[aria-pressed=true]{color:var(--text-accent);background:var(--pl-tint);box-shadow:none}
+.pl-config-footer {position:sticky;bottom:0;z-index:4;background:var(--background-primary);padding:12px 0;border-top:1px solid var(--pl-line);justify-content:flex-end;margin-top:12px}
+.pl-config-footer .pl-preview-toggle {display:none;margin-right:auto}
+.pl-settings h4,.pl-field-form h4 {color:var(--text-muted);font-size:var(--font-ui-small);margin:18px 0 8px}
+.pl-settings-group {padding:4px 12px;margin-bottom:12px}
+.pl-settings-group > .pl-flex {flex-wrap:nowrap;padding:7px 0;gap:4px}
+.pl-settings-group > .pl-flex + .pl-flex,.pl-settings-group > .pl-setting-row + .pl-setting-row {border-top:1px solid var(--pl-line)}
+.pl-settings-group > button {margin:6px 6px 6px 0}
+.pl-settings-group .pl-flex button {padding:0 7px;min-width:28px;height:30px}
+.pl-settings-group .pl-flex[draggable] {cursor:grab}
+.pl-settings-group .pl-flex[draggable]::before {content:'⠿';color:var(--text-muted)}
+.pl-settings-group small,.pl-grid-field small{color:var(--text-muted)}
+:is(.pl-settings,.pl-field-form) .pl-setting-row {flex:1;display:flex;align-items:center;justify-content:space-between;min-width:0;gap:10px;padding:10px 0;margin:0;overflow-wrap:anywhere}
+.pl-setting-row > :is(select,input:not([type=checkbox])) {width:54%;min-width:0;max-width:260px}
+.pl-setting-row input[type=checkbox] {flex:none;width:18px;height:18px;margin:0;accent-color:var(--interactive-accent)}
+.pl-settings-group .pl-flex .pl-setting-row {flex-direction:row-reverse;justify-content:start;padding:0;gap:7px}
+.pl-setting-row input[type=number]{font-variant-numeric:tabular-nums}
+:is(.pl-editor,.pl-settings,.pl-advanced) summary {padding:10px 0;font-weight:600;cursor:pointer}
+.pl-advanced{max-height:32vh;overflow:auto;flex:none}
+.pl-advanced .pl-flex{margin:6px 0}
+.pl-advanced .pl-flex :is(input,select){flex:1 1 76px;width:76px}
+.pl-detail [hidden],.pl-settings [hidden]{display:none!important}
+.pl-detail .pl-flex {margin-bottom:10px}
+.pl-card[data-density=tight] .pl-card-body{gap:6px;padding:8px 12px}
+.pl-card[data-density=loose] .pl-card-body{gap:16px;padding:18px}
+.pl-stage .pl-card .pl-more-items{font-size:var(--font-ui-smaller);height:auto;padding:3px 7px;color:var(--text-accent);background:var(--pl-tint);border-radius:9px;box-shadow:none}
+.pl-sku-price-row .pl-sku-price-val{white-space:normal;text-align:end;overflow-wrap:anywhere}
+.pl-grip{position:absolute;top:0;right:0;height:100%;width:8px;cursor:col-resize;touch-action:none;border-right:1px solid var(--pl-line)}
+.pl-grip:hover{border-right:3px solid var(--interactive-accent)}
+.pl-tiers th[draggable=true],.pl-sheet th[draggable=true]{cursor:grab;padding-right:12px}
+.pl-tiers td[style*="width"] label{min-width:0}
+@container sku (max-width:640px){
+ .pl-tiers td {position:static!important;width:auto!important;min-width:0!important;max-width:none!important}
+}
+@container pl-settings (max-width:680px){
+ .pl-config-body{display:flex;flex-direction:column;gap:8px}
+ .pl-config-body>*{width:100%}
+ .pl-config-preview{display:none;position:static;order:-1}
+ .pl-config-body.is-expanded .pl-config-preview{display:block}
+ .pl-config-footer .pl-preview-toggle{display:inline-flex}
+ .pl-config-body.is-expanded .pl-config-controls{display:none}
+ .pl-settings-group .pl-flex small{display:none}
+}
+@container pl-settings (max-width:380px){
+ .pl-settings-tabs button{font-size:12px}
+ .pl-settings-group {padding:4px 7px}
+ .pl-settings-group .pl-flex[draggable]::before{display:none}
+ .pl-config-footer button{padding:4px 8px}
+}
+
+.pl-settings .pl-setting-row input[type=checkbox],.pl-field-form .pl-setting-row input[type=checkbox] {
+ appearance:none;flex:none;width:34px;height:21px;min-height:21px;border:none;box-shadow:none;border-radius:20px;background:var(--background-modifier-border);padding:2px;cursor:pointer;transition:background-color 160ms ease;
+}
+:is(.pl-settings,.pl-field-form) .pl-setting-row input[type=checkbox]::before {content:"";display:block;width:17px;height:17px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform 180ms var(--pl-ease)}
+:is(.pl-settings,.pl-field-form) .pl-setting-row input[type=checkbox]:checked{background:var(--interactive-accent)}
+:is(.pl-settings,.pl-field-form) .pl-setting-row input[type=checkbox]:checked::before{transform:translateX(13px)}
+:is(.pl-settings,.pl-field-form) .pl-setting-row input[type=checkbox]::after{display:none}
+:is(.pl-settings,.pl-field-form) .pl-setting-row input[type=checkbox]:disabled{opacity:.5;cursor:default}
+:is(.pl-settings,.pl-field-form) .pl-setting-row :is(select,input:not([type=checkbox])){padding:5px 8px;min-height:32px;border-radius:9px;background-color:var(--background-primary);box-shadow:inset 0 0 0 1px var(--pl-line);border:0;color:var(--text-normal)}
+.pl-config-controls>.pl-flex+.pl-flex{margin-top:10px}
+.pl-settings .pl-flex button,.pl-config-footer button {border-radius:10px;min-height:32px}
+.pl-settings .pl-flex button[aria-pressed=true]{background:var(--pl-tint)}
+.pl-config-preview .pl-sheet :is(th,td){position:static}
+.pl-config-preview .pl-root .pl-card-meta{align-items:center}
+.pl-field-form pre {white-space:pre-wrap;overflow-wrap:anywhere}
+.pl-field-form .pl-flex button.mod-cta{margin-left:auto}
+@media (prefers-reduced-motion:reduce) {
+ :is(.pl-settings,.pl-field-form) .pl-setting-row input[type=checkbox],:is(.pl-settings,.pl-field-form) .pl-setting-row input[type=checkbox]::before{transition:none}
 }

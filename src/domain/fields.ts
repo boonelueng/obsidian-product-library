@@ -14,10 +14,7 @@ export function readFields(raw: unknown): ProductField[] {
   if (!Array.isArray(raw)) throw new Error('产品属性配置必须是数组');
   const keys = new Set<string>();
   const names = new Set([
-    '产品名称', '功效使用说明', '产品', '描述', '视频', '六面图', '规格', '编码', '条形码', '件数',
-    '红线价', '红线均价', '供货价', '运税费', '平台扣点', '优惠券', '单品立减折扣', '单品宝标价',
-    '成本', '售价', '天猫售价', '天猫均价', '利润', '利润率', '扣费后利润', '扣费后利润率',
-    '利润含提成推广费', '推广成本', '折后价', '折让额', '最终差额', '预警', '资料待核对',
+    '产品名称', '功效使用说明', '产品', '描述', '视频', '六面图', '预警', '资料待核对',
   ]);
   const result: ProductField[] = [];
   for (const f of raw) {

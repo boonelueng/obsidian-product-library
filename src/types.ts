@@ -72,7 +72,7 @@ export interface SkuField {
 export type ViewMode = 'masonry' | 'grid' | 'list' | 'table';
 export const VIEW_MODES: ViewMode[] = ['masonry', 'grid', 'list', 'table'];
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export interface RowOverrides {
   [key: string]: unknown;
@@ -113,6 +113,7 @@ export interface Sku {
 }
 
 export interface Product {
+  templateId?: string;
   [key: CustomKey]: string | undefined;
   id: string;
   name: string;
@@ -138,6 +139,7 @@ export interface Product {
 }
 
 export interface PluginData {
+  config?: import("./domain/config").Config;
   fields?: ProductField[];
   skuFields?: SkuField[];
   schemaVersion: number;
@@ -155,4 +157,5 @@ export interface FilterState {
   audience: string;
   skuQuery: string;
   incomplete?: boolean;
+  conditions?: {key:string; op:string; value:string; end:string}[];
 }

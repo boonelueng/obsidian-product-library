@@ -105,9 +105,9 @@ it('拒绝删除规格或件数、重复字段、伪造类型、无定义或跨�
   const write = vi.fn(async () => {});
   const repo = new Repository({ ...createDefaultData(), skuFields: fields }, write);
   for (const key of ['spec', 'qty']) expect(await repo.saveField({ ...get(key), removed: true })).toBe(false);
-  for (const label of ['规格', '尺寸', '品牌', '=2+3', ' ']) expect(await repo.saveField({ ...cost, label })).toBe(false);
+  for (const label of ['件数', '天猫售价', '=2+3', ' ']) expect(await repo.saveField({ ...cost, label })).toBe(false);
   expect(await repo.saveField({ ...cost, kind: 'text' })).toBe(false);
-  expect(await repo.saveField({ key: 'custom_size', label: '尺寸' })).toBe(false);
+  expect(await repo.saveField({ key: 'custom_size', label: '品牌' })).toBe(false);
   expect(write).not.toHaveBeenCalled();
   expect(() => readSkuFields([...fields, { ...size, key: '__proto__' }], [])).toThrow();
   const data = { ...createDefaultData(), products: [product()], skuFields: fields };

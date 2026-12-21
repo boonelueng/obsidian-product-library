@@ -64,7 +64,7 @@ export default class ProductLibraryPlugin extends Plugin {
       this.addSettingTab(new ProductSettings(this));
       if (result.status === 'migrated') {
         new Notice(
-          '已升级产品库并备份原文件。原计算列已留空，价格、成本和利润请手动填写。'
+          '已升级产品库并备份原文件。价格、成本和利润请手动填写。'
         );
       }
     }

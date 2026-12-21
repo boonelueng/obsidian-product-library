@@ -34,8 +34,7 @@ export function readSkuFields(raw: unknown, attrs: ProductField[]): SkuField[] {
   if (raw === undefined) raw = SKU_FIELDS;
   if (!Array.isArray(raw)) throw new Error('SKU 字段配置必须是数组');
   const keys = new Set<string>();
-  const names = new Set(['产品名称', '功效使用说明', '产品', '描述', '视频', '六面图', '预警', '资料待核对',
-    ...attrs.map(f => f.label.toLowerCase())]);
+  const names = new Set<string>();
   const result = raw.map((f): SkuField => {
     const base = SKU_FIELDS.find(b => b.key === f?.key);
     if (!f || typeof f.key !== 'string' || keys.has(f.key) ||
@@ -46,8 +45,9 @@ export function readSkuFields(raw: unknown, attrs: ProductField[]): SkuField[] {
     }
     const label = typeof f.label === 'string' ? f.label.trim() : '';
     if (!label || /[\r\n\t]|^[=+@-]/.test(label)) throw new Error('请填写有效的单行名称，不能以 =、+、- 或 @ 开头');
-    if (names.has(label.toLowerCase())) throw new Error('名称已存在，请更名或重新启用同名字段');
-    names.add(label.toLowerCase());
+    const name = f.scope + ':' + label.toLowerCase();
+    if (['产品','描述','视频','六面图','预警','资料待核对'].includes(label) || names.has(name)) throw new Error('名称已存在，请更名或重新启用同名字段');
+    names.add(name);
     keys.add(f.key);
     return { scope: f.scope, key: f.key, label, kind: f.kind, ...(f.removed && { removed: true }) };
   });
@@ -61,7 +61,7 @@ export function visibleFields(scope: SkuScope, fields = SKU_FIELDS) {
 }
 
 export function enabled(key: string, fields = SKU_FIELDS) {
-  return !fields.some(f => f.key === key && f.removed);
+  return fields.some(f => f.key === key && !f.removed);
 }
 
 export function fieldValue(record: PriceRow | Sku, field: SkuField): number | string | null {

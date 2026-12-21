@@ -1,3 +1,13 @@
+import {
+  convertValues,
+  templateFor,
+  setup,
+  validateSetup,
+  type Config,
+  type Setup,
+  type View,
+  type Layout,
+} from '../domain/config';
 import { readCurrentData } from './migration';
 import { readSkuFields, SKU_FIELDS } from '../domain/sku';
 import type { SkuField } from '../types';
@@ -31,7 +41,11 @@ export class Repository {
   private queue: Promise<void> = Promise.resolve();
   private _lastError: unknown = null;
 
-  constructor(initial: PluginData, private writer: DataWriter, private backup?: DataWriter) {
+  constructor(
+    initial: PluginData,
+    private writer: DataWriter,
+    private backup?: DataWriter,
+  ) {
     this.snapshot = cloneData(initial);
   }
 
@@ -64,15 +78,20 @@ export class Repository {
         return false;
       }
       // 视图异常不能把已成功落盘的修改误报为保存失败。
-      if (notify) for (const listener of this.listeners) {
-        try { listener(); } catch (e) { console.error('产品库视图更新失败', e); }
-      }
+      if (notify)
+        for (const listener of this.listeners) {
+          try {
+            listener();
+          } catch (e) {
+            console.error('产品库视图更新失败', e);
+          }
+        }
       return true;
     };
     const run = this.queue.then(task, task);
     this.queue = run.then(
       () => undefined,
-      () => undefined
+      () => undefined,
     );
     return run;
   }
@@ -126,13 +145,13 @@ export class Repository {
   }
 
   updateSelected(products: Product[], field: BatchField, value: string): Promise<boolean> {
-    const expected = new Map(products.map(p => [p.id, p[field]]));
+    const expected = new Map(products.map((p) => [p.id, p[field]]));
     if (!this.backup || !value.trim() || !expected.size || expected.size !== products.length) {
       return Promise.resolve(false);
     }
-    return this.mutate(draft => {
-      const matched = draft.products.filter(p => expected.has(p.id));
-      if (matched.length !== expected.size || new Set(matched.map(p => p.id)).size !== expected.size) {
+    return this.mutate((draft) => {
+      const matched = draft.products.filter((p) => expected.has(p.id));
+      if (matched.length !== expected.size || new Set(matched.map((p) => p.id)).size !== expected.size) {
         throw new Error('待修改产品缺失或 ID 重复');
       }
       const now = Date.now();
@@ -161,18 +180,19 @@ export class Repository {
   }
 
   saveField(field: ProductField | SkuField): Promise<boolean> {
-    return this.mutate(draft => {
+    return this.mutate((draft) => {
       const fields = readFields(draft.fields);
       if ('scope' in field) {
         const list = readSkuFields(draft.skuFields, fields);
-        const prev = list.find(f => f.key === field.key);
-        if (prev && (prev.scope !== field.scope || prev.kind !== field.kind)) throw new Error('已保存字段不能变更类型或层级');
+        const prev = list.find((f) => f.key === field.key);
+        if (prev && (prev.scope !== field.scope || prev.kind !== field.kind))
+          throw new Error('已保存字段不能变更类型或层级');
         if (prev) Object.assign(prev, field, { removed: !!field.removed });
         else list.push(field);
         draft.skuFields = readSkuFields(list, fields);
         return;
       }
-      const index = fields.findIndex(f => f.key === field.key);
+      const index = fields.findIndex((f) => f.key === field.key);
       if (index < 0) fields.push(field);
       else fields[index] = field;
       draft.fields = readFields(fields);
@@ -180,19 +200,56 @@ export class Repository {
     });
   }
 
-  importProducts(incoming: Product[], fields?: ProductField[], skuFields?: SkuField[]): Promise<boolean> {
+  saveSetup(next: Setup, expected: string) {
+    return this.mutate((d) => {
+      if (this.drafts.size) throw Error('请先关闭产品编辑窗口');
+      if (JSON.stringify(setup(d)) !== expected) throw Error('设置已变化，请取消并重新打开设置');
+      const checked = validateSetup(next);
+      const previous = setup(d);
+      const changes = convertValues(d.products, previous, checked, true);
+      if (changes && !this.backup) throw Error('无法备份，已停止转换');
+      for (const p of d.products) {
+        const prior = templateFor(previous.config, p);
+        if (prior.id !== 'base' && !checked.config.templates.some((t) => t.id === prior.id)) p.templateId = 'base';
+      }
+      Object.assign(d, checked);
+      for (const p of d.products)
+        if (p.templateId && !checked.config.templates.some((t) => t.id === p.templateId)) p.templateId = 'base';
+    }, this.backup);
+  }
+
+  saveLayout(view: View, layout: Layout, compact?: boolean, simple?: Layout) {
+    return this.enqueue(async () => {
+      const next = setup(this.snapshot);
+      next.config.layouts[view] = layout;
+      if (simple) next.config.layouts.simple = simple;
+      if (compact !== undefined) next.config.compact = compact;
+      return this.save({ ...this.snapshot, config: validateSetup(next).config });
+    }, view === 'table');
+  }
+
+  importProducts(
+    incoming: Product[],
+    fields?: ProductField[],
+    skuFields?: SkuField[],
+    config?: Config,
+  ): Promise<boolean> {
     return this.mutate((draft) => {
+      if (!draft.products.length && !draft.config && config) draft.config = config;
       const local = readFields(draft.fields);
       if (fields) {
-        const additions = fields.filter(f => isCustom(f.key) && !local.some(l => l.key === f.key));
-        draft.fields = readFields(!draft.products.length && JSON.stringify(local) === JSON.stringify(PRODUCT_TEXT_FIELDS)
-          ? fields : local.concat(additions));
+        const additions = fields.filter((f) => isCustom(f.key) && !local.some((l) => l.key === f.key));
+        draft.fields = readFields(
+          !draft.products.length && JSON.stringify(local) === JSON.stringify(PRODUCT_TEXT_FIELDS)
+            ? fields
+            : local.concat(additions),
+        );
       }
       const attrs = readFields(draft.fields);
       const merged = readSkuFields(draft.skuFields, attrs);
       const defaults = !draft.products.length && JSON.stringify(merged) === JSON.stringify(SKU_FIELDS);
       for (const field of skuFields ?? []) {
-        const prev = merged.find(f => f.key === field.key);
+        const prev = merged.find((f) => f.key === field.key);
         if (!prev) merged.push(field);
         else if (prev.kind !== field.kind || prev.scope !== field.scope) throw new Error('SKU 字段类型冲突');
       }
@@ -203,15 +260,16 @@ export class Repository {
         map.set(p.id, old ? { ...customValues(old), ...p } : p);
       }
       draft.products = Array.from(map.values());
+      if (draft.config) validateSetup(setup(draft));
     });
   }
 }
 
 function normalizeCandidate(result: PluginData): PluginData {
-  const schemaVersion =
-    typeof result.schemaVersion === 'number' ? result.schemaVersion : SCHEMA_VERSION;
+  const schemaVersion = typeof result.schemaVersion === 'number' ? result.schemaVersion : SCHEMA_VERSION;
   return {
     schemaVersion,
+    config: result.config,
     fields: result.fields,
     skuFields: result.skuFields,
     products: Array.isArray(result.products) ? result.products : [],

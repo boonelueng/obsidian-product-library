@@ -1,0 +1,306 @@
+import { PluginData, Product, ProductField, SkuField, PriceRow, Sku } from '../types';
+import { readFields } from './fields';
+import { readSkuFields, structural, parseValue, entryValue } from './sku';
+import { emptyRow, emptySku } from './product';
+
+export type Field = ProductField | SkuField;
+export const scope = (f: Field) => ('scope' in f ? f.scope : 'product');
+export const views = {
+  masonry: '卡片',
+  grid: '网格',
+  list: '列表',
+  table: '表格',
+  detail: '详情',
+  filter: '筛选',
+  tier: '价格档',
+  simple: '常用列',
+};
+export type View = keyof typeof views;
+export type Rule = {
+  group?: string;
+  initial?: string;
+  required?: boolean;
+  duplicate?: boolean;
+  hint?: string;
+  help?: string;
+  min?: number;
+  max?: number;
+  digits?: number;
+  unit?: string;
+};
+export type Layout = {
+  order?: string[];
+  hidden?: string[];
+  widths?: Record<string, number>;
+  freeze?: number;
+  right?: boolean;
+  image?: boolean;
+  count?: boolean;
+  tags?: boolean;
+  warnings?: boolean;
+  missing?: boolean;
+  code?: boolean;
+  barcode?: boolean;
+  quantity?: boolean;
+  limit?: number;
+  skuLimit?: number;
+  density?: string;
+  price?: string;
+  source?: string;
+};
+export type Template = Layout & {
+  id: string;
+  name: string;
+  categories: string[];
+  rules: Record<string, Rule>;
+  groups: string[];
+};
+export type Config = {
+  templates: Template[];
+  fallback: string;
+  layouts: Partial<Record<View, Layout>>;
+  compact: boolean;
+};
+export type Setup = { fields: ProductField[]; skuFields: SkuField[]; config: Config };
+export const fresh = (): Config => ({
+  templates: [{ id: 'base', name: '通用模板', categories: [], rules: {}, groups: [] }],
+  fallback: 'base',
+  layouts: {},
+  compact: false,
+});
+export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+export function setup(data: Partial<PluginData>): Setup {
+  const fields = readFields(data.fields);
+  return { fields, skuFields: readSkuFields(data.skuFields, fields), config: clone(data.config ?? fresh()) };
+}
+export const allFields = (s: Setup): Field[] => [...s.fields, ...s.skuFields];
+export function templateFor(c: Config, p: Product, creating = false) {
+  return (
+    c.templates.find((t) => t.id === p.templateId) ??
+    (!p.templateId ? c.templates.find((t) => t.categories.includes(p.category.trim())) : undefined) ??
+    (creating ? c.templates.find((t) => t.id === c.fallback) : undefined) ??
+    c.templates[0]
+  );
+}
+export function ordered<T extends { key: string; removed?: boolean }>(
+  fields: T[],
+  layout?: Layout,
+  showHidden = false,
+) {
+  const rank = new Map(layout?.order?.map((key, i) => [key, i]));
+  return fields
+    .filter((f) => !f.removed && (showHidden || structural(f.key) || !layout?.hidden?.includes(f.key)))
+    .sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+}
+export function grouped<T extends Field>(fields: T[], t: Template) {
+  return [...t.groups, '']
+    .map((name) => ({ name, items: fields.filter((f) => (t.rules[f.key]?.group || '') === name) }))
+    .filter((g) => g.items.length);
+}
+export function selected<T extends Field>(fields: T[], t: Template, l?: Layout) {
+  return ordered(
+    grouped(ordered(fields, t), t).flatMap((g) => g.items),
+    l,
+  );
+}
+export const common = ['qty', 'tmallPrice', 'AC', 'AF', 'profitRate'];
+export function simpleLayout(fields: SkuField[], c: Config): Layout {
+  return (
+    c.layouts.simple ?? {
+      hidden: fields.filter((f) => f.scope === 'row' && !common.includes(f.key)).map((f) => f.key),
+    }
+  );
+}
+export function applyDefaults(record: Product | Sku | PriceRow, fields: Field[], t: Template) {
+  for (const f of ordered(fields, t)) {
+    const value = t.rules[f.key]?.initial;
+    if (
+      value &&
+      (Reflect.get(record, f.key) == null ||
+        Reflect.get(record, f.key) === '' ||
+        f.key === 'status' ||
+        f.key === 'qty')
+    )
+      Reflect.set(record, f.key, 'scope' in f ? parseValue(value, f) : value);
+  }
+}
+export function batchSkus(names: string, counts: string, existing: Sku[]) {
+  const specs = [
+    ...new Set(
+      names
+        .split(/[\n,，、]+/)
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const nums = [
+    ...new Set(
+      counts
+        .trim()
+        .split(/[\s,，、]+/)
+        .map(Number),
+    ),
+  ];
+  if (!specs.length || nums.some((n) => !Number.isSafeInteger(n) || n < 1)) throw Error('请填写规格和正整数件数');
+  if (specs.length * nums.length > 2000) throw Error('一次最多生成 2000 档，请分批添加');
+  return specs
+    .filter((spec) => !existing.some((s) => s.spec.trim() === spec))
+    .map((spec) => ({
+      ...emptySku(),
+      spec,
+      rows: nums.map((qty) => ({ ...emptyRow(), qty })),
+    }));
+}
+export function valueOf(record: object, f: Field) {
+  return 'scope' in f ? entryValue(record as Sku, f) : Reflect.get(record, f.key);
+}
+export function ruleError(v: unknown, r: Rule) {
+  if (v == null || String(v).trim() === '') return r.required ? '不能为空' : '';
+  if (typeof v === 'number') {
+    if (r.min != null && v < r.min) return '最小值为 ' + r.min;
+    if (r.max != null && v > r.max) return '最大值为 ' + r.max;
+  }
+  return '';
+}
+export function validateSetup(s: Setup) {
+  const fields = readFields(s.fields),
+    sku = readSkuFields(s.skuFields, fields);
+  const defs = new Map<string, Field>([...fields, ...sku].map((f) => [f.key, f]));
+  const c = s.config;
+  function assert(ok: unknown, msg = '配置格式错误') {
+    if (!ok) throw Error(msg);
+  }
+  const object = (o: unknown) => !!o && typeof o === 'object' && !Array.isArray(o);
+  const strings = (a: string[]) =>
+    Array.isArray(a) && a.every((x) => typeof x === 'string' && x.trim()) && new Set(a).size === a.length;
+  assert(Object.keys(c).every((k) => ['templates', 'fallback', 'layouts', 'compact'].includes(k)));
+  assert(
+    Array.isArray(c.templates) &&
+      c.templates[0]?.id === 'base' &&
+      typeof c.compact === 'boolean' &&
+      object(c.layouts),
+  );
+  assert(
+    strings(c.templates.map((t) => t.id)) &&
+      strings(c.templates.map((t) => t.name.trim())) &&
+      c.templates.some((t) => t.id === c.fallback),
+    '模板名称、标识或默认模板无效',
+  );
+  assert(strings(c.templates.flatMap((t) => t.categories)), '一个品类只能关联一个模板');
+  for (const t of c.templates) {
+    assert(strings(t.categories) && strings(t.groups) && object(t.rules));
+    for (const [key, r] of Object.entries(t.rules)) {
+      const f = defs.get(key);
+      if (!f || !object(r)) throw Error('规则引用未知字段');
+      for (const [k, v] of Object.entries(r)) {
+        assert(
+          ['initial', 'group', 'hint', 'help', 'unit'].includes(k)
+            ? typeof v === 'string'
+            : ['duplicate', 'required'].includes(k)
+              ? typeof v === 'boolean'
+              : ['min', 'max', 'digits'].includes(k) && Number.isFinite(v),
+        );
+      }
+      assert(!r.group || t.groups.includes(r.group));
+      assert(
+        r.digits == null || (Number.isInteger(r.digits) && r.digits >= 0 && r.digits <= 12),
+        '小数位应为 0～12',
+      );
+      assert(r.min == null || r.max == null || r.min <= r.max, '最小值不能超过最大值');
+      if (r.initial && 'scope' in f) {
+        const record = { [key]: parseValue(r.initial, f) };
+        assert(!ruleError(valueOf(record, f), r), f.label + '默认值超出范围');
+      }
+    }
+  }
+  for (const key of Object.keys(c.layouts)) assert(Object.hasOwnProperty.call(views, key));
+  for (const l of [...c.templates, ...Object.values(c.layouts)]) {
+    assert(object(l));
+    const allowed = [
+      'order',
+      'hidden',
+      'widths',
+      'freeze',
+      'right',
+      'image',
+      'count',
+      'tags',
+      'warnings',
+      'missing',
+      'code',
+      'barcode',
+      'quantity',
+      'limit',
+      'skuLimit',
+      'density',
+      'price',
+      'source',
+    ];
+    if (c.templates.includes(l as Template)) allowed.push('id', 'name', 'categories', 'rules', 'groups');
+    assert(
+      Object.keys(l).every((k) => allowed.includes(k)),
+      '设置中存在未识别的项目',
+    );
+    for (const a of [l.order, l.hidden]) if (a !== undefined) assert(strings(a) && a.every((k) => defs.has(k)));
+    if (l.widths !== undefined)
+      assert(
+        object(l.widths) &&
+          Object.entries(l.widths).every(
+            ([k, v]) => (defs.has(k) || k === 'name') && Number.isFinite(v) && v >= 60 && v <= 1200,
+          ),
+      );
+    for (const v of [l.limit, l.skuLimit, l.freeze])
+      assert(v === undefined || (Number.isSafeInteger(v) && v >= 0 && v <= 1000), '显示数量应为 0～1000 的整数');
+    for (const v of [l.right, l.image, l.count, l.tags, l.warnings, l.missing, l.code, l.barcode, l.quantity])
+      assert(v === undefined || typeof v === 'boolean');
+    assert(
+      l.source === undefined || sku.some((f) => f.scope === 'row' && f.kind === 'number' && f.key === l.source),
+    );
+    assert(l.price === undefined || ['both', 'range', 'min', 'spec', 'all', 'none'].includes(l.price));
+    assert(l.density === undefined || ['normal', 'tight', 'loose'].includes(l.density));
+  }
+  return { fields, skuFields: sku, config: c };
+}
+export function mergeSetup(local: Setup, raw: unknown): Setup {
+  if (!raw || typeof raw !== 'object' || !('format' in raw) || raw.format !== 'product-library-settings/1')
+    throw Error('请选择产品库设置 JSON');
+  const incoming = raw as unknown as Setup;
+  if (!Array.isArray(incoming.fields) || !Array.isArray(incoming.skuFields)) throw Error('缺少字段定义');
+  const next = validateSetup(incoming);
+  for (const f of allFields(local)) {
+    const other = allFields(next).find((g) => g.key === f.key);
+    if (!other) {
+      if ('scope' in f) next.skuFields.push(clone(f));
+      else next.fields.push(clone(f));
+    } else if (scope(f) !== scope(other) || ('kind' in f && 'kind' in other && f.kind !== other.kind))
+      throw Error(f.label + ' 类型或层级冲突');
+  }
+  return validateSetup(next);
+}
+
+// 只接受可以逐字往返的转换，编码前导零和精度不允许丢失。
+export function convertValues(products: Product[], before: Setup, after: Setup, apply = false) {
+  const conflicts = new Set<string>();
+  let changed = 0;
+  for (const old of before.skuFields) {
+    const f = after.skuFields.find((f) => f.key === old.key);
+    if (!f || f.scope !== old.scope) throw Error('不能删除字段定义或变更所属层级');
+    if (f.kind === old.kind) continue;
+    if (!old.key.startsWith('extra_')) throw Error('不能变更内置规格字段类型');
+    for (const p of products)
+      for (const s of p.skus)
+        for (const obj of f.scope === 'sku' ? [s] : s.rows) {
+          const v = Reflect.get(obj, f.key);
+          if (v == null) continue;
+          const next = f.kind === 'number' ? (v === '' ? null : Number(v)) : String(v);
+          if (typeof next === 'number' && (!Number.isFinite(next) || String(next) !== v)) {
+            conflicts.add((p.name || p.id) + ' / ' + (s.spec || s.id) + ' / ' + f.label + '：' + v);
+            continue;
+          }
+          changed++;
+          if (apply) Reflect.set(obj, f.key, next);
+        }
+  }
+  if (conflicts.size) throw Error('无法无损转换，请先核对以下产品：\n' + [...conflicts].join('\n'));
+  return changed;
+}

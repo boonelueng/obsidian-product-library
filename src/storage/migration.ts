@@ -1,3 +1,4 @@
+import { validateSetup, type Config } from '../domain/config';
 import { readSkuFields } from '../domain/sku';
 import type { SkuField, SkuScope } from '../types';
 import { readFields, customValues } from '../domain/fields';
@@ -78,11 +79,11 @@ function backupTime(name: string): { ts: number; seq: number } {
 }
 
 function normalizeData(checked: Extract<ReturnType<typeof checkProductData>, { status: 'valid' }>): PluginData {
-  const { version, products: rawProducts, fields, skuFields, viewMode } = checked;
+  const { version, config, products: rawProducts, fields, skuFields, viewMode } = checked;
   const products = rawProducts.map(p => normalizeStoredProduct(p, version));
   const invalid = validateProducts(products);
   if (invalid) throw new Error(invalid);
-  return { schemaVersion: SCHEMA_VERSION, products, viewMode, fields, skuFields };
+  return { schemaVersion: SCHEMA_VERSION, products, viewMode, fields, skuFields, config };
 }
 
 // 手动刷新只读，旧库升级仍由启动流程先备份再处理。
@@ -238,7 +239,7 @@ function errorMessage(e: unknown): string {
 
 export function checkProductData(parsed: unknown):
   | { status: 'error'; error: string }
-  | { status: 'valid'; version: number; products: unknown[]; viewMode: ViewMode; fields: ProductField[]; skuFields: SkuField[] } {
+  | { status: 'valid'; config?:Config; version: number; products: unknown[]; viewMode: ViewMode; fields: ProductField[]; skuFields: SkuField[] } {
   if (!isRecord(parsed) || !Array.isArray(parsed.products)) {
     return { status: 'error', error: '数据文件结构损坏：缺少 products 数组' };
   }
@@ -277,6 +278,7 @@ export function checkProductData(parsed: unknown):
   try {
     const fields = readFields(parsed.fields);
     const skuFields = readSkuFields(parsed.skuFields, fields);
+    const config=parsed.config===undefined ? undefined : validateSetup({fields,skuFields,config:parsed.config as Config}).config;
     const definitions = new Map(skuFields.map(f => [f.key, f]));
     function checkValues(record: Record<string, unknown>, scope: SkuScope) {
       for (const [key, v] of Object.entries(record)) {
@@ -301,7 +303,7 @@ export function checkProductData(parsed: unknown):
       }
       if (Object.keys(customValues(p)).some(k => !keys.has(k))) throw new Error('自定义属性缺少字段定义');
     }
-    return { status: 'valid', version, products: rawProducts, fields, skuFields, viewMode: normalizeViewMode(parsed.viewMode) };
+    return { status: 'valid', config, version, products: rawProducts, fields, skuFields, viewMode: normalizeViewMode(parsed.viewMode) };
   } catch (e) {
     return { status: 'error', error: errorMessage(e) };
   }

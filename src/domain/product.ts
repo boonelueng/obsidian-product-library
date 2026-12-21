@@ -263,6 +263,7 @@ export function normalizeCurrentProduct(raw: unknown): Product {
   return {
     id: typeof src.id === 'string' && src.id ? src.id : base.id,
     ...customValues(src),
+    ...(typeof src.templateId === 'string' ? { templateId: src.templateId } : {}),
     name: str('name'),
     description: str('description'),
     status,

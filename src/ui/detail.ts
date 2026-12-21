@@ -1,3 +1,5 @@
+import { unit } from '../domain/sku';
+import { fresh, simpleLayout, type Template } from '../domain/config';
 import { App, Modal, setIcon } from 'obsidian';
 import { FACES, PRODUCT_TEXT_FIELDS, type ProductField } from '../types';
 import type { Product } from '../types';
@@ -10,7 +12,15 @@ export class ProductDetailModal extends Modal {
   private product: Product;
   private onEdit?: () => void;
 
-  constructor(app: App, product: Product, onEdit?: () => void, private fields: ProductField[] = PRODUCT_TEXT_FIELDS, private skuFields = SKU_FIELDS) {
+  constructor(
+    app: App,
+    product: Product,
+    onEdit?: () => void,
+    private fields: ProductField[] = PRODUCT_TEXT_FIELDS,
+    private skuFields = SKU_FIELDS,
+    private config = fresh(),
+    private template?: Template,
+  ) {
     super(app);
     this.product = normalizeCurrentProduct(product);
     this.onEdit = onEdit;
@@ -23,7 +33,9 @@ export class ProductDetailModal extends Modal {
     contentEl.addClass('pl-detail');
 
     const top = contentEl.createEl('div', { cls: 'pl-detail-actions' });
-    top.createEl('span', { text: p.skus.length + ' SKU · ' + p.skus.reduce((n, sku) => n + sku.rows.length, 0) + ' 个价格档' });
+    top.createEl('span', {
+      text: p.skus.length + ' SKU · ' + p.skus.reduce((n, sku) => n + sku.rows.length, 0) + ' 个价格档',
+    });
     const editBtn = top.createEl('button', { cls: 'pl-btn pl-btn-primary' });
     setIcon(editBtn.createEl('span'), 'pencil');
     editBtn.createEl('span', { text: '编辑产品' });
@@ -37,7 +49,10 @@ export class ProductDetailModal extends Modal {
       if (missing.length) body.createEl('div', { cls: 'pl-hint', text: '建议补充或核对：' + missing.join('、') });
       const meta = body.createEl('div', { cls: 'pl-detail-meta' });
       for (const { key } of this.fields) {
-        if (['status', 'priority', 'category', 'brand', 'form', 'unit', 'audience', 'usage'].includes(key) && p[key]) {
+        if (
+          ['status', 'priority', 'category', 'brand', 'form', 'unit', 'audience', 'usage'].includes(key) &&
+          p[key]
+        ) {
           meta.createEl('span', { cls: 'pl-meta-chip' + (key === 'status' ? ' is-status' : ''), text: p[key] });
         }
       }
@@ -48,19 +63,26 @@ export class ProductDetailModal extends Modal {
       box.setText(p.description || '（未填写）');
     });
 
-    if (this.fields.length) this.section('产品属性', (body) => {
-      const rows = this.fields.filter(f => p[f.key]);
-      if (!rows.length) {
-        body.createEl('div', { cls: 'pl-detail-label', text: '（未填写产品属性）' });
-        return;
-      }
-      const table = body.createEl('table', { cls: 'pl-detail-table' });
-      rows.forEach(({ key, label }) => {
-        const tr = table.createEl('tr');
-        tr.createEl('td', { cls: 'pl-detail-key', text: label });
-        tr.createEl('td', { cls: 'pl-detail-val', text: p[key] });
+    if (this.fields.length)
+      this.section('产品属性', (body) => {
+        const rows = this.fields.filter((f) => p[f.key]);
+        if (!rows.length) {
+          body.createEl('div', { cls: 'pl-detail-label', text: '（未填写产品属性）' });
+          return;
+        }
+        const table = body.createEl('table', { cls: 'pl-detail-table' });
+        let group = '';
+        rows.forEach(({ key, label }) => {
+          const next = this.template?.rules[key]?.group ?? '';
+          if (next !== group) {
+            table.createEl('tr').createEl('th', { text: next || '未分组', attr: { colspan: '2' } });
+            group = next;
+          }
+          const tr = table.createEl('tr');
+          tr.createEl('td', { cls: 'pl-detail-key', text: label });
+          tr.createEl('td', { cls: 'pl-detail-val', text: p[key] });
+        });
       });
-    });
 
     this.section('图片与视频', (body) => {
       const faceItems: Array<{ label: string; src: string }> = [];
@@ -79,7 +101,8 @@ export class ProductDetailModal extends Modal {
           const cell = grid.createEl('div', { cls: 'pl-face-cell' });
           cell.createEl('div', { cls: 'pl-face-title', text: it.label });
           const preview = cell.createEl('button', {
-            cls: 'pl-face-preview', attr: { 'aria-label': '放大' + it.label },
+            cls: 'pl-face-preview',
+            attr: { 'aria-label': '放大' + it.label },
           });
           preview.onclick = () => {
             const viewer = new Modal(this.app);
@@ -103,8 +126,11 @@ export class ProductDetailModal extends Modal {
       }
     });
 
-    this.section('价格汇总', (body) =>
-      renderPriceSummary(body.createEl('div', { cls: 'pl-price' }), p.skus, 'detail', this.skuFields)
+    this.section(
+      '价格汇总',
+      (body) =>
+        this.skuFields.some((f) => f.key === 'tmallPrice') &&
+        renderPriceSummary(body.createEl('div', { cls: 'pl-price' }), p.skus, 'detail', this.skuFields),
     );
 
     this.section('SKU 明细（' + p.skus.length + '）', (body) => {
@@ -112,16 +138,31 @@ export class ProductDetailModal extends Modal {
         body.createEl('span', { cls: 'pl-ph', text: '暂无 SKU' });
         return;
       }
+      const nav = body.createEl('div', { cls: 'pl-flex' });
+      const panels: HTMLElement[] = [];
+      const tabs: HTMLButtonElement[] = [];
+      const select = (i: number) => {
+        panels.forEach((panel, j) => (panel.hidden = i >= 0 && i !== j));
+        tabs.forEach((btn, j) =>
+          btn.setAttribute('aria-pressed', String(i < 0 ? j === tabs.length - 1 : j === i)),
+        );
+      };
       p.skus.forEach((s, si) => {
+        const tab = nav.createEl('button', { text: s.spec || 'SKU ' + (si + 1) });
+        tabs.push(tab);
+        tab.onclick = () => select(si);
         const sku = body.createEl('div', { cls: 'pl-detail-sku' });
+        panels.push(sku);
         const head = sku.createEl('div', { cls: 'pl-sku-head' });
         head.createEl('span', { cls: 'pl-sku-title', text: 'SKU ' + (si + 1) + (s.spec ? ' · ' + s.spec : '') });
         const info = sku.createEl('div', { cls: 'pl-detail-sku-info' });
         for (const field of visibleFields('sku', this.skuFields)) {
-          const value = displayValue(s, field);
+          const value = this.format(s, field);
           if (value) info.createEl('span', { cls: 'pl-meta-chip', text: field.label + ' ' + value });
         }
         const columns = visibleFields('row', this.skuFields);
+        const simple = simpleLayout(this.skuFields, this.config);
+        const more = sku.createEl('button', { text: '展开全部字段' });
         const wrap = sku.createEl('div', { cls: 'pl-tier-scroll', attr: { tabindex: '0' } });
         const table = wrap.createEl('table', { cls: 'pl-detail-table pl-detail-price-table' });
         const header = table.createEl('thead').createEl('tr');
@@ -130,13 +171,37 @@ export class ProductDetailModal extends Modal {
         const tbody = table.createEl('tbody');
         for (const row of s.rows) {
           const tr = tbody.createEl('tr');
-          for (const f of columns) tr.createEl('td', { text: displayValue(row, f) || '—' });
+          for (const f of columns) tr.createEl('td', { text: this.format(row, f) || '—' });
           tr.createEl('td', { text: priceWarning(row, this.skuFields) });
         }
+        let full = false;
+        const update = () => {
+          for (const row of Array.from(table.rows))
+            columns.forEach(
+              (f, i) => (row.cells[i].hidden = !full && f.key !== 'qty' && !!simple.hidden?.includes(f.key)),
+            );
+          more.setText(full ? '只看常用字段' : '展开全部字段');
+        };
+        more.onclick = () => {
+          full = !full;
+          update();
+        };
+        update();
       });
+      const all = nav.createEl('button', { text: '全部展开' });
+      tabs.push(all);
+      all.onclick = () => select(-1);
+      select(0);
     });
   }
 
+  private format(record: Parameters<typeof displayValue>[0], f: Parameters<typeof displayValue>[1]) {
+    const value = displayValue(record, f);
+    const r = this.template?.rules[f.key];
+    if (!value || !r || f.kind === 'text') return value;
+    const result = r.digits == null ? value : parseFloat(value).toFixed(r.digits) + unit(f);
+    return result + (r.unit ?? '');
+  }
   private section<T>(title: string, build: (body: HTMLElement) => T): T {
     const sec = this.contentEl.createEl('div', { cls: 'pl-section' });
     sec.createEl('div', { cls: 'pl-section-title', text: title });

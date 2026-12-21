@@ -1,38 +1,19 @@
-import { activeFields, isCustom } from '../domain/fields';
+import { renderCard } from './card';
+import { allFields, setup, selected, ordered, templateFor, type Setup } from '../domain/config';
+import { activeFields } from '../domain/fields';
 import { checkProductData, normalizeStoredProduct } from '../storage/migration';
 import { setIcon, ItemView, Menu, Notice, type WorkspaceLeaf } from 'obsidian';
-import {
-  FACES,
-  VIEW_TYPE,
-  VIEW_MODES,
-} from '../types';
+import { VIEW_TYPE, VIEW_MODES } from '../types';
 import type { FilterState, Product, ViewMode } from '../types';
-import {
-  currentFilters,
-  type FilterGroup,
-  emptyFilter,
-  filterProducts,
-  isFilterActive,
-} from '../domain/filter';
+import { currentFilters, type FilterGroup, emptyFilter, filterProducts, isFilterActive } from '../domain/filter';
 import { FilterPanel } from './filter-panel';
 import { renderTable } from './table';
-import { renderPriceSummary } from './price';
-import { enabled, priceWarning, SKU_FIELDS } from '../domain/sku';
-import {
-  collectProductMediaPaths,
-  copyProduct,
-  missingFields,
-  emptyProduct,
-  emptySku,
-  emptyRow,
-  normalizeFaceImages,
-  uid,
-} from '../domain/product';
+import { SKU_FIELDS } from '../domain/sku';
+import { collectProductMediaPaths, emptyProduct, emptySku, emptyRow, uid } from '../domain/product';
 import { buildExportCsv } from '../export/csv';
 import type { Repository } from '../storage/repository';
 import { ProductDetailModal } from './detail';
 import { ProductEditorModal } from './editor';
-import { resolveSrc } from './media';
 
 export interface PluginHost {
   repository: Repository;
@@ -40,15 +21,10 @@ export interface PluginHost {
   loadError?: string;
 }
 
-interface GalleryItem {
-  src: string;
-  faceKey: string;
-  label: string;
-}
-
 export class ProductLibraryView extends ItemView {
   private plugin: PluginHost;
   private viewMode: ViewMode;
+  private settings!: Setup;
   private fields = activeFields();
   private groups: FilterGroup[] = [];
   private panel?: FilterPanel;
@@ -105,8 +81,17 @@ export class ProductLibraryView extends ItemView {
   }
 
   private refreshFromRepository(): void {
+    this.settings = setup(this.plugin.repository.data);
     this.fields = activeFields(this.plugin.repository.data.fields);
-    const state = currentFilters(this.plugin.repository.data.products, this.fields, this.filter);
+    const state = currentFilters(
+      this.plugin.repository.data.products,
+      ordered(this.fields, this.settings.config.layouts.filter),
+      this.filter,
+    );
+    if (state.filter.conditions)
+      state.filter.conditions = state.filter.conditions.filter((c) =>
+        this.available().some((f) => f.key === c.key),
+      );
     this.filter = state.filter;
     this.groups = state.groups;
     this.cards.clear();
@@ -129,7 +114,9 @@ export class ProductLibraryView extends ItemView {
     const box = actions.createEl('div', { cls: 'pl-search-box' });
     setIcon(box.createEl('span'), 'search');
     const search = box.createEl('input', {
-      type: 'search', cls: 'pl-search', attr: { 'aria-label': '搜索产品', placeholder: '搜索产品、品牌或编码' },
+      type: 'search',
+      cls: 'pl-search',
+      attr: { 'aria-label': '搜索产品', placeholder: '搜索产品、品牌或编码' },
     });
     this.search = search;
     search.value = this.query;
@@ -137,14 +124,17 @@ export class ProductLibraryView extends ItemView {
       const query = search.value.trim();
       if (query === this.query) return;
       this.query = query;
-      if (!this.searchFrame) this.searchFrame = requestAnimationFrame(() => {
-        this.searchFrame = 0;
-        this.renderStage();
-      });
+      if (!this.searchFrame)
+        this.searchFrame = requestAnimationFrame(() => {
+          this.searchFrame = 0;
+          this.renderStage();
+        });
     };
-    search.oninput = e => { if (!(e as InputEvent).isComposing) searchNow(); };
+    search.oninput = (e) => {
+      if (!(e as InputEvent).isComposing) searchNow();
+    };
     search.addEventListener('compositionend', searchNow);
-    search.onkeydown = e => {
+    search.onkeydown = (e) => {
       if (e.key !== 'Escape' || e.isComposing || !search.value) return;
       e.preventDefault();
       e.stopPropagation();
@@ -153,7 +143,8 @@ export class ProductLibraryView extends ItemView {
     };
 
     const reload = title.createEl('button', {
-      cls: 'pl-btn pl-refresh', attr: { title: '从磁盘刷新产品库', 'aria-label': '刷新产品库' },
+      cls: 'pl-btn pl-refresh',
+      attr: { title: '从磁盘刷新产品库', 'aria-label': '刷新产品库' },
     });
     setIcon(reload.createEl('span'), 'refresh-cw');
     reload.createEl('span', { text: '刷新' });
@@ -169,7 +160,10 @@ export class ProductLibraryView extends ItemView {
       try {
         const ok = await repo.refresh(() => this.plugin.loadData());
         if (ok) new Notice('已刷新 · ' + repo.data.products.length + ' 件产品');
-        else new Notice('未刷新，保留当前数据。' + (repo.lastError instanceof Error ? repo.lastError.message : '请检查文件'));
+        else
+          new Notice(
+            '未刷新，保留当前数据。' + (repo.lastError instanceof Error ? repo.lastError.message : '请检查文件'),
+          );
       } finally {
         reload.disabled = false;
         reload.removeAttribute('aria-busy');
@@ -179,11 +173,17 @@ export class ProductLibraryView extends ItemView {
     setIcon(addBtn.createEl('span'), 'plus');
     addBtn.createEl('span', { text: '新增产品' });
     addBtn.onclick = () => this.openEditor(null);
-    this.filterBtn = actions.createEl('button', { cls: 'pl-btn', attr: { 'aria-haspopup': 'dialog', 'aria-label': '筛选产品' } });
+    this.filterBtn = actions.createEl('button', {
+      cls: 'pl-btn',
+      attr: { 'aria-haspopup': 'dialog', 'aria-label': '筛选产品' },
+    });
     setIcon(this.filterBtn.createEl('span'), 'sliders-horizontal');
     this.filterBtn.createEl('span', { text: '筛选' });
     this.filterBtn.onclick = () => this.openFilters();
-    const modes = actions.createEl('div', { cls: 'pl-mode-group pl-segments', attr: { role: 'group', 'aria-label': '展示方式' } });
+    const modes = actions.createEl('div', {
+      cls: 'pl-mode-group pl-segments',
+      attr: { role: 'group', 'aria-label': '展示方式' },
+    });
     const modeDefs: Array<{ key: ViewMode; label: string; icon: string }> = [
       { key: 'masonry', label: '卡片', icon: 'panels-top-left' },
       { key: 'grid', label: '网格', icon: 'layout-grid' },
@@ -193,7 +193,11 @@ export class ProductLibraryView extends ItemView {
     modeDefs.forEach((m) => {
       const b = modes.createEl('button', {
         cls: 'pl-mode-btn' + (this.viewMode === m.key ? ' is-active' : ''),
-        attr: { title: m.label + '模式', 'aria-label': m.label + '模式', 'aria-pressed': String(this.viewMode === m.key) },
+        attr: {
+          title: m.label + '模式',
+          'aria-label': m.label + '模式',
+          'aria-pressed': String(this.viewMode === m.key),
+        },
       });
       setIcon(b.createEl('span', { cls: 'pl-mode-icon' }), m.icon);
       b.createEl('span', { cls: 'pl-mode-label', text: m.label });
@@ -202,10 +206,15 @@ export class ProductLibraryView extends ItemView {
         const rebuild = this.viewMode === 'table' || m.key === 'table';
         this.viewMode = m.key;
         void this.plugin.repository.setViewMode(m.key);
-        modes.querySelectorAll('.pl-mode-btn').forEach((el) => { el.removeClass('is-active'); el.setAttribute('aria-pressed', 'false'); });
+        modes.querySelectorAll('.pl-mode-btn').forEach((el) => {
+          el.removeClass('is-active');
+          el.setAttribute('aria-pressed', 'false');
+        });
         b.addClass('is-active');
         b.setAttribute('aria-pressed', 'true');
-        if (rebuild) {
+        const customCards = ['grid', 'list', 'masonry'].some((v) => v in this.settings.config.layouts);
+        if (rebuild || customCards) {
+          if (customCards) this.cards.clear();
           this.table = undefined;
           this.grid?.empty();
           this.renderStage();
@@ -213,12 +222,18 @@ export class ProductLibraryView extends ItemView {
       });
     });
 
-    const exportBtn = actions.createEl('button', { cls: 'pl-btn pl-export', attr: { title: '导出表格或 JSON', 'aria-label': '导出表格或 JSON' } });
+    const exportBtn = actions.createEl('button', {
+      cls: 'pl-btn pl-export',
+      attr: { title: '导出表格或 JSON', 'aria-label': '导出表格或 JSON' },
+    });
     setIcon(exportBtn.createEl('span'), 'download');
     exportBtn.createEl('span', { text: '导出' });
     exportBtn.addEventListener('click', (e) => this.showExportMenu(e));
 
-    const more = actions.createEl('button', { cls: 'pl-btn pl-more', attr: { title: '更多', 'aria-label': '更多' } });
+    const more = actions.createEl('button', {
+      cls: 'pl-btn pl-more',
+      attr: { title: '更多', 'aria-label': '更多' },
+    });
     setIcon(more, 'more-horizontal');
     more.addEventListener('click', (e) => this.showMoreMenu(e));
     this.chips = bar.createEl('div', { cls: 'pl-filters' });
@@ -230,7 +245,8 @@ export class ProductLibraryView extends ItemView {
       const value = this.filter[key];
       if (!value) continue;
       const chip = this.chips.createEl('button', {
-        cls: 'pl-filter-chip', text: label + ' · ' + value + ' ×',
+        cls: 'pl-filter-chip',
+        text: label + ' · ' + value + ' ×',
         attr: { 'aria-label': '移除' + label + '筛选 ' + value },
       });
       chip.addEventListener('click', () => {
@@ -239,6 +255,16 @@ export class ProductLibraryView extends ItemView {
         this.filterBtn?.focus();
       });
     }
+    this.filter.conditions?.forEach((c, i) => {
+      const f = this.available().find((f) => f.key === c.key);
+      this.chips.createEl('button', {
+        cls: 'pl-filter-chip',
+        text: [f?.label, c.op, c.value, c.end, '×'].filter(Boolean).join(' '),
+      }).onclick = () => {
+        this.filter.conditions!.splice(i, 1);
+        this.renderStage();
+      };
+    });
     if (this.filter.incomplete) {
       this.chips.createEl('button', { cls: 'pl-filter-chip', text: '资料待核对 ×' }).onclick = () => {
         this.filter.incomplete = false;
@@ -256,26 +282,48 @@ export class ProductLibraryView extends ItemView {
     if (this.filterBtn) this.filterBtn.toggleClass('is-filtered', isFilterActive(this.filter));
   }
 
+  private available() {
+    return ordered(allFields(this.settings), this.settings.config.layouts.filter);
+  }
   private openFilters(): void {
-    this.panel = new FilterPanel(this.app, this.groups, this.filter, this.matched, filter => {
-      this.filter = filter;
-      this.renderStage();
-      return this.matched;
-    }, () => {
-      this.panel = undefined;
-      this.filterBtn?.focus();
-    });
+    this.panel = new FilterPanel(
+      this.app,
+      this.groups,
+      this.filter,
+      this.matched,
+      (filter) => {
+        this.filter = filter;
+        this.renderStage();
+        return this.matched;
+      },
+      () => {
+        this.panel = undefined;
+        this.filterBtn?.focus();
+      },
+      () => this.available(),
+    );
     this.panel.open();
   }
 
   private showExportMenu(evt: MouseEvent): void {
     const menu = new Menu();
     menu.addItem((item) =>
-      item.setTitle('导出当前字段 (CSV)').setIcon('table').onClick(() => this.exportCsv())
+      item
+        .setTitle('导出当前字段 (CSV)')
+        .setIcon('table')
+        .onClick(() => this.exportCsv()),
     );
-    menu.addItem(item => item.setTitle('导出原版 38 列（含已移除内置值）').setIcon('table').onClick(() => this.exportCsv(true)));
     menu.addItem((item) =>
-      item.setTitle('导出完整 JSON').setIcon('export').onClick(() => this.exportJson())
+      item
+        .setTitle('导出原版 38 列（含已移除内置值）')
+        .setIcon('table')
+        .onClick(() => this.exportCsv(true)),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle('导出完整 JSON')
+        .setIcon('export')
+        .onClick(() => this.exportJson()),
     );
     menu.showAtMouseEvent(evt);
   }
@@ -283,12 +331,18 @@ export class ProductLibraryView extends ItemView {
   private showMoreMenu(evt: MouseEvent): void {
     const menu = new Menu();
     menu.addItem((item) =>
-      item.setTitle('导入 JSON').setIcon('import').onClick(() => this.importData())
+      item
+        .setTitle('导入 JSON')
+        .setIcon('import')
+        .onClick(() => this.importData()),
     );
     menu.addItem((item) =>
-      item.setTitle('载入示例数据').setIcon('sparkles').onClick(() => {
-        void this.loadSamples();
-      })
+      item
+        .setTitle('载入示例数据')
+        .setIcon('sparkles')
+        .onClick(() => {
+          void this.loadSamples();
+        }),
     );
     menu.showAtMouseEvent(evt);
   }
@@ -306,18 +360,13 @@ export class ProductLibraryView extends ItemView {
   }
 
   private getFiltered(): Product[] {
-    return filterProducts(this.plugin.repository.data.products, this.filter, this.query, this.fields, this.plugin.repository.data.skuFields);
-  }
-
-  private collectGallery(product: Product): GalleryItem[] {
-    const items: GalleryItem[] = [];
-    FACES.forEach((f) => {
-      const arr = normalizeFaceImages(product.images[f.key]);
-      arr.forEach((src) => {
-        items.push({ src, faceKey: f.key, label: f.label });
-      });
-    });
-    return items;
+    return filterProducts(
+      this.plugin.repository.data.products,
+      this.filter,
+      this.query,
+      this.fields,
+      this.plugin.repository.data.skuFields,
+    );
   }
 
   private renderStage(): void {
@@ -333,8 +382,8 @@ export class ProductLibraryView extends ItemView {
     if (this.viewMode === 'table') {
       if (!this.table && products.length) {
         this.table = renderTable(this.grid, all, this.app, this.plugin.repository, {
-          detail: p => this.openDetail(p),
-          edit: p => this.openEditor(p),
+          detail: (p) => this.openDetail(p),
+          edit: (p) => this.openEditor(p),
         });
       }
       this.table?.(products);
@@ -362,7 +411,10 @@ export class ProductLibraryView extends ItemView {
         cls: 'pl-empty-desc',
         text: hasFilter ? '试试其他关键词，或清空条件查看全部产品。' : '先添加产品名称，稍后再补充图片和价格。',
       });
-      empty.createEl('button', { cls: 'pl-btn pl-btn-primary', text: hasFilter ? '查看全部产品' : '新增产品' }).onclick = () => {
+      empty.createEl('button', {
+        cls: 'pl-btn pl-btn-primary',
+        text: hasFilter ? '查看全部产品' : '新增产品',
+      }).onclick = () => {
         if (!hasFilter) return this.openEditor(null);
         this.query = this.search.value = '';
         this.filter = emptyFilter();
@@ -372,155 +424,41 @@ export class ProductLibraryView extends ItemView {
     }
   }
 
-  private renderPrice(parent: HTMLElement, product: Product): void {
-    const skus = product.skus || [];
-    if (!skus.length) return; // 零 SKU 不显示价格块
-    const box = parent.createEl('div', { cls: 'pl-price pl-price-sku-list' });
-    const head = box.createEl('div', { cls: 'pl-price-head' });
-    const fields = this.plugin.repository.data.skuFields;
-    renderPriceSummary(head, skus, 'card', fields);
-    const list = box.createEl('div', { cls: 'pl-sku-prices' });
-    skus.forEach((s, si) => {
-      const skuPrices = s.rows.map(r => r.tmallPrice).filter((v): v is number => v != null && v > 0);
-      const row = list.createEl('div', { cls: 'pl-sku-price-row' });
-      const label = row.createEl('span', { cls: 'pl-sku-price-label' });
-      const parts: string[] = [];
-      if (s.spec) parts.push(s.spec);
-      if (enabled('code', fields) && s.code) parts.push(s.code);
-      label.createEl('span', {
-        cls: 'pl-sku-price-name',
-        text: parts.length ? parts.join(' · ') : 'SKU ' + (si + 1),
-      });
-      const alerts = [...new Set(s.rows.map(r => priceWarning(r, fields)).filter(Boolean))];
-      if (alerts.length) label.createEl('span', { cls: 'pl-alert', text: alerts.join(' / ') });
-      if (!enabled('tmallPrice', fields)) return;
-      let priceText = '暂无售价';
-      if (skuPrices.length) {
-        const mn = Math.min(...skuPrices);
-        const mx = Math.max(...skuPrices);
-        priceText = mn === mx ? '¥' + mn : '¥' + mn + ' 起';
-      }
-      row.createEl('span', { cls: 'pl-sku-price-val', text: priceText });
+  private renderCard(product: Product) {
+    return renderCard(this.grid!, this.app, product, this.settings, this.viewMode, {
+      edit: (p) => this.openEditor(p),
+      detail: (p) => this.openDetail(p),
+      remove: (p) => void this.deleteProduct(p),
     });
   }
-
-  private renderCard(product: Product): HTMLElement {
-    const card = this.grid!.createEl('div', { cls: 'pl-card', attr: { 'data-id': product.id } });
-    const media = card.createEl('div', { cls: 'pl-card-media' });
-    const gallery = this.collectGallery(product);
-    if (gallery.length) {
-      const img = media.createEl('img', { attr: { loading: 'lazy', draggable: 'false' } });
-      const total = gallery.length;
-      let idx = 0;
-      const info = media.createEl('span', { cls: 'pl-gallery-info' });
-      const show = (): void => {
-        const it = gallery[idx];
-        img.alt = product.name + ' · ' + it.label;
-        img.src = resolveSrc(this.app, it.src);
-        info.setText(`${it.label} ${idx + 1}/${total}`);
-      };
-      const prev = media.createEl('button', {
-        cls: 'pl-media-nav pl-media-prev',
-        text: '‹',
-        attr: { title: '上一张（手动切换）', 'aria-label': '上一张' },
-      });
-      const next = media.createEl('button', {
-        cls: 'pl-media-nav pl-media-next',
-        text: '›',
-        attr: { title: '下一张（手动切换）', 'aria-label': '下一张' },
-      });
-      prev.addEventListener('click', (e) => {
-        e.stopPropagation();
-        idx = (idx - 1 + total) % total;
-        show();
-      });
-      next.addEventListener('click', (e) => {
-        e.stopPropagation();
-        idx = (idx + 1) % total;
-        show();
-      });
-      if (total <= 1) {
-        prev.style.display = 'none';
-        next.style.display = 'none';
-        info.style.display = 'none';
-      }
-      show();
-    } else {
-      const ph = media.createEl('div', { cls: 'pl-card-ph', attr: { title: '暂无图片' } });
-      setIcon(ph.createEl('span'), 'package');
-    }
-
-    const skuCount = product.skus.length;
-    const rowCount = product.skus.reduce((n, s) => n + s.rows.length, 0);
-    if (!skuCount && !gallery.length) media.createEl('span', { cls: 'pl-badge', text: '暂无 SKU' });
-    if (skuCount) media.createEl('span', { cls: 'pl-badge', text: skuCount + ' SKU · ' + rowCount + ' 档' });
-    if (product.video) media.createEl('span', { cls: 'pl-badge pl-badge-video', text: '▶ 视频' });
-
-    const body = card.createEl('div', { cls: 'pl-card-body' });
-    const heading = body.createEl('div', { cls: 'pl-card-heading' });
-    const name = product.name || '未命名产品';
-    heading.createEl('button', { cls: 'pl-card-name', text: name });
-    const tools = heading.createEl('div', { cls: 'pl-card-tools', attr: { role: 'group', 'aria-label': name + '的操作' } });
-    const actions = [
-      { label: '编辑', icon: 'pencil', run: () => this.openEditor(product) },
-      { label: '复制', icon: 'copy', title: '复制产品，保留 SKU 编码和条形码', run: () => this.openEditor(copyProduct(product)) },
-      { label: '删除', icon: 'trash-2', run: () => void this.deleteProduct(product), danger: true },
-    ];
-    for (const { label, icon, title, run, danger } of actions) {
-      const button = tools.createEl('button', {
-        cls: danger ? 'pl-tools-btn pl-tools-del' : 'pl-tools-btn',
-        attr: { title: title ?? label + '产品', 'aria-label': label + '「' + name + '」' },
-      });
-      setIcon(button.createEl('span'), icon);
-      button.onclick = (event) => {
-        event.stopPropagation();
-        run();
-      };
-    }
-
-    const meta = body.createEl('div', { cls: 'pl-card-meta' });
-    for (const { key, label } of this.groups) {
-      const value = product[key];
-      if (value) meta.createEl('span', {
-        cls: 'pl-meta-chip' + (key === 'status' ? ' is-status' : ''),
-        text: isCustom(key) ? label + ' · ' + value : value,
-        attr: { title: label },
-      });
-    }
-
-    const missing = missingFields(product, this.fields, this.plugin.repository.data.skuFields);
-    if (missing.length) body.createEl('div', { cls: 'pl-hint pl-missing', text: '请核对：' + missing.join('、') });
-    this.renderPrice(body, product);
-
-    card.addEventListener('click', () => this.openDetail(product));
-    card.addEventListener('contextmenu', (e) => {
-      const menu = new Menu();
-      menu.addItem(item => item.setTitle('查看详情').setIcon('info').onClick(() => this.openDetail(product)));
-      for (const { label, icon, run } of actions) {
-        menu.addItem(item => item.setTitle(label + '产品').setIcon(icon).onClick(run));
-      }
-      menu.showAtMouseEvent(e);
-    });
-    return card;
-  }
-
   private openDetail(product: Product): void {
-    new ProductDetailModal(this.app, product, () => {
-      const latest = this.plugin.repository.data.products.find(p => p.id === product.id);
-      if (latest) this.openEditor(latest);
-      else new Notice('此产品已删除');
-    }, this.fields, this.plugin.repository.data.skuFields).open();
+    const { config, fields, skuFields } = this.settings;
+    const t = templateFor(config, product);
+    const l = config.layouts.detail;
+    new ProductDetailModal(
+      this.app,
+      product,
+      () => {
+        const latest = this.plugin.repository.data.products.find((p) => p.id === product.id);
+        if (latest) this.openEditor(latest);
+        else new Notice('此产品已删除');
+      },
+      selected(fields, t, l),
+      selected(skuFields, t, l),
+      config,
+      t,
+    ).open();
   }
 
   openEditor(product: Product | null): void {
     const repository = this.plugin.repository;
-    const original = product ? repository.data.products.find(p => p.id === product.id) : undefined;
+    const original = product ? repository.data.products.find((p) => p.id === product.id) : undefined;
     const modal = new ProductEditorModal(this.app, product, {
       repository,
       fields: this.fields,
       skuFields: this.plugin.repository.data.skuFields,
       isNew: !original,
-      onSave: async saved => {
+      onSave: async (saved) => {
         const ok = await repository.updateProduct(saved, original);
         if (!ok && repository.lastError instanceof Error) throw repository.lastError;
         return ok;
@@ -563,8 +501,11 @@ export class ProductLibraryView extends ItemView {
   }
 
   private exportCsv(original = false): void {
-    const csv = buildExportCsv(this.getFiltered(), original ? undefined : this.fields,
-      original ? undefined : this.plugin.repository.data.skuFields ?? SKU_FIELDS);
+    const csv = buildExportCsv(
+      this.getFiltered(),
+      original ? undefined : this.fields,
+      original ? undefined : (this.plugin.repository.data.skuFields ?? SKU_FIELDS),
+    );
     this.download(csv, `产品库-${this.stamp()}.csv`, 'text/csv;charset=utf-8');
     new Notice('已导出为表格 (CSV)');
   }
@@ -597,7 +538,12 @@ export class ProductLibraryView extends ItemView {
               if (!p.id || String(p.id).startsWith('sample-')) p.id = uid();
               return p;
             });
-            const ok = await this.plugin.repository.importProducts(incoming, checked.fields, checked.skuFields);
+            const ok = await this.plugin.repository.importProducts(
+              incoming,
+              checked.fields,
+              checked.skuFields,
+              checked.config,
+            );
             if (!ok) {
               const error = this.plugin.repository.lastError;
               new Notice('导入失败：' + (error instanceof Error ? error.message : '数据文件写入失败'));
@@ -623,7 +569,7 @@ function buildSampleProducts(): Product[] {
     code: string,
     spec: string,
     prices: number[],
-    supplyPrice: number
+    supplyPrice: number,
   ): Product => {
     const p = emptyProduct();
     p.id = 'sample-' + id;

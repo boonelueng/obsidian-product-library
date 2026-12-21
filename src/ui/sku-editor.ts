@@ -1,3 +1,16 @@
+import { bindColumns } from './columns';
+import {
+  ordered,
+  grouped,
+  applyDefaults,
+  batchSkus,
+  fresh,
+  simpleLayout,
+  clone,
+  valueOf,
+  type Template,
+} from '../domain/config';
+import type { Repository } from '../storage/repository';
 import { Modal, Notice, type App } from 'obsidian';
 import type { PriceRow, Sku, SkuField } from '../types';
 import { copyRow, copySku, emptyRow, emptySku } from '../domain/product';
@@ -11,11 +24,26 @@ export class SkuEditor {
   private panels = new Map<Sku, HTMLElement>();
   private links = new Map<Sku, HTMLButtonElement>();
 
-  constructor(private app: App, root: HTMLElement, private skus: Sku[], private fields = SKU_FIELDS) {
+  constructor(
+    private app: App,
+    root: HTMLElement,
+    private skus: Sku[],
+    private fields = SKU_FIELDS,
+    private config = fresh(),
+    private template: Template = config.templates[0],
+    private repo?: Repository,
+  ) {
     root.addClass('pl-sku-editor');
     const bar = root.createEl('div', { cls: 'pl-sku-bar' });
     bar.createEl('span', { cls: 'pl-hint', text: '各档独立手填，留空表示未填写。可在设置的 SKU 标签管理字段。' });
-    bar.createEl('button', { cls: 'pl-btn mod-cta', text: '+ 添加 SKU' }).onclick = () => this.insert(emptySku(), skus.length);
+    bar.createEl('button', { cls: 'pl-btn mod-cta', text: '+ 添加 SKU' }).onclick = () => {
+      const s = emptySku();
+      this.defaults(s);
+      this.insert(s, skus.length);
+    };
+    bar.createEl('button', { text: '批量创建' }).onclick = () => this.batch();
+    this.config.layouts.tier ??= {};
+    this.config.layouts.tier = clone(this.config.layouts.tier);
     this.blank = root.createEl('div', { cls: 'pl-sku-blank', text: '暂无 SKU，可以直接保存产品。' });
     const layout = root.createEl('div', { cls: 'pl-sku-layout' });
     this.nav = layout.createEl('nav', { cls: 'pl-sku-nav', attr: { 'aria-label': '选择 SKU' } });
@@ -23,6 +51,77 @@ export class SkuEditor {
     this.refresh(skus[0]);
   }
 
+  private defaults(s: Sku) {
+    applyDefaults(s, visibleFields('sku', this.fields), this.template);
+    for (const r of s.rows) applyDefaults(r, visibleFields('row', this.fields), this.template);
+  }
+  private batch() {
+    const m = new Modal(this.app);
+    m.titleEl.setText('批量创建规格与件数');
+    const el = m.contentEl;
+    el.addClass('pl-field-form');
+    const names = el.createEl('textarea', { attr: { placeholder: '规格名称，换行或逗号分隔' } });
+    const qty = el.createEl('input', { type: 'text', attr: { placeholder: '件数，例如 1，2，3，5' } });
+    const note = el.createEl('p');
+    const add = el.createEl('button', { text: '添加到草稿', cls: 'mod-cta' });
+    let next: Sku[] = [];
+    const update = () => {
+      try {
+        next = batchSkus(names.value, qty.value, this.skus);
+        note.setText(
+          '新增 ' +
+            next.length +
+            ' 个规格 · ' +
+            next.reduce((n, s) => n + s.rows.length, 0) +
+            ' 档。跳过同名规格，价格留空。',
+        );
+        add.disabled = !next.length;
+      } catch (e) {
+        note.setText(String(e));
+        add.disabled = true;
+      }
+    };
+    names.oninput = qty.oninput = update;
+    update();
+    add.onclick = () => {
+      this.skus.push(...next);
+      this.refresh(next[0]);
+      m.close();
+    };
+    m.open();
+  }
+  private resetPanels() {
+    this.panels.clear();
+    this.main.empty();
+    this.refresh(this.active);
+  }
+  focusField(record: object, key: string) {
+    const s = this.skus.find((s) => s === record || s.rows.some((r) => r === record));
+    if (!s) return;
+    this.showAll = true;
+    this.active = s;
+    this.resetPanels();
+    const panel = this.panels.get(s)!;
+    const target =
+      s === record ? panel : panel.querySelectorAll('tbody tr')[s.rows.findIndex((r) => r === record)];
+    const el = target?.querySelector<HTMLInputElement>('[data-field="' + key + '"]');
+    const box = el?.closest('details');
+    if (box) box.open = true;
+    el?.focus();
+  }
+  private showAll = false;
+  private async saveLayout() {
+    if (
+      this.repo &&
+      !(await this.repo.saveLayout(
+        'tier',
+        clone(this.config.layouts.tier!),
+        this.config.compact,
+        this.config.layouts.simple ? clone(this.config.layouts.simple) : undefined,
+      ))
+    )
+      new Notice('价格档布局保存失败');
+  }
   validate(): boolean {
     for (const [sku, panel] of this.panels) {
       if (panel.querySelector('input:invalid')) {
@@ -55,8 +154,12 @@ export class SkuEditor {
     for (const sku of this.skus) {
       const button = this.nav.createEl('button');
       button.onclick = () => this.select(sku);
-      button.onkeydown = event => {
-        const offset = ['ArrowRight','ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft','ArrowUp'].includes(event.key) ? -1 : 0;
+      button.onkeydown = (event) => {
+        const offset = ['ArrowRight', 'ArrowDown'].includes(event.key)
+          ? 1
+          : ['ArrowLeft', 'ArrowUp'].includes(event.key)
+            ? -1
+            : 0;
         if (!offset) return;
         event.preventDefault();
         const next = this.skus[this.skus.indexOf(sku) + offset];
@@ -90,7 +193,10 @@ export class SkuEditor {
     if (!sku) return;
     const button = this.links.get(sku)!;
     button.setAttribute('aria-current', 'true');
-    if (this.panels.size && (this.nav.scrollWidth > this.nav.clientWidth || this.nav.scrollHeight > this.nav.clientHeight)) {
+    if (
+      this.panels.size &&
+      (this.nav.scrollWidth > this.nav.clientWidth || this.nav.scrollHeight > this.nav.clientHeight)
+    ) {
       button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     if (!this.panels.has(sku)) this.render(sku);
@@ -102,13 +208,21 @@ export class SkuEditor {
     this.panels.set(sku, panel);
     const bar = panel.createEl('div', { cls: 'pl-sku-bar' });
     bar.createEl('strong', { text: '规格资料' });
-    bar.createEl('button', { text: '复制 SKU', attr: { title: '连同编码、条形码和所有价格档复制' } }).onclick = () => {
-      if (this.check(panel)) this.insert(copySku(sku), this.skus.indexOf(sku) + 1);
-    };
+    bar.createEl('button', { text: '复制 SKU', attr: { title: '连同编码、条形码和所有价格档复制' } }).onclick =
+      () => {
+        if (this.check(panel)) this.insert(copySku(sku), this.skus.indexOf(sku) + 1);
+      };
     bar.createEl('button', { cls: 'pl-btn-danger', text: '删除 SKU' }).onclick = () => {
       const modal = new Modal(this.app);
       modal.titleEl.setText('删除 SKU 和全部价格档？');
-      modal.contentEl.createEl('p', { text: '将移除「' + (sku.spec || 'SKU ' + (this.skus.indexOf(sku) + 1)) + '」及其 ' + sku.rows.length + ' 个价格档。保存产品后生效。' });
+      modal.contentEl.createEl('p', {
+        text:
+          '将移除「' +
+          (sku.spec || 'SKU ' + (this.skus.indexOf(sku) + 1)) +
+          '」及其 ' +
+          sku.rows.length +
+          ' 个价格档。保存产品后生效。',
+      });
       const actions = modal.contentEl.createEl('div', { cls: 'pl-editor-actions' });
       actions.createEl('button', { text: '取消' }).onclick = () => modal.close();
       actions.createEl('button', { cls: 'mod-warning', text: '确认删除' }).onclick = () => {
@@ -123,25 +237,69 @@ export class SkuEditor {
       };
       modal.open();
     };
-    const info = panel.createEl('div', { cls: 'pl-spec-grid' });
-    for (const f of visibleFields('sku', this.fields)) {
-      this.input(info, sku, f, () => this.label(sku));
+    for (const g of grouped(visibleFields('sku', this.fields), this.template)) {
+      const section = g.name ? panel.createEl('details') : panel;
+      if (section instanceof HTMLDetailsElement) {
+        section.open = true;
+        section.createEl('summary', { text: g.name });
+      }
+      const info = section.createEl('div', { cls: 'pl-spec-grid' });
+      for (const f of g.items) this.input(info, sku, f, () => this.label(sku));
     }
     const tools = panel.createEl('div', { cls: 'pl-sku-bar' });
     tools.createEl('strong', { text: '价格档' });
+    tools.createEl('button', { text: this.config.compact ? '完整模式' : '简洁模式' }).onclick = () => {
+      if (!this.validate()) return;
+      this.showAll = false;
+      this.config.compact = !this.config.compact;
+      void this.saveLayout();
+      this.resetPanels();
+    };
     const add = tools.createEl('button', { text: '+ 新增档位' });
     const tips = panel.createEl('div', { cls: 'pl-tier-tips', attr: { 'aria-live': 'polite' } });
-    const scroll = panel.createEl('div', { cls: 'pl-tier-scroll', attr: { tabindex: '0', 'aria-label': '手填价格档' } });
+    const scroll = panel.createEl('div', {
+      cls: 'pl-tier-scroll',
+      attr: { tabindex: '0', 'aria-label': '手填价格档' },
+    });
     const table = scroll.createEl('table', { cls: 'pl-tiers' });
     const header = table.createEl('thead').createEl('tr');
-    const columns = visibleFields('row', this.fields);
+    const layout = this.config.layouts.tier!;
+    const all = visibleFields('row', this.fields);
+    const common = simpleLayout(this.fields, this.config);
+    const full = this.showAll ? all : ordered(all, layout);
+    const columns = (!this.showAll && this.config.compact ? ordered(full, common) : full).sort(
+      (a, b) => Number(b.key === 'qty') - Number(a.key === 'qty'),
+    );
+    const groups = grouped(columns, this.template).filter((g) => g.name && g.items.some((f) => f.key !== 'qty'));
+    const collapse = new Set<string>();
+    for (const g of groups) {
+      const toggle = tools.createEl('button', { text: g.name });
+      toggle.setAttribute('aria-pressed', 'true');
+      toggle.onclick = () => {
+        if (!this.check(panel)) return;
+        if (collapse.has(g.name)) collapse.delete(g.name);
+        else collapse.add(g.name);
+        toggle.setAttribute('aria-pressed', String(!collapse.has(g.name)));
+        update();
+      };
+    }
+    let arrange: (() => void) | undefined;
     for (const f of columns) {
-      header.createEl('th', { text: f.label + (unit(f) ? ' (' + unit(f) + ')' : ''), attr: { scope: 'col' } });
+      header.createEl('th', {
+        text: f.label + (this.template.rules[f.key]?.required ? ' *' : '') + (unit(f) ? ' (' + unit(f) + ')' : ''),
+        attr: { scope: 'col' },
+      });
     }
     header.createEl('th', { text: '操作', attr: { scope: 'col' } });
     const body = table.createEl('tbody');
 
     const update = () => {
+      for (const row of Array.from(table.rows))
+        columns.forEach(
+          (f, i) =>
+            (row.cells[i].hidden = f.key !== 'qty' && collapse.has(this.template.rules[f.key]?.group ?? '')),
+        );
+      arrange?.();
       const counts = new Map<number, number>();
       for (const row of sku.rows) counts.set(row.qty, (counts.get(row.qty) ?? 0) + 1);
       const repeated = [...counts].filter(([, count]) => count > 1).map(([qty]) => qty + ' 件');
@@ -169,7 +327,11 @@ export class SkuEditor {
       actions.createEl('button', { text: '复制', attr: { 'aria-label': '复制此价格档' } }).onclick = () => {
         if (this.check(tr)) insertRow(copyRow(row), sku.rows.indexOf(row) + 1);
       };
-      actions.createEl('button', { text: '删除', cls: 'pl-btn-danger', attr: { 'aria-label': '删除此价格档' } }).onclick = () => {
+      actions.createEl('button', {
+        text: '删除',
+        cls: 'pl-btn-danger',
+        attr: { 'aria-label': '删除此价格档' },
+      }).onclick = () => {
         if (sku.rows.length < 2) return;
         const index = sku.rows.indexOf(row);
         sku.rows.splice(index, 1);
@@ -187,7 +349,18 @@ export class SkuEditor {
       tr.querySelector('input')?.select();
     };
     sku.rows.forEach(addLine);
-    add.onclick = () => insertRow(emptyRow(), sku.rows.length);
+    add.onclick = () => {
+      const row = emptyRow();
+      applyDefaults(row, all, this.template);
+      insertRow(row, sku.rows.length);
+    };
+    arrange = bindColumns(table, [...columns.map((f) => f.key), ''], layout, () => {
+      if (!this.validate()) return;
+      if (!this.showAll && this.config.compact && common.order)
+        this.config.layouts.simple = { ...common, order: layout.order };
+      void this.saveLayout();
+      this.resetPanels();
+    });
     update();
   }
 
@@ -195,8 +368,23 @@ export class SkuEditor {
     const label = parent.createEl('label');
     label.createEl('span', { text: f.label });
     const input = label.createEl('input', { type: 'text', attr: { 'aria-label': f.label, 'data-field': f.key } });
-    input.value = displayValue(record, f);
+    const rule = this.template.rules[f.key];
+    const format = () => {
+      const v = valueOf(record, f);
+      return typeof v === 'number' && rule?.digits != null
+        ? v.toFixed(rule.digits) + unit(f)
+        : displayValue(record, f);
+    };
+    input.value = format();
+    input.onfocus = () => {
+      if (rule?.digits != null && input.validity.valid) input.value = displayValue(record, f);
+    };
+    if (rule?.help) input.title = rule.help;
+    if (rule?.unit) label.createEl('small', { text: rule.unit });
+    if (rule?.required) label.firstElementChild?.append(' *');
+    if (rule?.required) input.setAttribute('aria-required', 'true');
     input.placeholder = f.kind === 'discount' ? '如 8折' : f.kind === 'percent' ? '如 5%' : unit(f) || '—';
+    if (rule?.hint) input.placeholder = rule.hint;
     if (f.kind !== 'text') input.inputMode = f.kind === 'count' ? 'numeric' : 'decimal';
     input.oninput = () => {
       try {
@@ -211,10 +399,10 @@ export class SkuEditor {
       change();
     };
     input.onblur = () => {
-      if (input.validity.valid) input.value = displayValue(record, f);
+      if (input.validity.valid) input.value = format();
       else new Notice(f.label + ' · ' + input.validationMessage);
     };
-    input.onkeydown = e => {
+    input.onkeydown = (e) => {
       if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.isComposing) return;
       const tr = input.closest('tr');
       const target = e.shiftKey ? tr?.previousElementSibling : tr?.nextElementSibling;

@@ -1,16 +1,20 @@
+import {
+  setup,
+  templateFor,
+  selected,
+  grouped,
+  applyDefaults,
+  valueOf,
+  ruleError,
+  scope,
+  type Setup,
+  type Template,
+  type Field,
+} from '../domain/config';
 import { App, Notice } from 'obsidian';
-import {
-  FACES,
-  IMAGE_EXT,
-  PRODUCT_TEXT_FIELDS,
-  VIDEO_EXT,
-} from '../types';
+import { FACES, IMAGE_EXT, PRODUCT_TEXT_FIELDS, VIDEO_EXT } from '../types';
 import type { Product, ProductField, SkuField } from '../types';
-import {
-  emptyProduct,
-  normalizeCurrentProduct,
-  normalizeFaceImages,
-} from '../domain/product';
+import { emptyProduct, normalizeCurrentProduct, normalizeFaceImages } from '../domain/product';
 import type { Repository } from '../storage/repository';
 import { DraftModal } from './draft';
 import { SkuEditor } from './sku-editor';
@@ -44,6 +48,12 @@ function deepClone<T>(v: T): T {
 }
 
 export class ProductEditorModal extends DraftModal {
+  private settings: Setup;
+  private template: Template;
+  private repo?: Repository;
+  private original?: Product;
+  private attrs!: HTMLElement;
+  private tiers?: HTMLElement;
   private draft: Product;
   private fields: ProductField[];
   private isNew: boolean;
@@ -67,6 +77,15 @@ export class ProductEditorModal extends DraftModal {
     this.fields = options.fields ?? PRODUCT_TEXT_FIELDS;
     this.isNew = options.isNew ?? !product;
     this.draft = product ? deepClone(normalizeCurrentProduct(product)) : emptyProduct();
+    this.repo = options.repository;
+    this.settings = setup(options.repository?.data ?? {});
+    if (!options.repository) {
+      this.settings.fields = this.fields;
+      this.settings.skuFields = this.skuFields ?? this.settings.skuFields;
+    }
+    this.original = product && !this.isNew ? product : undefined;
+    this.template = templateFor(this.settings.config, this.draft, this.isNew);
+    if (!product) applyDefaults(this.draft, this.settings.fields, this.template);
     // 编辑旧数据时补齐 face 数组字段
     FACES.forEach((f) => {
       this.draft.images[f.key] = normalizeFaceImages(this.draft.images[f.key]);
@@ -100,9 +119,9 @@ export class ProductEditorModal extends DraftModal {
       });
     });
 
-    if (this.fields.length) this.section('产品属性', (body) => {
-      const grid = body.createEl('div', { cls: 'pl-form-grid' });
-      this.fields.forEach(meta => this.gridField(grid, meta));
+    this.section('产品属性', (body) => {
+      this.attrs = body;
+      this.buildFields();
     });
 
     // ---- 媒体 ----
@@ -129,7 +148,11 @@ export class ProductEditorModal extends DraftModal {
               const img = thumb.createEl('img', { attr: { alt: face.label } });
               img.src = resolveSrc(this.app, src);
               if (idx > 0) {
-                const first = thumb.createEl('button', { cls: 'pl-first', text: '置顶', attr: { title: '设为该面的第一张图' } });
+                const first = thumb.createEl('button', {
+                  cls: 'pl-first',
+                  text: '置顶',
+                  attr: { title: '设为该面的第一张图' },
+                });
                 first.onclick = () => {
                   arr.splice(idx, 1);
                   arr.unshift(src);
@@ -275,7 +298,8 @@ export class ProductEditorModal extends DraftModal {
     });
 
     this.section('SKU 与价格档', (body) => {
-      this.skuEditor = new SkuEditor(this.app, body, this.draft.skus, this.skuFields);
+      this.tiers = body;
+      this.buildTiers();
     });
 
     const actions = contentEl.createEl('div', { cls: 'pl-editor-actions' });
@@ -313,6 +337,9 @@ export class ProductEditorModal extends DraftModal {
       return;
     }
     if (this.skuEditor && !this.skuEditor.validate()) return;
+    if (this.settings && templateFor(this.settings.config, this.draft, this.isNew) !== this.template)
+      this.switchTemplate();
+    if (!this.checkRules()) return;
     this.saving = true;
     this.contentEl.inert = true;
     const oldText = saveBtn.textContent || '';
@@ -323,15 +350,21 @@ export class ProductEditorModal extends DraftModal {
       // 等待进行中的上传全部完成
       await this.session.idle();
       if (this.uploadErrors.length) {
-        const list = this.uploadErrors
-          .map((e) => `${e.name}（${e.message}）`)
-          .join('、');
+        const list = this.uploadErrors.map((e) => `${e.name}（${e.message}）`).join('、');
         this.uploadErrors = [];
         new Notice('以下文件上传失败，草稿已保留，请处理后重试：' + list);
         return;
       }
       const candidate = normalizeCurrentProduct({
         ...deepClone(this.draft),
+        templateId:
+          this.draft.templateId ??
+          (this.isNew &&
+          this.template &&
+          !this.template.categories.includes(this.draft.category.trim()) &&
+          this.template.id !== 'base'
+            ? this.template.id
+            : undefined),
         updatedAt: Date.now(),
       });
       const ok = await this.onSave(candidate);
@@ -391,7 +424,7 @@ export class ProductEditorModal extends DraftModal {
   private async uploadLocalFiles(
     files: Array<File | UploadLike>,
     btn: HTMLButtonElement,
-    applyOne: (path: string) => void
+    applyOne: (path: string) => void,
   ): Promise<void> {
     if (!files.length) return;
     if (this.saving) return;
@@ -443,14 +476,132 @@ export class ProductEditorModal extends DraftModal {
     build(body);
   }
 
+  private buildTiers() {
+    if (!this.tiers) return;
+    this.tiers.empty();
+    this.skuFields = selected(this.settings.skuFields, this.template);
+    this.skuEditor = new SkuEditor(
+      this.app,
+      this.tiers,
+      this.draft.skus,
+      this.skuFields,
+      this.settings.config,
+      this.template,
+      this.repo,
+    );
+  }
+
+  private buildFields() {
+    const root = this.attrs;
+    root.empty();
+    const c = this.settings.config;
+    if (c.templates.length > 1) {
+      const picker = root.createEl('select', { attr: { 'aria-label': '产品模板' } });
+      picker.add(
+        new Option('自动匹配 · ' + templateFor(c, { ...this.draft, templateId: undefined }, this.isNew).name, ''),
+      );
+      for (const t of c.templates) picker.add(new Option(t.name, t.id));
+      picker.value = this.draft.templateId ?? '';
+      picker.onchange = () => {
+        if (this.skuEditor && !this.skuEditor.validate()) {
+          picker.value = this.draft.templateId ?? '';
+          return;
+        }
+        this.draft.templateId = picker.value || undefined;
+        this.switchTemplate();
+      };
+    }
+    this.fields = selected(this.settings.fields, this.template);
+    for (const g of grouped(this.fields, this.template)) {
+      const parent = g.name ? root.createEl('details') : root;
+      if (parent instanceof HTMLDetailsElement) {
+        parent.open = true;
+        parent.createEl('summary', { text: g.name });
+      }
+      const grid = parent.createEl('div', { cls: 'pl-form-grid' });
+      for (const f of g.items) this.gridField(grid, f);
+    }
+  }
+
+  private switchTemplate() {
+    const next = templateFor(this.settings.config, this.draft, this.isNew);
+    if (next !== this.template && this.isNew) {
+      for (const f of selected(this.settings.fields, next)) {
+        if (!this.draft[f.key] && next.rules[f.key]?.initial) this.draft[f.key] = next.rules[f.key].initial!;
+      }
+    }
+    this.template = next;
+    this.buildFields();
+    this.buildTiers();
+  }
+
+  private checkRules() {
+    const warnings = new Set<string>();
+    const old = this.original;
+    const records = (p: Product, f: Field) =>
+      scope(f) === 'product' ? [p] : scope(f) === 'sku' ? p.skus : p.skus.flatMap((s) => s.rows);
+    for (const f of [...this.fields, ...(this.skuFields ?? [])]) {
+      const rule = this.template.rules[f.key];
+      if (!rule) continue;
+      const previous = old ? records(old, f) : [];
+      const used = new Set(
+        rule.duplicate
+          ? this.repo?.data.products
+              .filter((p) => p.id !== this.draft.id)
+              .flatMap((p) => records(p, f).map((o) => valueOf(o, f)))
+          : [],
+      );
+      for (const [i, o] of records(this.draft, f).entries()) {
+        const v = valueOf(o, f);
+        const err = ruleError(v, rule);
+        const label = f.label + ('scope' in f ? '（第 ' + (i + 1) + ' 项）' : '');
+        if (err) {
+          if (previous[i] && v === valueOf(previous[i], f)) warnings.add(label + ' ' + err + '（旧值）');
+          else {
+            new Notice(label + ' ' + err);
+            if ('scope' in f) this.skuEditor?.focusField(o, f.key);
+            else {
+              const input = this.attrs.querySelector<HTMLElement>('[data-field="' + f.key + '"]');
+              const box = input?.closest('details');
+              if (box) box.open = true;
+              input?.focus();
+            }
+            return false;
+          }
+        }
+        if (rule.duplicate && v != null && v !== '') {
+          if (used.has(v)) warnings.add(label + ' 有重复值');
+          used.add(v);
+        }
+      }
+    }
+    return !warnings.size || confirm([...warnings].join('\n') + '\n仍要保存？');
+  }
+
   private gridField(grid: HTMLElement, meta: ProductField): void {
     const cell = grid.createEl('label', { cls: 'pl-grid-field' + (meta.wide ? ' is-wide' : '') });
     cell.createEl('span', { cls: 'pl-field-label', text: meta.label });
     const input = meta.wide
       ? cell.createEl('textarea', { cls: 'pl-textarea', attr: { rows: '2' } })
       : cell.createEl('input', { type: 'text' });
-    input.placeholder = '手动填写';
+    const r = this.template.rules[meta.key];
+    input.dataset.field = meta.key;
+    input.placeholder = r?.hint || '手动填写';
+    if (r?.required) cell.firstElementChild?.append(' *');
+    if (r?.required) input.setAttribute('aria-required', 'true');
+    if (r?.help) cell.createEl('small', { text: r.help });
+    if (meta.key === 'category')
+      input.onchange = () => {
+        if (
+          !this.draft.templateId &&
+          templateFor(this.settings.config, this.draft, this.isNew) !== this.template &&
+          (!this.skuEditor || this.skuEditor.validate())
+        )
+          this.switchTemplate();
+      };
     input.value = this.draft[meta.key] ?? '';
-    input.addEventListener('input', () => { this.draft[meta.key] = input.value; });
+    input.addEventListener('input', () => {
+      this.draft[meta.key] = input.value;
+    });
   }
 }

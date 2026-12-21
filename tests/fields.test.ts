@@ -80,7 +80,7 @@ it('自定义字段支持筛选、批量修改、带换行的 CSV 和表格复�
 it('拒绝空白、重名、保留键、非文本和无字段定义的导入', async () => {
   const write = vi.fn(async () => {});
   const repo = new Repository(initial(), write);
-  for (const label of [' ', ' 品牌 ', '产地', '规格', '=1+1']) {
+  for (const label of [' ', ' 品牌 ', '产地', '=1+1']) {
     expect(await repo.saveField({ key: 'custom_new', label })).toBe(false);
   }
   expect(write).not.toHaveBeenCalled();
