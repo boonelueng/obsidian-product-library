@@ -31,7 +31,12 @@ export const ENUMS: Record<string, string[]> = {
 
 export type CustomKey = `custom_${string}`;
 export type ProductAttrKey = (typeof PRODUCT_ATTR_KEYS)[number] | CustomKey;
+export const productFormats = {
+  number:'数字', date:'日期', url:'网页链接', single:'单选', multi:'多选', toggle:'是 / 否', color:'颜色', image:'仓库图片'
+};
 export interface ProductField {
+  format?: keyof typeof productFormats;
+  options?: string[];
   key: ProductAttrKey;
   label: string;
   wide?: boolean;

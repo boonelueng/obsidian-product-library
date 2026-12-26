@@ -1,3 +1,4 @@
+import { attributeInput, button } from './controls';
 import {
   setup,
   templateFor,
@@ -329,6 +330,18 @@ export class ProductEditorModal extends DraftModal {
 
   // ---------- 保存 / 取消生命周期 ----------
 
+  focusIssue(key: string, skuId?: string, index?: number) {
+    if (skuId) {
+      const sku = this.draft.skus.find((x) => x.id === skuId);
+      const record = index === undefined ? sku : sku?.rows[index];
+      if (record) this.skuEditor?.focusField(record, key);
+      return;
+    }
+    const input = this.attrs.querySelector<HTMLElement>('[data-field="' + key + '"]');
+    const box = input?.closest('details');
+    if (box) box.open = true;
+    input?.focus();
+  }
   focusTier(skuId: string, index: number, key: string) {
     const sku = this.draft.skus.find((s) => s.id === skuId);
     if (sku?.rows[index]) this.skuEditor?.focusField(sku.rows[index], key);
@@ -545,8 +558,8 @@ export class ProductEditorModal extends DraftModal {
     const records = (p: Product, f: Field) =>
       scope(f) === 'product' ? [p] : scope(f) === 'sku' ? p.skus : p.skus.flatMap((s) => s.rows);
     for (const f of [...this.fields, ...(this.skuFields ?? [])]) {
-      const rule = this.template.rules[f.key];
-      if (!rule) continue;
+      const rule = this.template.rules[f.key] ?? {};
+      if (!this.template.rules[f.key] && !('format' in f && f.format)) continue;
       const previous = old ? records(old, f) : [];
       const used = new Set(
         rule.duplicate
@@ -557,19 +570,14 @@ export class ProductEditorModal extends DraftModal {
       );
       for (const [i, o] of records(this.draft, f).entries()) {
         const v = valueOf(o, f);
-        const err = ruleError(v, rule);
+        const err = ruleError(v, rule, f);
         const label = f.label + ('scope' in f ? '（第 ' + (i + 1) + ' 项）' : '');
         if (err) {
           if (previous[i] && v === valueOf(previous[i], f)) warnings.add(label + ' ' + err + '（旧值）');
           else {
             new Notice(label + ' ' + err);
             if ('scope' in f) this.skuEditor?.focusField(o, f.key);
-            else {
-              const input = this.attrs.querySelector<HTMLElement>('[data-field="' + f.key + '"]');
-              const box = input?.closest('details');
-              if (box) box.open = true;
-              input?.focus();
-            }
+            else this.focusIssue(f.key);
             return false;
           }
         }
@@ -583,13 +591,16 @@ export class ProductEditorModal extends DraftModal {
   }
 
   private gridField(grid: HTMLElement, meta: ProductField): void {
-    const cell = grid.createEl('label', { cls: 'pl-grid-field' + (meta.wide ? ' is-wide' : '') });
+    const cell = grid.createEl(meta.format ? 'div' : 'label', {
+      cls: 'pl-grid-field' + (meta.wide ? ' is-wide' : ''),
+    });
     cell.createEl('span', { cls: 'pl-field-label', text: meta.label });
     const input = meta.wide
       ? cell.createEl('textarea', { cls: 'pl-textarea', attr: { rows: '2' } })
       : cell.createEl('input', { type: 'text' });
     const r = this.template.rules[meta.key];
     input.dataset.field = meta.key;
+    input.setAttribute('aria-label', meta.label);
     input.placeholder = r?.hint || '手动填写';
     if (r?.required) cell.firstElementChild?.append(' *');
     if (r?.required) input.setAttribute('aria-required', 'true');
@@ -604,6 +615,14 @@ export class ProductEditorModal extends DraftModal {
           this.switchTemplate();
       };
     input.value = this.draft[meta.key] ?? '';
+    attributeInput(cell, input, meta);
+    if (meta.format === 'image')
+      button(cell, '选择仓库图片', () =>
+        new MediaPickerModal(this.app, IMAGE_EXT, (path) => {
+          input.value = path;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }).open(),
+      );
     input.addEventListener('input', () => {
       this.draft[meta.key] = input.value;
     });

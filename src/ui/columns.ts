@@ -108,5 +108,5 @@ export function bindColumns(table: HTMLTableElement, keys: string[], layout: Lay
     };
   });
   arrange();
-  return arrange;
+  return Object.assign(arrange, { offsets });
 }

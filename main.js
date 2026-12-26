@@ -462,6 +462,8 @@ function matrix(products, s, t) {
   }
   return {
     headers,
+    numbered: columns.some((c) => c.band && c.band.count > 1),
+    noSku: products.filter((p) => !p.skus.length).length,
     missing,
     skus,
     rows: rows.length,
@@ -533,6 +535,16 @@ var ENUMS = {
   audience: ["\u6210\u4EBA", "15\u5C81\u53CA\u4EE5\u4E0A", "12\u5C81\u53CA\u4EE5\u4E0A", "11\u5C81\u53CA\u4EE5\u4E0A", "3\u5C81\u53CA\u4EE5\u4E0A"],
   usage: ["\u5185\u670D", "\u5916\u7528"]
 };
+var productFormats = {
+  number: "\u6570\u5B57",
+  date: "\u65E5\u671F",
+  url: "\u7F51\u9875\u94FE\u63A5",
+  single: "\u5355\u9009",
+  multi: "\u591A\u9009",
+  toggle: "\u662F / \u5426",
+  color: "\u989C\u8272",
+  image: "\u4ED3\u5E93\u56FE\u7247"
+};
 var PRODUCT_TEXT_FIELDS = [
   { key: "status", label: "\u72B6\u6001" },
   { key: "priority", label: "\u4F18\u5148\u7EA7" },
@@ -577,16 +589,7 @@ function readFields(raw) {
   if (raw === void 0) return PRODUCT_TEXT_FIELDS.map((f) => ({ ...f }));
   if (!Array.isArray(raw)) throw new Error("\u4EA7\u54C1\u5C5E\u6027\u914D\u7F6E\u5FC5\u987B\u662F\u6570\u7EC4");
   const keys = /* @__PURE__ */ new Set();
-  const names2 = /* @__PURE__ */ new Set([
-    "\u4EA7\u54C1\u540D\u79F0",
-    "\u529F\u6548\u4F7F\u7528\u8BF4\u660E",
-    "\u4EA7\u54C1",
-    "\u63CF\u8FF0",
-    "\u89C6\u9891",
-    "\u516D\u9762\u56FE",
-    "\u9884\u8B66",
-    "\u8D44\u6599\u5F85\u6838\u5BF9"
-  ]);
+  const names2 = /* @__PURE__ */ new Set(["\u4EA7\u54C1\u540D\u79F0", "\u529F\u6548\u4F7F\u7528\u8BF4\u660E", "\u4EA7\u54C1", "\u63CF\u8FF0", "\u89C6\u9891", "\u516D\u9762\u56FE", "\u9884\u8B66", "\u8D44\u6599\u5F85\u6838\u5BF9"]);
   const result = [];
   for (const f of raw) {
     if (!f || typeof f.key !== "string" || !PRODUCT_ATTR_KEYS.includes(f.key) && !isCustom(f.key) || keys.has(f.key) || f.wide !== void 0 && typeof f.wide !== "boolean" || f.removed !== void 0 && typeof f.removed !== "boolean") {
@@ -598,7 +601,22 @@ function readFields(raw) {
     if (names2.has(label.toLowerCase())) throw new Error("\u540D\u79F0\u5DF2\u5B58\u5728\uFF0C\u8BF7\u6362\u4E2A\u540D\u79F0\u6216\u91CD\u65B0\u542F\u7528\u540C\u540D\u5C5E\u6027");
     names2.add(label.toLowerCase());
     keys.add(f.key);
-    result.push({ key: f.key, label, ...f.wide && { wide: true }, ...f.removed && { removed: true } });
+    const format2 = f.format;
+    if (format2 !== void 0 && (!isCustom(f.key) || f.wide || typeof format2 !== "string" || !Object.prototype.hasOwnProperty.call(productFormats, format2)))
+      throw Error("\u5C5E\u6027\u586B\u5199\u65B9\u5F0F\u65E0\u6548");
+    const opts = f.options;
+    if (format2 === "single" || format2 === "multi") {
+      if (!Array.isArray(opts) || !opts.length || new Set(opts).size !== opts.length || opts.some((x) => typeof x !== "string" || !x.trim() || x.trim() !== x || /[、,，\r\n\t]/.test(x)))
+        throw Error("\u8BF7\u586B\u5199\u4E0D\u91CD\u590D\u7684\u6709\u6548\u9009\u9879");
+    } else if (opts !== void 0) throw Error("\u5F53\u524D\u586B\u5199\u65B9\u5F0F\u4E0D\u9700\u8981\u9009\u9879");
+    result.push({
+      key: f.key,
+      label,
+      ...format2 && { format: format2 },
+      ...opts && { options: [...opts] },
+      ...f.wide && { wide: true },
+      ...f.removed && { removed: true }
+    });
   }
   if (PRODUCT_ATTR_KEYS.some((key) => !keys.has(key))) throw new Error("\u5185\u7F6E\u5C5E\u6027\u914D\u7F6E\u4E0D\u5B8C\u6574");
   return result;
@@ -611,6 +629,42 @@ function customValues(raw) {
     values[key] = value2;
   }
   return values;
+}
+function formatError(text, f) {
+  var _a;
+  if (!text) return "";
+  switch (f.format) {
+    case "number":
+      return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? "" : "\u8BF7\u586B\u5199\u6570\u5B57";
+    case "date": {
+      const d = /* @__PURE__ */ new Date(text + "T00:00:00Z");
+      return /^\d{4}-\d{2}-\d{2}$/.test(text) && Number.isFinite(d.valueOf()) && d.toISOString().startsWith(text + "T") ? "" : "\u8BF7\u586B\u5199\u6709\u6548\u65E5\u671F YYYY-MM-DD";
+    }
+    case "url": {
+      try {
+        if (/^https?:\/\//i.test(text) && new URL(text).hostname) return "";
+      } catch (e) {
+      }
+      return "\u8BF7\u586B\u5199 HTTP \u6216 HTTPS \u7F51\u9875\u5730\u5740";
+    }
+    case "image":
+      return !/[:\\?#]|^\/|(?:^|\/)\.\.?(?:\/|$)/.test(text) && text.includes(".") && IMAGE_EXT.includes(text.split(".").pop().toLowerCase()) ? "" : "\u8BF7\u586B\u5199\u4ED3\u5E93\u5185\u56FE\u7247\u7684\u76F8\u5BF9\u8DEF\u5F84";
+    case "color":
+      return /^#[0-9a-f]{6}$/i.test(text) ? "" : "\u8BF7\u586B\u5199 #RRGGBB \u989C\u8272\u503C";
+    case "toggle":
+      return ["\u662F", "\u5426"].includes(text) ? "" : "\u8BF7\u9009\u62E9\u662F\u6216\u5426";
+    case "single":
+      return ((_a = f.options) == null ? void 0 : _a.includes(text)) ? "" : "\u8BF7\u4ECE\u9009\u9879\u4E2D\u9009\u62E9";
+    case "multi": {
+      const items = text.split("\u3001");
+      return new Set(items).size === items.length && items.every((x) => {
+        var _a2;
+        return (_a2 = f.options) == null ? void 0 : _a2.includes(x);
+      }) ? "" : "\u8BF7\u7528\u987F\u53F7\u5206\u9694\u6709\u6548\u9009\u9879\uFF0C\u4E0D\u8981\u91CD\u590D";
+    }
+    default:
+      return "";
+  }
 }
 
 // src/domain/product.ts
@@ -909,6 +963,21 @@ function normalizeLegacyProduct(raw) {
 function copySku(sku) {
   return { ...sku, id: uid(), rows: sku.rows.map(copyRow) };
 }
+function copyQuantities(source) {
+  return { ...emptySku(), rows: source.rows.map(({ qty }) => ({ ...emptyRow(), qty })) };
+}
+function missingQuantities(source, target2) {
+  var _a, _b;
+  const counts = /* @__PURE__ */ new Map();
+  for (const { qty } of target2.rows) counts.set(qty, ((_a = counts.get(qty)) != null ? _a : 0) + 1);
+  const missing = [];
+  for (const { qty } of source.rows) {
+    const remaining = (_b = counts.get(qty)) != null ? _b : 0;
+    if (remaining) counts.set(qty, remaining - 1);
+    else missing.push(qty);
+  }
+  return missing;
+}
 function copyRow(row) {
   return { ...row, id: uid(), overrides: cloneOverrides(row.overrides) };
 }
@@ -933,7 +1002,6 @@ function missingFields(p, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) 
     }
   }
   if (!FACES.some((f) => p.images[f.key].length)) missing.push("\u56FE\u7247");
-  if (!p.skus.length) missing.push("SKU");
   const label = (key, original) => {
     var _a;
     const f = skuFields.find((f2) => f2.key === key);
@@ -1037,11 +1105,41 @@ function batchSkus(names2, counts, existing) {
     rows: nums.map((qty) => ({ ...emptyRow(), qty }))
   }));
 }
+function fieldUsage(products, field) {
+  const used = (record) => {
+    var _a;
+    return String((_a = valueOf(record, field)) != null ? _a : "").trim() !== "";
+  };
+  const result = { products: 0, skus: 0, rows: 0 };
+  for (const product of products) {
+    if (!("scope" in field)) {
+      if (used(product)) result.products++;
+      continue;
+    }
+    const before = result.skus;
+    for (const sku of product.skus) {
+      if (field.scope === "sku") {
+        if (used(sku)) result.skus++;
+      } else {
+        const previous = result.rows;
+        for (const row of sku.rows) if (used(row)) result.rows++;
+        if (result.rows > previous) result.skus++;
+      }
+    }
+    if (result.skus > before) result.products++;
+  }
+  return result;
+}
 function valueOf(record, f) {
   return "scope" in f ? entryValue(record, f) : Reflect.get(record, f.key);
 }
-function ruleError(v, r) {
+function ruleError(v, r, field) {
   if (v == null || String(v).trim() === "") return r.required ? "\u4E0D\u80FD\u4E3A\u7A7A" : "";
+  if (field && !("scope" in field) && field.format) {
+    const error = formatError(String(v).trim(), field);
+    if (error) return error;
+    if (field.format === "number") v = Number(v);
+  }
   if (typeof v === "number") {
     if (r.min != null && v < r.min) return "\u6700\u5C0F\u503C\u4E3A " + r.min;
     if (r.max != null && v > r.max) return "\u6700\u5927\u503C\u4E3A " + r.max;
@@ -1123,6 +1221,7 @@ function validateSetup(s) {
         "\u5C0F\u6570\u4F4D\u5E94\u4E3A 0\uFF5E12"
       );
       assert(r.min == null || r.max == null || r.min <= r.max, "\u6700\u5C0F\u503C\u4E0D\u80FD\u8D85\u8FC7\u6700\u5927\u503C");
+      if (r.initial && !("scope" in f)) assert(!ruleError(r.initial, r, f), f.label + "\u9ED8\u8BA4\u503C\u4E0D\u7B26\u5408\u586B\u5199\u89C4\u5219");
       if (r.initial && "scope" in f) {
         const record = { [key]: parseValue(r.initial, f) };
         assert(!ruleError(valueOf(record, f), r), f.label + "\u9ED8\u8BA4\u503C\u8D85\u51FA\u8303\u56F4");
@@ -1630,6 +1729,60 @@ function reorder(el, items, key, apply) {
     b.disabled = pos + d < 0 || pos + d >= items.length;
     b.title = d === 1 ? "\u4E0B\u79FB" : "\u4E0A\u79FB";
   }
+}
+function attributeInput(host, input2, f, grid = false) {
+  if (!f.format || input2.tagName !== "INPUT") return;
+  const el = input2;
+  if (f.format === "number") el.inputMode = "decimal";
+  if (f.format === "url") el.inputMode = "url";
+  const choices = f.format === "toggle" ? ["\u662F", "\u5426"] : f.options;
+  if (choices && f.format !== "multi") {
+    const list = host.createEl("datalist");
+    list.id = "pl-" + crypto.randomUUID();
+    for (const v of choices) list.createEl("option").value = v;
+    el.setAttribute("list", list.id);
+  }
+  if (f.format === "multi" && !grid) {
+    const tags = host.createEl("span", { cls: "pl-choices" });
+    const sync = () => {
+      for (const b of tags.querySelectorAll("button"))
+        b.setAttribute("aria-pressed", String(el.value.split("\u3001").includes(b.textContent)));
+    };
+    for (const v of choices != null ? choices : [])
+      button(tags, v, () => {
+        const set = new Set(el.value.split("\u3001").filter(Boolean));
+        if (set.has(v)) set.delete(v);
+        else set.add(v);
+        el.value = [...set].join("\u3001");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    el.addEventListener("input", sync);
+    sync();
+  }
+  if (!grid && (f.format === "color" || f.format === "date")) {
+    const picker = host.createEl("input", { type: f.format, attr: { "aria-label": "\u9009\u62E9" + f.label } });
+    const sync = () => {
+      picker.value = el.value || (f.format === "color" ? "#000000" : "");
+    };
+    sync();
+    el.addEventListener("input", sync);
+    picker.onchange = () => {
+      el.value = picker.value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+  }
+  const hint = {
+    image: "\u4ED3\u5E93\u5185\u56FE\u7247\u8DEF\u5F84",
+    multi: "\u7528\u987F\u53F7\u5206\u9694 \xB7 " + (choices == null ? void 0 : choices.join("\u3001")),
+    date: "YYYY-MM-DD",
+    color: "#RRGGBB",
+    url: "https://",
+    number: "\u8F93\u5165\u6570\u5B57",
+    single: "\u8BF7\u9009\u62E9",
+    toggle: "\u662F / \u5426"
+  }[f.format];
+  if (!el.placeholder || el.placeholder === "\u624B\u52A8\u586B\u5199") el.placeholder = hint;
+  el.title = hint;
 }
 
 // src/ui/export-settings.ts
@@ -2704,7 +2857,18 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
         new import_obsidian7.Notice("\u8BBE\u7F6E\u6CA1\u6709\u53D8\u5316");
         return;
       }
-      const changes = convertValues(this.repo.data.products, setup(this.repo.data), valid);
+      const previous = setup(this.repo.data);
+      for (const f of valid.fields) {
+        if (!f.format || f.removed) continue;
+        const old = previous.fields.find((x) => x.key === f.key);
+        if ((old == null ? void 0 : old.format) === f.format && JSON.stringify(old.options) === JSON.stringify(f.options)) continue;
+        const n = this.repo.data.products.filter((p) => {
+          var _a;
+          return formatError(((_a = p[f.key]) != null ? _a : "").trim(), f);
+        }).length;
+        if (n && !confirm("\u300C" + f.label + "\u300D\u6709 " + n + " \u4EF6\u4EA7\u54C1\u7684\u539F\u503C\u4E0D\u7B26\u5408\u65B0\u683C\u5F0F\uFF0C\u5C06\u4FDD\u7559\u539F\u503C\u3002\u4FDD\u5B58\u540E\u53EF\u901A\u8FC7\u5168\u5E93\u89C4\u5219\u6838\u5BF9\u5B9A\u4F4D\u3002\u7EE7\u7EED\uFF1F")) return;
+      }
+      const changes = convertValues(this.repo.data.products, previous, valid);
       if (changes && !confirm("\u5C06\u8F6C\u6362 " + changes + " \u4E2A\u5B57\u6BB5\u503C\uFF0C\u4FDD\u5B58\u524D\u4F1A\u81EA\u52A8\u5907\u4EFD\u3002\u7EE7\u7EED\uFF1F")) return;
       this.saving = true;
       this.containerEl.inert = true;
@@ -2967,7 +3131,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           }
         );
         b.disabled = structural(f.key);
-        row.createEl("small", { text: "kind" in f ? kinds[f.kind] : f.wide ? "\u591A\u884C" : "\u5355\u884C" });
+        row.createEl("small", { text: "kind" in f ? kinds[f.kind] : f.format ? productFormats[f.format] : f.wide ? "\u591A\u884C" : "\u5355\u884C" });
         reorder(
           row,
           items.map((f2) => f2.key),
@@ -2992,29 +3156,39 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
     }
   }
   edit(k, f) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d, _e;
     const m = this.modal((f ? "\u7F16\u8F91" : "\u6DFB\u52A0") + scopes[k]), el = m.contentEl;
     const t = this.t;
     const r = clone(f ? (_a = t.rules[f.key]) != null ? _a : {} : {});
-    let label = (_b = f == null ? void 0 : f.label) != null ? _b : "", kind = f ? "kind" in f ? f.kind : f.wide ? "long" : "short" : k === "product" ? "short" : k === "sku" ? "text" : "number";
+    let label = (_b = f == null ? void 0 : f.label) != null ? _b : "", kind = f ? "kind" in f ? f.kind : (_c = f.format) != null ? _c : f.wide ? "long" : "short" : k === "product" ? "short" : k === "sku" ? "text" : "number";
+    const usage = (field) => {
+      const n = fieldUsage(this.repo.data.products, field);
+      return n.products + " \u4EF6\u4EA7\u54C1" + (k === "product" ? "" : " \xB7 " + n.skus + " \u4E2A SKU") + (k === "row" ? " \xB7 " + n.rows + " \u4E2A\u4EF7\u683C\u6863" : "");
+    };
+    if (f) el.createEl("small", { text: "\u5168\u5E93\u5DF2\u586B\u5199 \xB7 " + usage(f) });
     input(el, "\u5168\u5E93\u5B57\u6BB5\u540D", label, (v) => label = v);
     const choice = select(
       el,
       "\u586B\u5199\u65B9\u5F0F",
-      k === "product" ? { short: "\u5355\u884C\u6587\u672C", long: "\u591A\u884C\u6587\u672C" } : f && "kind" in f && !f.key.startsWith("extra_") ? { [kind]: kinds[f.kind] } : { text: "\u6587\u672C", number: "\u6570\u5B57" },
+      k === "product" ? { short: "\u5355\u884C\u6587\u672C", long: "\u591A\u884C\u6587\u672C", ...!f || isCustom(f.key) ? productFormats : {} } : f && "kind" in f && !f.key.startsWith("extra_") ? { [kind]: kinds[f.kind] } : { text: "\u6587\u672C", number: "\u6570\u5B57" },
       kind,
       (v) => {
         kind = v;
-        numeric2.hidden = v === "text";
+        numeric2.hidden = k === "product" ? v !== "number" : v === "text";
+        options2.hidden = !["single", "multi"].includes(v);
       }
     );
+    const options2 = el.createEl("div");
+    options2.hidden = !["single", "multi"].includes(kind);
+    const items = input(options2, "\u9009\u9879\uFF08\u9017\u53F7\u5206\u9694\uFF09", f && "options" in f ? (_d = f.options) == null ? void 0 : _d.join("\uFF0C") : "", () => {
+    });
     choice.disabled = !!f && k !== "product" && !f.key.startsWith("extra_");
     const box = group(el, "\u6A21\u677F \xB7 " + t.name);
     select(
       box,
       "\u5206\u7EC4",
       Object.fromEntries(["", ...t.groups].map((n) => [n, n || "\u672A\u5206\u7EC4"])),
-      (_c = r.group) != null ? _c : "",
+      (_e = r.group) != null ? _e : "",
       (v) => r.group = v
     );
     input(box, "\u9ED8\u8BA4\u503C", r.initial, (v) => r.initial = v);
@@ -3023,16 +3197,16 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
     check(box, "\u5FC5\u586B", !!r.required, (v) => r.required = v);
     check(box, "\u91CD\u590D\u503C\u63D0\u9192", !!r.duplicate, (v) => r.duplicate = v);
     const numeric2 = el.createEl("div");
-    numeric2.hidden = k === "product" || kind === "text";
+    numeric2.hidden = k === "product" ? kind !== "number" : kind === "text";
     for (const key of ["min", "max", "digits"])
-      input(
+      if (k !== "product" || key !== "digits") input(
         numeric2,
         { min: "\u6700\u5C0F\u503C", max: "\u6700\u5927\u503C", digits: "\u5C0F\u6570\u4F4D\u6570" }[key],
         r[key],
         (v) => r[key] = v === "" ? void 0 : Number(v),
         true
       );
-    if (!f || kind === "number" || f.key.startsWith("extra_"))
+    if (k !== "product" && (!f || kind === "number" || f.key.startsWith("extra_")))
       input(numeric2, "\u56FA\u5B9A\u663E\u793A\u5355\u4F4D", r.unit, (v) => r.unit = v);
     const bar = flex(el);
     if (f && !structural(f.key))
@@ -3040,17 +3214,9 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
         bar,
         "\u5168\u5E93\u505C\u7528",
         () => {
-          const count = this.repo.data.products.filter(
-            (p) => (k === "product" ? [p] : k === "sku" ? p.skus : p.skus.flatMap((s) => s.rows)).some(
-              (o) => {
-                var _a2;
-                return String((_a2 = valueOf(o, f)) != null ? _a2 : "").trim();
-              }
-            )
-          ).length;
           const refs = dependencies(this.draft, f.key);
           if (!confirm(
-            (refs.length ? "\u6D89\u53CA\u4EE5\u4E0B\u914D\u7F6E\n" + refs.join("\n") + "\n\n" : "") + "\u5DF2\u6709 " + count + " \u4EF6\u4EA7\u54C1\u586B\u5199\u300C" + f.label + "\u300D\u3002\u6240\u6709\u6A21\u677F\u90FD\u5C06\u9690\u85CF\uFF0C\u4FDD\u7559\u6570\u636E\uFF0C\u7EE7\u7EED\uFF1F"
+            (refs.length ? "\u6D89\u53CA\u4EE5\u4E0B\u914D\u7F6E\n" + refs.join("\n") + "\n\n" : "") + "\u5DF2\u6709 " + usage(f) + " \u586B\u5199\u300C" + f.label + "\u300D\u3002\u6240\u6709\u6A21\u677F\u90FD\u5C06\u9690\u85CF\uFF0C\u4FDD\u7559\u6570\u636E\uFF0C\u7EE7\u7EED\uFF1F"
           ))
             return;
           f.removed = true;
@@ -3064,7 +3230,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
       bar,
       "\u5E94\u7528\u5230\u8349\u7A3F",
       () => {
-        var _a2, _b2, _c2, _d;
+        var _a2, _b2, _c2, _d2;
         try {
           const next = clone(this.draft), key = (_a2 = f == null ? void 0 : f.key) != null ? _a2 : (k === "product" ? "custom_" : "extra_") + uid();
           const field = allFields(next).find((x) => x.key === key);
@@ -3075,6 +3241,13 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           } else if (k === "product")
             next.fields.push({ key, label, wide: kind === "long" });
           else next.skuFields.push({ key, label, kind: kind === "text" ? "text" : "number", scope: k });
+          if (k === "product") {
+            const attr = next.fields.find((x) => x.key === key);
+            delete attr.options;
+            delete attr.format;
+            if (Object.prototype.hasOwnProperty.call(productFormats, kind)) attr.format = kind;
+            if (!options2.hidden) attr.options = items.value.split(/[,，、]/).map((x) => x.trim());
+          }
           if (numeric2.hidden) {
             delete r.min;
             delete r.max;
@@ -3094,7 +3267,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           m.close();
           this.draw();
         } catch (e) {
-          let msg = (_d = el.querySelector("pre")) != null ? _d : el.createEl("pre", { cls: "pl-alert" });
+          let msg = (_d2 = el.querySelector("pre")) != null ? _d2 : el.createEl("pre", { cls: "pl-alert" });
           msg.setText(String(e));
           msg.scrollIntoView({ block: "nearest" });
         }
@@ -3638,6 +3811,69 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
 // src/main.ts
 var import_obsidian15 = require("obsidian");
 
+// src/domain/batch.ts
+function batchFields(s) {
+  return allFields(s).filter((f) => !f.removed && ("scope" in f ? !structural(f.key) : !f.wide));
+}
+function planBatch(s, products, edit, all) {
+  var _a, _b;
+  const { key, mode: mode2, qty } = edit;
+  const field = batchFields(s).find((f) => f.key === key);
+  if (!field) throw Error("\u5B57\u6BB5\u4E0D\u53EF\u6279\u91CF\u4FEE\u6539");
+  if (!["replace", "fill", "clear"].includes(mode2)) throw Error("\u672A\u77E5\u6279\u91CF\u64CD\u4F5C");
+  const level = scope(field);
+  if (level === "row" && (!Number.isSafeInteger(qty) || !qty || qty < 1)) throw Error("\u8BF7\u9009\u62E9\u8981\u4FEE\u6539\u7684\u4EF6\u6570");
+  const text = mode2 === "clear" ? "" : edit.value.trim();
+  if (/[\r\n]/.test(text)) throw Error("\u8BF7\u8F93\u5165\u5355\u884C\u5185\u5BB9");
+  if (mode2 !== "clear" && !text) throw Error("\u8BF7\u8F93\u5165\u65B0\u503C");
+  if (key === "status" && !text) throw Error("\u72B6\u6001\u4E0D\u80FD\u4E3A\u7A7A");
+  const value2 = "scope" in field ? parseValue(text, field) : text;
+  const after = valueOf({ [key]: value2 }, field);
+  const changes = [];
+  const affected = /* @__PURE__ */ new Set();
+  let checkDuplicate = false;
+  let rows = 0;
+  let skipped = 0;
+  for (const product of products) {
+    const template = templateFor(s.config, product);
+    if ((_a = template.hidden) == null ? void 0 : _a.includes(key)) {
+      skipped++;
+      continue;
+    }
+    const rule = (_b = template.rules[key]) != null ? _b : {};
+    const add = (record, path, lines) => {
+      const before = valueOf(record, field);
+      const blank = before == null || String(before).trim() === "";
+      if (mode2 === "fill" && !blank || mode2 === "clear" && blank || before === after) return;
+      if (key === "category" && templateFor(s.config, { ...product, category: text }).id !== template.id)
+        throw Error(path + " \u53D8\u66F4\u54C1\u7C7B\u4F1A\u5207\u6362\u6A21\u677F\uFF0C\u8BF7\u5355\u72EC\u7F16\u8F91");
+      const issue = ruleError(after, rule, field);
+      if (issue) throw Error(path + " \xB7 " + field.label + " " + issue);
+      if (rule.duplicate && text) checkDuplicate = true;
+      changes.push({ record, path, before });
+      affected.add(product);
+      rows += lines;
+    };
+    if (level === "product") {
+      add(product, product.name, product.skus.reduce((n, x) => n + Math.max(1, x.rows.length), 0) || 1);
+      continue;
+    }
+    product.skus.forEach((sku, i) => {
+      const path = product.name + " \xB7 " + (sku.spec || "\u672A\u547D\u540D\u89C4\u683C") + " #" + (i + 1);
+      if (level === "sku") add(sku, path, Math.max(1, sku.rows.length));
+      else
+        sku.rows.forEach((row, j) => {
+          if (row.qty === qty) add(row, path + " \xB7 " + qty + "\u4EF6 \xB7 \u7B2C" + (j + 1) + "\u6863", 1);
+        });
+    });
+  }
+  const same = (record) => Reflect.get(record, key) === value2;
+  const duplicate = checkDuplicate && (changes.length > 1 || all.some(
+    (p) => level === "product" ? same(p) : p.skus.some((sku) => level === "sku" ? same(sku) : sku.rows.some(same))
+  ));
+  return { changes, affected, rows, skipped, value: value2, after, duplicate };
+}
+
 // src/storage/migration.ts
 var MAX_BACKUPS = 5;
 var BACKUP_NAME_RE = /^data-v(\d+)-to-v(\d+)-(\d+)(?:-(\d+))?\.json$/;
@@ -3979,21 +4215,27 @@ var Repository = class {
     });
   }
   updateSelected(products, field, value2) {
-    const expected = new Map(products.map((p) => [p.id, p[field]]));
-    if (!this.backup || !value2.trim() || !expected.size || expected.size !== products.length) {
-      return Promise.resolve(false);
-    }
+    return this.applyBatch(products, { key: field, mode: "replace", value: value2 }, setup(this.snapshot));
+  }
+  applyBatch(products, request, config, allowDuplicate = false) {
+    const expected = new Map(products.map((p) => [p.id, JSON.stringify(p)]));
+    const settings = JSON.stringify(config);
+    const edit = { ...request };
     return this.mutate((draft) => {
+      if (!this.backup) throw Error("\u65E0\u6CD5\u5907\u4EFD\uFF0C\u5DF2\u505C\u6B62\u6279\u91CF\u4FEE\u6539");
+      const current = setup(draft);
+      if (JSON.stringify(current) !== settings) throw Error("\u5B57\u6BB5\u914D\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u6838\u5BF9");
       const matched = draft.products.filter((p) => expected.has(p.id));
-      if (matched.length !== expected.size || new Set(matched.map((p) => p.id)).size !== expected.size) {
-        throw new Error("\u5F85\u4FEE\u6539\u4EA7\u54C1\u7F3A\u5931\u6216 ID \u91CD\u590D");
-      }
+      if (!expected.size || expected.size !== products.length || matched.length !== expected.size || new Set(matched.map((p) => p.id)).size !== expected.size)
+        throw Error("\u5F85\u4FEE\u6539\u4EA7\u54C1\u7F3A\u5931\u6216 ID \u91CD\u590D");
+      if (matched.some((p) => expected.get(p.id) !== JSON.stringify(p)))
+        throw Error("\u5F85\u4FEE\u6539\u4EA7\u54C1\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9");
+      const plan = planBatch(current, matched, edit, draft.products);
+      if (!plan.changes.length) throw Error("\u6CA1\u6709\u53EF\u4FEE\u6539\u7684\u5185\u5BB9");
+      if (plan.duplicate && !allowDuplicate) throw Error("\u6709\u91CD\u590D\u503C\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9");
       const now = Date.now();
-      for (const p of matched) {
-        if (expected.get(p.id) !== p[field]) throw new Error("\u5F85\u4FEE\u6539\u7684\u5B57\u6BB5\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5");
-        p[field] = value2.trim();
-        p.updatedAt = now;
-      }
+      for (const { record } of plan.changes) Reflect.set(record, edit.key, plan.value);
+      for (const p of plan.affected) p.updatedAt = now;
     }, this.backup);
   }
   deleteProduct(id) {
@@ -4253,16 +4495,72 @@ var FilterPanel = class extends import_obsidian8.Modal {
   }
 };
 
+// src/domain/review.ts
+function review(products, setup2) {
+  var _a, _b;
+  const issues = [];
+  const fields = allFields(setup2);
+  const byTemplate = new Map(
+    setup2.config.templates.map((t) => [
+      t,
+      selected(fields, t).filter((f) => t.rules[f.key] || "format" in f && f.format)
+    ])
+  );
+  const duplicates = /* @__PURE__ */ new Map();
+  for (const f of fields) {
+    if (f.removed || !setup2.config.templates.some((t) => {
+      var _a2;
+      return (_a2 = t.rules[f.key]) == null ? void 0 : _a2.duplicate;
+    })) continue;
+    const counts = /* @__PURE__ */ new Map();
+    for (const p of products) {
+      const records = !("scope" in f) ? [p] : f.scope === "sku" ? p.skus : p.skus.flatMap((s) => s.rows);
+      for (const record of records) {
+        const v = valueOf(record, f);
+        if (v != null && String(v).trim()) counts.set(v, ((_a = counts.get(v)) != null ? _a : 0) + 1);
+      }
+    }
+    duplicates.set(f.key, counts);
+  }
+  for (const product of products) {
+    const t = templateFor(setup2.config, product);
+    for (const f of byTemplate.get(t)) {
+      let check3 = function(record, prefix = "", skuId, index) {
+        var _a2, _b2;
+        const v = valueOf(record, f);
+        const reason = ruleError(v, rule, f) || (rule.duplicate && ((_b2 = (_a2 = duplicates.get(f.key)) == null ? void 0 : _a2.get(v)) != null ? _b2 : 0) > 1 ? "\u503C\u91CD\u590D" : "");
+        if (reason) issues.push({ product, skuId, index, key: f.key, label: prefix + f.label, reason });
+      };
+      var check2 = check3;
+      const rule = (_b = t.rules[f.key]) != null ? _b : {};
+      if (!("scope" in f)) check3(product);
+      else
+        product.skus.forEach((sku, i) => {
+          const label = (sku.spec || "\u89C4\u683C " + (i + 1)) + " \xB7 ";
+          if (f.scope === "sku") check3(sku, label, sku.id);
+          else sku.rows.forEach((r, j) => check3(r, label + r.qty + " \u4EF6 \xB7 \u7B2C " + (j + 1) + " \u6863 \xB7 ", sku.id, j));
+        });
+    }
+  }
+  return issues;
+}
+
 // src/ui/grid-edit.ts
 function target(line3, f) {
   return !f || !("scope" in f) ? line3.product : f.scope === "sku" ? line3.sku : line3.row;
 }
-function createGridEditor(table, repo, s, status) {
+function createGridEditor(table, repo, s, status, turnPage) {
   const doc = table.ownerDocument;
   const cells = /* @__PURE__ */ new WeakMap();
   let active;
   let edit;
   let disposed = false;
+  let pending;
+  let column;
+  function report(message, state = "") {
+    status.dataset.state = state;
+    status.setText(message);
+  }
   const visible = (el) => (el == null ? void 0 : el.isConnected) && !el.closest("[hidden]");
   function select2(cell2, focus = true) {
     if (!visible(cell2)) return;
@@ -4271,6 +4569,9 @@ function createGridEditor(table, repo, s, status) {
         active.tabIndex = -1;
         active.classList.remove("pl-grid-active");
       }
+      column == null ? void 0 : column.classList.remove("pl-current-col");
+      column = table.rows[0].cells[cell2.closest("td").cellIndex];
+      column == null ? void 0 : column.classList.add("pl-current-col");
       active = cell2;
       cell2.tabIndex = 0;
       cell2.classList.add("pl-grid-active");
@@ -4281,6 +4582,7 @@ function createGridEditor(table, repo, s, status) {
     }
   }
   function move(cell2, key, shift) {
+    var _a, _b;
     const td = cell2.closest("td"), row = td.parentElement;
     const horizontal = key === "ArrowLeft" || key === "ArrowRight" || key === "Tab";
     const delta = key === "ArrowLeft" || key === "ArrowUp" || shift && (key === "Tab" || key === "Enter") ? -1 : 1;
@@ -4290,6 +4592,7 @@ function createGridEditor(table, repo, s, status) {
       const next = list[list.indexOf(cell2) + delta];
       if (next || key !== "Tab") return next;
     }
+    const index = td.cellIndex;
     const rows = table.rows;
     for (let i = row.rowIndex + delta; i > 0 && i < rows.length; i += delta) {
       const candidate = rows[i];
@@ -4298,13 +4601,23 @@ function createGridEditor(table, repo, s, status) {
         const items = candidate.querySelectorAll(".pl-editable");
         return items[delta === 1 ? 0 : items.length - 1];
       }
-      const next = candidate.cells[td.cellIndex];
+      const next = candidate.cells[index];
       const item = (next == null ? void 0 : next.matches(".pl-editable")) ? next : next == null ? void 0 : next.querySelector(".pl-editable");
       if (item) return item;
     }
+    if (!turnPage(delta)) return;
+    const rowList = Array.from(table.tBodies[0].rows);
+    if (delta < 0) rowList.reverse();
+    for (const row2 of rowList) {
+      const items = row2.querySelectorAll(".pl-editable");
+      if (key === "Tab") return items[delta === 1 ? 0 : items.length - 1];
+      const same = Array.from(items).find((el) => el.closest("td").cellIndex === index);
+      if (same) return same;
+    }
+    return (_b = (_a = rowList[0]) == null ? void 0 : _a.querySelector(".pl-editable")) != null ? _b : void 0;
   }
   function open(cell2, seed, clear = false) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     if (edit || disposed) return;
     select2(cell2);
     const { line: line3, f } = cells.get(cell2);
@@ -4314,8 +4627,21 @@ function createGridEditor(table, repo, s, status) {
     const level = f ? scope(f) : "product";
     const wide = f && "wide" in f && f.wide;
     const label = (_c = f == null ? void 0 : f.label) != null ? _c : "\u4EA7\u54C1\u540D\u79F0";
-    const description = level === "product" ? "\u6574\u4E2A\u4EA7\u54C1" : level === "sku" ? "\u8BE5\u89C4\u683C\u5168\u90E8\u4EF6\u6570" : (row == null ? void 0 : row.qty) + " \u4EF6 \xB7 \u7B2C " + (sku.rows.indexOf(row) + 1) + " \u6863";
+    const count = (spec) => Math.max(1, spec.rows.length);
+    const description = level === "product" ? "\u6574\u4E2A\u4EA7\u54C1 \xB7 " + (p.skus.reduce((n, x) => n + count(x), 0) || 1) + " \u884C" : level === "sku" ? (sku.spec || "\u8BE5\u89C4\u683C") + " \xB7 " + count(sku) + " \u884C" : (sku.spec || "\u5F53\u524D\u89C4\u683C") + " \xB7 " + (row == null ? void 0 : row.qty) + " \u4EF6 \xB7 \u7B2C " + (sku.rows.indexOf(row) + 1) + " \u6863";
     const hint = label + " \xB7 " + description;
+    const related = [];
+    if (level === "product" || level === "sku") {
+      const index = cell2.closest("td").cellIndex;
+      for (const tr of table.tBodies[0].rows) {
+        const td = tr.cells[index];
+        const peer = (_d = cells.get(td)) != null ? _d : td.firstElementChild && cells.get(td.firstElementChild);
+        if (peer && target(peer.line, f) === record) {
+          td.classList.add("pl-related");
+          related.push(td);
+        }
+      }
+    }
     const dlg = wide ? doc.createElement("dialog") : void 0;
     const host = dlg != null ? dlg : doc.createElement("div");
     host.className = wide ? "pl-cell-edit" : "pl-grid-inline";
@@ -4348,9 +4674,10 @@ function createGridEditor(table, repo, s, status) {
     }
     if (f && "kind" in f && f.kind !== "text") input2.inputMode = f.kind === "count" ? "numeric" : "decimal";
     host.append(input2);
+    if (f && !("scope" in f)) attributeInput(host, input2, f, true);
     input2.value = clear ? "" : seed != null ? seed : initial;
     if (key === "status" && seed && !input2.value && !clear) input2.value = initial;
-    status.setText(hint);
+    report(hint);
     if (dlg) dlg.createEl("small", { text: hint });
     const error = host.createEl("div", { cls: "pl-grid-error", attr: { role: "alert" } });
     const release = repo.beginEdit();
@@ -4375,6 +4702,7 @@ function createGridEditor(table, repo, s, status) {
       if ((edit == null ? void 0 : edit.cell) !== cell2) return;
       edit = void 0;
       release();
+      for (const td of related) td.classList.remove("pl-related");
       doc.removeEventListener("scroll", position, true);
       (_a2 = doc.defaultView) == null ? void 0 : _a2.removeEventListener("resize", position);
       dlg == null ? void 0 : dlg.close();
@@ -4384,10 +4712,13 @@ function createGridEditor(table, repo, s, status) {
     function reset() {
       if (busy) return;
       close();
-      status.setText("\u5DF2\u53D6\u6D88");
+      report("\u5DF2\u53D6\u6D88");
       select2(cell2);
     }
-    async function commit(next, blur = false) {
+    function commit(key2, shift = false, blur = false) {
+      if (!busy) pending = save(key2, shift, blur);
+    }
+    async function save(navigation, shift = false, blur = false) {
       var _a2;
       if (busy || (edit == null ? void 0 : edit.cell) !== cell2) return;
       busy = true;
@@ -4406,22 +4737,25 @@ function createGridEditor(table, repo, s, status) {
             throw Error("\u54C1\u7C7B\u53D8\u66F4\u4F1A\u5207\u6362\u4EA7\u54C1\u6A21\u677F\uFF0C\u8BF7\u901A\u8FC7\u672C\u884C\u300C\u7F16\u8F91\u300D\u6838\u5BF9\u540E\u4FDD\u5B58");
           const rule = (_a2 = t.rules[key]) != null ? _a2 : {};
           const result = f ? valueOf(dest, f) : v;
-          const problem = ruleError(result, rule);
+          const problem = ruleError(result, rule, f);
           if (problem) throw Error(label + " " + problem);
           if (rule.duplicate && result != null && result !== "" && repo.data.products.some((x) => {
             const records = level === "product" ? [x] : level === "sku" ? x.skus : x.skus.flatMap((y) => y.rows);
             return records.some((o) => o !== record && Reflect.get(o, key) === v);
           }) && !confirm(label + " \u6709\u91CD\u590D\u503C\uFF0C\u7EE7\u7EED\u4FDD\u5B58\uFF1F"))
             throw Error("\u6709\u91CD\u590D\u503C\uFF0C\u8BF7\u6838\u5BF9");
-          status.setText("\u6B63\u5728\u4FDD\u5B58\u2026");
+          report("\u6B63\u5728\u4FDD\u5B58\u2026", "saving");
           if ("readOnly" in input2) input2.readOnly = true;
           else input2.disabled = true;
           if (!await repo.updateProduct(draft, p, s)) throw repo.lastError;
           if (disposed) return;
-          status.setText(label + (v == null || v === "" ? "\u5DF2\u6E05\u7A7A" : "\u5DF2\u4FDD\u5B58"));
-        } else status.setText("\u672A\u4FEE\u6539");
+          report(label + (v == null || v === "" ? "\u5DF2\u6E05\u7A7A" : "\u5DF2\u4FDD\u5B58"), "saved");
+        } else report("\u672A\u4FEE\u6539");
         close();
-        if (!blur && visible(next != null ? next : cell2)) select2(next != null ? next : cell2);
+        if (!blur && active === cell2 && visible(cell2)) {
+          const next = navigation ? move(cell2, navigation, shift) : void 0;
+          select2(next != null ? next : cell2);
+        } else if (!visible(cell2)) report("\u5F53\u524D\u8BB0\u5F55\u5DF2\u79FB\u51FA\u7ED3\u679C");
       } catch (e) {
         if (disposed) return;
         busy = false;
@@ -4430,7 +4764,7 @@ function createGridEditor(table, repo, s, status) {
         input2.setAttribute("aria-invalid", "true");
         const message = e instanceof Error ? e.message : String(e);
         error.setText(message);
-        status.setText(message);
+        report(message, "error");
         position();
         requestAnimationFrame(() => {
           if ((edit == null ? void 0 : edit.cell) === cell2) input2.focus();
@@ -4451,12 +4785,12 @@ function createGridEditor(table, repo, s, status) {
         e.preventDefault();
         reset();
       };
-    } else input2.onblur = () => void commit(void 0, true);
+    } else input2.onblur = () => void commit(void 0, false, true);
     input2.oninput = () => {
       if (!error.textContent) return;
       input2.removeAttribute("aria-invalid");
       error.setText("");
-      status.setText(hint);
+      report(hint);
     };
     input2.onkeydown = (e) => {
       e.stopPropagation();
@@ -4466,14 +4800,14 @@ function createGridEditor(table, repo, s, status) {
         reset();
       } else if (e.key === "Enter" && (!wide || e.ctrlKey || e.metaKey) || e.key === "Tab" && !wide) {
         e.preventDefault();
-        void commit(move(cell2, e.key, e.shiftKey));
+        void commit(e.key, e.shiftKey);
       }
     };
     doc.body.append(host);
     dlg == null ? void 0 : dlg.showModal();
     position();
     doc.addEventListener("scroll", position, true);
-    (_d = doc.defaultView) == null ? void 0 : _d.addEventListener("resize", position);
+    (_e = doc.defaultView) == null ? void 0 : _e.addEventListener("resize", position);
     input2.focus({ preventScroll: true });
     if (seed === void 0 && "select" in input2) input2.select();
     if (clear) void commit();
@@ -4517,11 +4851,12 @@ function createGridEditor(table, repo, s, status) {
     e.stopPropagation();
   };
   table.oncopy = (e) => {
-    var _a, _b;
+    var _a;
     const cell2 = get(e);
     if (!cell2 || !e.clipboardData || !((_a = doc.getSelection()) == null ? void 0 : _a.isCollapsed)) return;
     const { line: line3, f } = cells.get(cell2);
-    e.clipboardData.setData("text/plain", String((_b = f ? valueOf(target(line3, f), f) : line3.product.name) != null ? _b : ""));
+    const value2 = f ? valueOf(target(line3, f), f) : line3.product.name;
+    e.clipboardData.setData("text/plain", String(value2 != null ? value2 : ""));
     e.preventDefault();
   };
   table.onpaste = (e) => {
@@ -4530,7 +4865,7 @@ function createGridEditor(table, repo, s, status) {
     if (!cell2 || text === void 0) return;
     e.preventDefault();
     if (/[\t\r\n]/.test(text)) {
-      status.setText("\u4EC5\u652F\u6301\u5355\u683C\u7C98\u8D34");
+      report("\u4EC5\u652F\u6301\u5355\u683C\u7C98\u8D34");
       return;
     }
     open(cell2, text);
@@ -4549,6 +4884,13 @@ function createGridEditor(table, repo, s, status) {
         if (first) select2(first, false);
       }
       edit == null ? void 0 : edit.position();
+    },
+    get editing() {
+      return !!edit;
+    },
+    async ready() {
+      await pending;
+      return !disposed && !edit;
     },
     dispose() {
       disposed = true;
@@ -4665,7 +5007,7 @@ function bindColumns(table, keys, layout, save) {
     };
   });
   arrange();
-  return arrange;
+  return Object.assign(arrange, { offsets });
 }
 
 // src/ui/table.ts
@@ -4714,7 +5056,7 @@ function copyText(lines, columns = sheetLayout(PRODUCT_TEXT_FIELDS).columns) {
   return [columns, ...values].map((row) => row.join("	")).join("\r\n");
 }
 function renderTable(root, products, app, repo, actions) {
-  var _a, _b, _c, _d, _e;
+  var _a, _b, _c, _d, _e, _f, _g;
   const fields = activeFields(repo.data.fields);
   const s = setup(repo.data), layout = clone((_a = s.config.layouts.table) != null ? _a : {});
   const base = sheetLayout(fields, s.skuFields);
@@ -4729,12 +5071,14 @@ function renderTable(root, products, app, repo, actions) {
     "\u9884\u8B66",
     "\u8D44\u6599\u5F85\u6838\u5BF9"
   ];
-  const editable = fields.filter(
-    (f) => ["status", "brand", "category"].includes(f.key) || isCustom(f.key) && !f.wide
-  );
+  const editable = batchFields(s);
   const bar = root.createEl("div", { cls: "pl-sheet-tools" });
   const count = bar.createEl("span");
-  const status = bar.createEl("span", { cls: "pl-edit-status", text: "\u53CC\u51FB\u7F16\u8F91 \xB7 Enter \u4FDD\u5B58 \xB7 Esc \u53D6\u6D88", attr: { role: "status" } });
+  const status = bar.createEl("span", {
+    cls: "pl-edit-status",
+    text: "\u53CC\u51FB\u7F16\u8F91 \xB7 Enter \u4FDD\u5B58 \xB7 Esc \u53D6\u6D88",
+    attr: { role: "status" }
+  });
   const copy = bar.createEl("button", { cls: "pl-btn" });
   const batch = bar.createEl("button", { cls: "pl-btn", text: "\u6279\u91CF\u4FEE\u6539" });
   const pager = bar.createEl("div", { cls: "pl-sheet-page pl-flex" });
@@ -4750,11 +5094,11 @@ function renderTable(root, products, app, repo, actions) {
   const header = table.createEl("thead").createEl("tr");
   const master = header.createEl("th").createEl("input", { type: "checkbox", attr: { "aria-label": "\u5168\u9009\u5F53\u524D\u7ED3\u679C\u4E2D\u7684\u4EA7\u54C1" } });
   const body = table.createEl("tbody");
-  const editor = createGridEditor(table, repo, s, status);
+  const editor = createGridEditor(table, repo, s, status, turnPage);
   const keys = ["name", ...visibleFields2.map((f) => f.key), "warning", "missing"];
   const selected2 = /* @__PURE__ */ new Set();
   let visible = /* @__PURE__ */ new Set(), matches = [];
-  let page = 0, sorted = keys.indexOf((_d = (_c = actions.sort) == null ? void 0 : _c.key) != null ? _d : ""), direction = ((_e = actions.sort) == null ? void 0 : _e.desc) ? -1 : 1;
+  let page = (_d = (_c = actions.position) == null ? void 0 : _c.page) != null ? _d : 0, sorted = keys.indexOf((_f = (_e = actions.sort) == null ? void 0 : _e.key) != null ? _f : ""), direction = ((_g = actions.sort) == null ? void 0 : _g.desc) ? -1 : 1;
   const pageSize = 200;
   const cache = /* @__PURE__ */ new WeakMap();
   function productRows(p) {
@@ -4805,6 +5149,7 @@ function renderTable(root, products, app, repo, actions) {
     sync();
   };
   copy.onclick = async () => {
+    if (editor.editing && !await editor.ready()) return;
     const rows = selected2.size ? result.filter((l) => selected2.has(l.product.id)) : result;
     try {
       await navigator.clipboard.writeText(copyText(rows, columns));
@@ -4813,12 +5158,16 @@ function renderTable(root, products, app, repo, actions) {
       new import_obsidian9.Notice("\u526A\u8D34\u677F\u4E0D\u53EF\u7528\uFF0C\u8BF7\u6539\u7528\u5BFC\u51FA\u8868\u683C");
     }
   };
-  batch.onclick = () => editSelected(
-    app,
-    repo,
-    matches.filter((p) => selected2.has(p.id)),
-    editable
-  );
+  batch.onclick = async () => {
+    if (editor.editing && !await editor.ready()) return;
+    editSelected(
+      app,
+      repo,
+      matches.filter((p) => selected2.has(p.id)),
+      editable,
+      s
+    );
+  };
   function updateCell(td, i, value2) {
     if (i === 0) {
       const [name, detail, edit] = Array.from(td.children);
@@ -4827,6 +5176,10 @@ function renderTable(root, products, app, repo, actions) {
       edit.setAttribute("aria-label", "\u7F16\u8F91 " + value2);
     } else {
       td.setText(String(value2 != null ? value2 : "") || "\u2014");
+      td.title = [
+        td.classList.contains("pl-editable") ? "\u53CC\u51FB\u4FEE\u6539" + columns[i] : "",
+        typeof value2 === "string" ? value2 : ""
+      ].filter(Boolean).join(" \xB7 ");
       td.classList.toggle("pl-number", typeof value2 === "number");
       td.classList.toggle("pl-alert", keys[i] === "warning" && !!value2);
     }
@@ -4860,7 +5213,7 @@ function renderTable(root, products, app, repo, actions) {
     mounted.set(line3.key, { line: line3, tr, check: check2 });
     return tr;
   }
-  function paint() {
+  function paint(turning = false) {
     const pages = Math.ceil(result.length / pageSize);
     page = Math.max(0, Math.min(page, pages - 1));
     pager.hidden = pages <= 1;
@@ -4868,6 +5221,18 @@ function renderTable(root, products, app, repo, actions) {
     next.disabled = page + 1 >= pages;
     pageText.setText(page + 1 + " / " + pages);
     const slice = lines.length <= pageSize ? lines : result.slice(page * pageSize, (page + 1) * pageSize);
+    if (turning) {
+      slice.forEach((data, i) => {
+        const tr = body.rows[i];
+        if (!tr) return;
+        const item = mounted.get(tr.dataset.rowKey);
+        const old = item.line;
+        if (old.template !== data.template || !!old.sku !== !!data.sku || !!old.row !== !!data.row) return;
+        mounted.delete(old.key);
+        tr.dataset.rowKey = data.key;
+        mounted.set(data.key, item);
+      });
+    }
     const keep = new Set(slice.map((l) => l.key));
     let arrange = false;
     for (const [k, item] of mounted)
@@ -4885,7 +5250,7 @@ function renderTable(root, products, app, repo, actions) {
         arrange = true;
       } else {
         tr = item.tr;
-        if (item.line.product !== data.product) {
+        if (item.line.product !== data.product || item.line.key !== data.key) {
           const old = item.line.cells;
           Object.assign(item.line, data);
           if (old[0] !== data.cells[0]) item.check.setAttribute("aria-label", "\u9009\u62E9\u4EA7\u54C1 " + data.product.name);
@@ -4895,10 +5260,12 @@ function renderTable(root, products, app, repo, actions) {
         }
       }
       tr.hidden = !visible.has(data.product.id);
+      tr.classList.toggle("pl-product-start", i > 0 && slice[i - 1].product !== data.product);
       if (body.rows[i] !== tr) body.insertBefore(tr, (_a2 = body.rows[i]) != null ? _a2 : null);
     });
     bar.hidden = wrap.hidden = !matches.length;
     if (arrange) arrangeColumns();
+    else if (turning) arrangeColumns.offsets();
     sync();
     editor.sync();
   }
@@ -4917,8 +5284,9 @@ function renderTable(root, products, app, repo, actions) {
     const th = header.createEl("th");
     th.dataset.field = keys[i];
     if (sorted === i) th.setAttribute("aria-sort", direction === 1 ? "ascending" : "descending");
-    th.createEl("button", { text: label }).onclick = () => {
+    th.createEl("button", { text: label }).onclick = async () => {
       var _a2;
+      if (editor.editing && !await editor.ready()) return;
       direction = sorted === i ? -direction : 1;
       sorted = i;
       (_a2 = header.querySelector("[aria-sort]")) == null ? void 0 : _a2.removeAttribute("aria-sort");
@@ -4938,22 +5306,29 @@ function renderTable(root, products, app, repo, actions) {
       if (!await repo.saveLayout("table", layout)) new import_obsidian9.Notice("\u8868\u683C\u5E03\u5C40\u4FDD\u5B58\u5931\u8D25");
     }
   );
-  prev.onclick = () => {
-    page--;
-    paint();
-    wrap.scrollTop = 0;
+  function turnPage(delta) {
+    if (page + delta < 0 || (page + delta) * pageSize >= result.length) return false;
+    page += delta;
+    paint(true);
+    wrap.scrollTop = delta > 0 ? 0 : wrap.scrollHeight;
+    return true;
+  }
+  prev.onclick = async () => {
+    if (await editor.ready()) turnPage(-1);
   };
-  next.onclick = () => {
-    page++;
-    paint();
-    wrap.scrollTop = 0;
+  next.onclick = async () => {
+    if (await editor.ready()) turnPage(1);
   };
   let source;
   function refresh(filtered) {
     var _a2, _b2;
+    const restore = !source && actions.position;
     const all = source ? repo.data.products : products;
     const changed = all !== source;
-    if (!changed && filtered.length !== matches.length) page = 0;
+    if (!changed && (filtered.length !== matches.length || filtered.some((p, i) => p.id !== matches[i].id))) {
+      page = 0;
+      wrap.scrollTop = 0;
+    }
     if (changed) {
       source = all;
       lines = all.flatMap(productRows);
@@ -4974,48 +5349,122 @@ function renderTable(root, products, app, repo, actions) {
       if (at >= 0) page = Math.floor(at / pageSize);
     }
     paint();
+    if (restore) wrap.scrollTo(restore.left, restore.top);
   }
-  return Object.assign(refresh, { dispose: () => editor.dispose() });
+  return Object.assign(refresh, {
+    position: () => ({ page, top: wrap.scrollTop, left: wrap.scrollLeft }),
+    dispose: editor.dispose,
+    ready: editor.ready,
+    editing: () => editor.editing
+  });
 }
-function editSelected(app, repo, products, fields) {
+function editSelected(app, repo, products, fields, s) {
   const modal = new DraftModal(app, repo);
   modal.contentEl.addClass("pl-batch");
   modal.titleEl.setText("\u6279\u91CF\u4FEE\u6539 \xB7 " + products.length + " \u4EF6\u4EA7\u54C1");
   const box = modal.contentEl;
   const field = box.createEl("select", { attr: { "aria-label": "\u8981\u4FEE\u6539\u7684\u5B57\u6BB5" } });
-  for (const { key, label } of fields) {
-    field.createEl("option", { text: label, value: key });
+  for (const f of fields) {
+    const title = { product: "\u4EA7\u54C1", sku: "SKU", row: "\u4EF7\u683C\u6863" }[scope(f)];
+    field.createEl("option", {
+      text: title + " \xB7 " + f.label + ("scope" in f && unit(f) ? " (" + unit(f) + ")" : ""),
+      value: f.key
+    });
   }
-  const input2 = box.createEl("input", { type: "text", attr: { placeholder: "\u8F93\u5165\u65B0\u503C", "aria-label": "\u65B0\u503C" } });
+  const mode2 = box.createEl("select", { attr: { "aria-label": "\u4FEE\u6539\u65B9\u5F0F" } });
+  for (const [value2, text] of [
+    ["replace", "\u66FF\u6362\u539F\u503C"],
+    ["fill", "\u4EC5\u586B\u7A7A\u767D"],
+    ["clear", "\u6E05\u7A7A\u5B57\u6BB5"]
+  ])
+    mode2.createEl("option", { value: value2, text });
+  const qty = box.createEl("select", { attr: { "aria-label": "\u6307\u5B9A\u4EF6\u6570" } });
+  qty.createEl("option", { value: "", text: "\u8BF7\u9009\u62E9\u4EF6\u6570" });
+  const quantities2 = new Set(products.flatMap((p) => p.skus.flatMap((s2) => s2.rows.map((r) => r.qty))));
+  for (const n of [...quantities2].sort((a, b) => a - b))
+    qty.createEl("option", { text: n + " \u4EF6 \xB7 \u5168\u90E8\u5339\u914D\u6863\u4F4D", value: String(n) });
+  const host = box.createEl("div");
+  let input2;
+  const summary = box.createEl("div", { attr: { role: "status" } });
   const preview = box.createEl("div", { cls: "pl-batch-preview" });
   box.createEl("p", {
     cls: "pl-hint",
-    text: "\u53EA\u66F4\u65B0\u9884\u89C8\u4E2D\u7684\u4EA7\u54C1\u3002\u5199\u5165\u524D\u4F1A\u8986\u76D6\u63D2\u4EF6\u76EE\u5F55\u4E2D\u7684 before-batch.json \u5907\u4EFD\u3002"
+    text: "\u4EC5\u4FEE\u6539\u5339\u914D\u7684\u73B0\u6709\u8BB0\u5F55\uFF0C\u8DF3\u8FC7\u6A21\u677F\u9690\u85CF\u5B57\u6BB5\u3002\u4FDD\u5B58\u524D\u5C06\u8986\u76D6\u63D2\u4EF6\u76EE\u5F55\u4E2D\u7684 before-batch.json \u5907\u4EFD\u3002"
   });
   const save = box.createEl("button", { cls: "pl-btn pl-btn-primary" });
-  const changes = () => products.filter((p) => p[field.value] !== input2.value.trim());
+  const request = () => ({
+    key: field.value,
+    mode: mode2.value,
+    value: input2.value,
+    qty: Number(qty.value)
+  });
+  let pending;
   const update = () => {
+    pending = void 0;
+    const f = fields[field.selectedIndex];
+    host.hidden = mode2.value === "clear";
+    qty.hidden = scope(f) !== "row";
     preview.empty();
-    const changed = changes();
-    for (const p of changed) {
-      preview.createEl("div", {
-        text: p.name + " \xB7 " + (p[field.value] || "\u672A\u586B") + " \u2192 " + (input2.value.trim() || "\u2026")
-      });
+    save.disabled = true;
+    save.setText(mode2.value === "clear" ? "\u786E\u8BA4\u6E05\u7A7A" : "\u786E\u8BA4\u4FEE\u6539");
+    try {
+      const { changes, affected, rows, skipped, after, duplicate } = planBatch(
+        s,
+        products,
+        request(),
+        repo.data.products
+      );
+      summary.setText(
+        affected.size + " \u4EF6\u4EA7\u54C1 \xB7 " + changes.length + " \u5904\u4FEE\u6539 \xB7 \u5F71\u54CD " + rows + " \u884C" + (skipped ? " \xB7 \u6A21\u677F\u9690\u85CF\u8DF3\u8FC7 " + skipped + " \u4EF6" : "") + (duplicate ? " \xB7 \u5B58\u5728\u91CD\u590D\u503C" : "")
+      );
+      const suffix = "scope" in f ? unit(f) : "";
+      for (const { path, before } of changes.slice(0, 100)) {
+        const old = before == null || before === "" ? "\u672A\u586B" : String(before) + suffix;
+        preview.createEl("div", {
+          text: path + " \xB7 " + old + " \u2192 " + (mode2.value === "clear" ? "\u6E05\u7A7A" : String(after) + suffix)
+        });
+      }
+      if (changes.length > 100)
+        preview.createEl("div", { text: "\u4EC5\u5C55\u793A\u524D 100 \u5904\uFF0C\u63D0\u4EA4\u5C06\u4FEE\u6539\u5168\u90E8 " + changes.length + " \u5904" });
+      if (changes.length) pending = { edit: request(), count: changes.length, duplicate };
+      save.disabled = !changes.length;
+      save.setText((mode2.value === "clear" ? "\u786E\u8BA4\u6E05\u7A7A " : "\u786E\u8BA4\u4FEE\u6539 ") + affected.size + " \u4EF6\u4EA7\u54C1");
+    } catch (error) {
+      summary.setText(error instanceof Error ? error.message : "\u8F93\u5165\u6709\u8BEF");
     }
-    save.disabled = !input2.value.trim() || !changed.length;
-    save.setText("\u786E\u8BA4\u4FEE\u6539 " + changed.length + " \u4EF6\u4EA7\u54C1");
   };
-  input2.oninput = field.onchange = update;
-  update();
+  const selectField = () => {
+    const f = fields[field.selectedIndex];
+    mode2.value = "replace";
+    qty.value = "";
+    host.empty();
+    input2 = host.createEl("input", { type: "text", attr: { "aria-label": "\u65B0\u503C" } });
+    if ("scope" in f) {
+      if (f.kind !== "text") input2.inputMode = "decimal";
+    } else attributeInput(host, input2, f);
+    input2.placeholder || (input2.placeholder = "\u8F93\u5165" + f.label);
+    input2.oninput = update;
+    update();
+  };
+  field.onchange = selectField;
+  mode2.onchange = qty.onchange = update;
+  selectField();
   save.onclick = async () => {
-    if (box.inert) return;
+    if (box.inert || save.disabled || !pending) return;
+    const { duplicate, edit, count } = pending;
+    if (duplicate && !confirm("\u6709\u91CD\u590D\u503C\uFF0C\u7EE7\u7EED\u4FDD\u5B58\uFF1F")) return;
+    if (edit.mode === "clear" && !confirm("\u5C06\u6E05\u7A7A\u300C" + fields[field.selectedIndex].label + "\u300D\u5171 " + count + " \u5904\u3002\u786E\u8BA4\u7EE7\u7EED\uFF1F"))
+      return;
     box.inert = true;
-    const ok = await repo.updateSelected(changes(), field.value, input2.value);
+    const ok = await repo.applyBatch(products, edit, s, duplicate);
     box.inert = false;
     if (ok) {
       modal.close();
       new import_obsidian9.Notice("\u6279\u91CF\u4FEE\u6539\u5DF2\u4FDD\u5B58");
-    } else new import_obsidian9.Notice("\u6279\u91CF\u4FEE\u6539\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u5907\u4EFD\u6743\u9650\u53CA\u6570\u636E\u662F\u5426\u5DF2\u53D8\u66F4");
+    } else
+      new import_obsidian9.Notice(
+        repo.lastError instanceof Error ? repo.lastError.message : "\u6279\u91CF\u4FEE\u6539\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u5907\u4EFD\u6743\u9650\u53CA\u6570\u636E\u662F\u5426\u5DF2\u53D8\u66F4"
+      );
   };
   modal.open();
 }
@@ -5084,7 +5533,7 @@ function exportPanel(app, repo, filtered, picked, order, single) {
     return JSON.stringify([x.quantities, x.byQty, x.hideEmpty, x.filename]);
   }
   let scope2 = single ? "single" : picked.size ? "picked" : "current";
-  let sort = "current", editing = false, stopped = false, stale = false, review = false;
+  let sort = "current", editing = false, stopped = false, stale = false, review2 = false;
   const omitted = /* @__PURE__ */ new Set();
   const ranked = new Map(order.map((id, i) => [id, i]));
   const unsubscribe = repo.subscribe(() => {
@@ -5100,7 +5549,7 @@ function exportPanel(app, repo, filtered, picked, order, single) {
       cfg = (_a2 = s.config.exports) != null ? _a2 : defaults(s);
       omitted.clear();
       stale = false;
-      review = true;
+      review2 = true;
       draw();
     });
   });
@@ -5240,7 +5689,7 @@ function exportPanel(app, repo, filtered, picked, order, single) {
             result.missing.length ? "\u5DF2\u8DF3\u8FC7\u505C\u7528\u6216\u5931\u6548\u5B57\u6BB5 " + result.missing.join("\u3001") : "",
             !result.identified ? "\u672A\u9009\u62E9\u4EA7\u54C1\u6216\u89C4\u683C\u8BC6\u522B\u5B57\u6BB5" : "",
             result.headers.length > 16384 || result.rows >= 1048576 ? "\u8D85\u8FC7\u5E38\u7528\u8868\u683C\u5BB9\u91CF\uFF0C\u6253\u5F00\u65F6\u53EF\u80FD\u622A\u65AD" : result.headers.length > 200 ? "\u5217\u6570\u8F83\u591A\uFF0C\u5EFA\u8BAE\u5148\u9884\u89C8" : "",
-            review ? "\u6570\u636E\u5DF2\u66F4\u65B0\uFF0C\u8BF7\u5148\u9884\u89C8" : ""
+            review2 ? "\u6570\u636E\u5DF2\u66F4\u65B0\uFF0C\u8BF7\u5148\u9884\u89C8" : ""
           ].filter(Boolean).join("\n")
         );
       } catch (err) {
@@ -5248,7 +5697,7 @@ function exportPanel(app, repo, filtered, picked, order, single) {
         info.setText(String(err));
       }
       preview.disabled = !result;
-      start.disabled = !result || review;
+      start.disabled = !result || review2;
     }
     options(area, t, products, update);
     if (editing) {
@@ -5258,12 +5707,18 @@ function exportPanel(app, repo, filtered, picked, order, single) {
     update();
   }
   function summary(m, n) {
-    return n + " \u4EF6\u4EA7\u54C1 \xB7 " + m.skus + " \u4E2A\u89C4\u683C \xB7 " + m.rows + " \u884C \xB7 " + m.headers.length + " \u5217";
+    const range2 = { single: "\u5F53\u524D\u4EA7\u54C1", all: "\u5168\u90E8\u4EA7\u54C1", current: "\u5F53\u524D\u7B5B\u9009", picked: "\u5DF2\u9009\u4EA7\u54C1" }[scope2];
+    return [
+      range2,
+      n + " \u4EF6\u4EA7\u54C1 \xB7 " + m.skus + " \u4E2A\u89C4\u683C \xB7 " + m.rows + " \u884C \xB7 " + m.headers.length + " \u5217",
+      m.noSku ? m.noSku + " \u4EF6\u4EA7\u54C1\u65E0\u89C4\u683C\uFF0C\u4FDD\u7559\u4EA7\u54C1\u884C" : "",
+      m.numbered ? "\u540C\u4EF6\u6570\u540C\u7EF4\u5EA6\u7684\u91CD\u590D\u6863\u6309\u5F55\u5165\u987A\u5E8F\u7F16\u53F7 #1\u3001#2\u2026" : ""
+    ].filter(Boolean).join(" \xB7 ");
   }
   function show(m, file, n) {
     root.empty();
     modal.titleEl.setText("\u5BFC\u51FA\u9884\u89C8");
-    review = false;
+    review2 = false;
     const wrap = root.createEl("div", { cls: "pl-x-scroll" }), table = wrap.createEl("table");
     const top = table.createEl("thead").createEl("tr");
     for (const text of m.headers) top.createEl("th", { text, attr: { title: text } });
@@ -5419,7 +5874,7 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
         }
         const table = body.createEl("table", { cls: "pl-detail-table" });
         let group2 = "";
-        rows.forEach(({ key, label }) => {
+        rows.forEach(({ key, label, format: format2 }) => {
           var _a, _b, _c;
           const next = (_c = (_b = (_a = this.template) == null ? void 0 : _a.rules[key]) == null ? void 0 : _b.group) != null ? _c : "";
           if (next !== group2) {
@@ -5428,7 +5883,15 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
           }
           const tr = table.createEl("tr");
           tr.createEl("td", { cls: "pl-detail-key", text: label });
-          tr.createEl("td", { cls: "pl-detail-val", text: p[key] });
+          const val = tr.createEl("td", { cls: "pl-detail-val", text: p[key] });
+          if (format2 === "image" && p[key]) {
+            const file = this.app.vault.getAbstractFileByPath(p[key]);
+            if (file instanceof import_obsidian11.TFile && IMAGE_EXT.includes(file.extension.toLowerCase()))
+              val.createEl("img", {
+                cls: "pl-attr-image",
+                attr: { src: this.app.vault.adapter.getResourcePath(file.path), alt: label, loading: "lazy" }
+              });
+          }
         });
       });
     this.section("\u56FE\u7247\u4E0E\u89C6\u9891", (body) => {
@@ -5588,7 +6051,10 @@ var SkuEditor = class {
     (_b = (_a = this.config.layouts).tier) != null ? _b : _a.tier = {};
     this.config.layouts.tier = clone(this.config.layouts.tier);
     this.blank = root.createEl("div", { cls: "pl-sku-blank", text: "\u6682\u65E0 SKU\uFF0C\u53EF\u4EE5\u76F4\u63A5\u4FDD\u5B58\u4EA7\u54C1\u3002" });
-    const layout = root.createEl("div", { cls: "pl-sku-layout" });
+    this.section = root.createEl("details");
+    this.section.open = true;
+    this.count = this.section.createEl("summary");
+    const layout = this.section.createEl("div", { cls: "pl-sku-layout" });
     this.nav = layout.createEl("nav", { cls: "pl-sku-nav", attr: { "aria-label": "\u9009\u62E9 SKU" } });
     this.main = layout.createEl("div", { cls: "pl-sku-main" });
     this.refresh(skus[0]);
@@ -5637,6 +6103,7 @@ var SkuEditor = class {
     const s = this.skus.find((s2) => s2 === record || s2.rows.some((r) => r === record));
     if (!s) return;
     this.showAll = true;
+    this.section.open = true;
     this.active = s;
     this.resetPanels();
     const panel = this.panels.get(s);
@@ -5667,6 +6134,9 @@ var SkuEditor = class {
   check(parent) {
     const invalid = parent.querySelector("input:invalid");
     if (!invalid) return true;
+    this.section.open = true;
+    const group2 = invalid.closest("details");
+    if (group2) group2.open = true;
     invalid.focus();
     invalid.reportValidity();
     return false;
@@ -5681,7 +6151,8 @@ var SkuEditor = class {
     this.nav.empty();
     this.links.clear();
     this.blank.hidden = !!selected2;
-    this.nav.parentElement.hidden = !selected2;
+    this.section.hidden = !selected2;
+    this.count.setText("\u89C4\u683C\u4E0E\u4EF7\u683C\u6863 \xB7 " + this.skus.length + " \u4E2A SKU");
     for (const sku of this.skus) {
       const button2 = this.nav.createEl("button");
       button2.onclick = () => this.select(sku);
@@ -5718,6 +6189,7 @@ var SkuEditor = class {
     }
     this.active = sku;
     if (!sku) return;
+    this.section.open = true;
     const button2 = this.links.get(sku);
     button2.setAttribute("aria-current", "true");
     if (this.panels.size && (this.nav.scrollWidth > this.nav.clientWidth || this.nav.scrollHeight > this.nav.clientHeight)) {
@@ -5725,6 +6197,30 @@ var SkuEditor = class {
     }
     if (!this.panels.has(sku)) this.render(sku);
     this.panels.get(sku).hidden = false;
+  }
+  fillOtherSkus(source) {
+    var _a;
+    if (!this.validate()) return;
+    const additions = /* @__PURE__ */ new Map();
+    let total = 0;
+    for (const target2 of this.skus) {
+      if (target2 === source) continue;
+      const missing = missingQuantities(source, target2);
+      if (missing.length) additions.set(target2, missing);
+      total += missing.length;
+      if (total > 2e3) return void new import_obsidian12.Notice("\u4E00\u6B21\u6700\u591A\u8865\u9F50 2000 \u6863");
+    }
+    if (!total) return void new import_obsidian12.Notice("\u5176\u4ED6 SKU \u5DF2\u5305\u542B\u8FD9\u4E9B\u4EF6\u6570\u548C\u6863\u6570");
+    if (!confirm(
+      "\u4E3A " + additions.size + " \u4E2A SKU \u8865\u9F50 " + total + " \u6863\uFF1F\u4EC5\u6309\u4EF6\u6570\u548C\u91CD\u590D\u6B21\u6570\u8FFD\u52A0\uFF0C\u4EF7\u683C\u548C\u5176\u4ED6\u5B57\u6BB5\u7559\u7A7A\uFF0C\u5DF2\u6709\u6863\u4F4D\u4FDD\u7559\u3002\u4FDD\u5B58\u4EA7\u54C1\u540E\u751F\u6548\u3002"
+    ))
+      return;
+    for (const [target2, quantities2] of additions) {
+      for (const qty of quantities2) target2.rows.push({ ...emptyRow(), qty });
+      (_a = this.panels.get(target2)) == null ? void 0 : _a.remove();
+      this.panels.delete(target2);
+      this.label(target2);
+    }
   }
   render(sku) {
     var _a;
@@ -5734,6 +6230,9 @@ var SkuEditor = class {
     bar.createEl("strong", { text: "\u89C4\u683C\u8D44\u6599" });
     bar.createEl("button", { text: "\u590D\u5236 SKU", attr: { title: "\u8FDE\u540C\u7F16\u7801\u3001\u6761\u5F62\u7801\u548C\u6240\u6709\u4EF7\u683C\u6863\u590D\u5236" } }).onclick = () => {
       if (this.check(panel)) this.insert(copySku(sku), this.skus.indexOf(sku) + 1);
+    };
+    bar.createEl("button", { text: "\u4EC5\u590D\u5236\u4EF6\u6570", attr: { title: "\u65B0\u589E\u7A7A\u767D SKU\uFF0C\u4EC5\u4FDD\u7559\u4EF6\u6570\u548C\u6863\u6570" } }).onclick = () => {
+      if (this.check(panel)) this.insert(copyQuantities(sku), this.skus.indexOf(sku) + 1);
     };
     bar.createEl("button", { cls: "pl-btn-danger", text: "\u5220\u9664 SKU" }).onclick = () => {
       const modal = new import_obsidian12.Modal(this.app);
@@ -5767,6 +6266,7 @@ var SkuEditor = class {
     }
     const tools = panel.createEl("div", { cls: "pl-sku-bar" });
     tools.createEl("strong", { text: "\u4EF7\u683C\u6863" });
+    tools.createEl("button", { text: "\u8865\u9F50\u5176\u4ED6 SKU \u4EF6\u6570" }).onclick = () => this.fillOtherSkus(sku);
     tools.createEl("button", { text: this.config.compact ? "\u5B8C\u6574\u6A21\u5F0F" : "\u7B80\u6D01\u6A21\u5F0F" }).onclick = () => {
       if (!this.validate()) return;
       this.showAll = false;
@@ -6283,6 +6783,19 @@ var ProductEditorModal = class extends DraftModal {
     });
   }
   // ---------- 保存 / 取消生命周期 ----------
+  focusIssue(key, skuId, index) {
+    var _a;
+    if (skuId) {
+      const sku = this.draft.skus.find((x) => x.id === skuId);
+      const record = index === void 0 ? sku : sku == null ? void 0 : sku.rows[index];
+      if (record) (_a = this.skuEditor) == null ? void 0 : _a.focusField(record, key);
+      return;
+    }
+    const input2 = this.attrs.querySelector('[data-field="' + key + '"]');
+    const box = input2 == null ? void 0 : input2.closest("details");
+    if (box) box.open = true;
+    input2 == null ? void 0 : input2.focus();
+  }
   focusTier(skuId, index, key) {
     var _a;
     const sku = this.draft.skus.find((s) => s.id === skuId);
@@ -6473,32 +6986,27 @@ var ProductEditorModal = class extends DraftModal {
     this.buildTiers();
   }
   checkRules() {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     const warnings = /* @__PURE__ */ new Set();
     const old = this.original;
     const records = (p, f) => scope(f) === "product" ? [p] : scope(f) === "sku" ? p.skus : p.skus.flatMap((s) => s.rows);
     for (const f of [...this.fields, ...(_a = this.skuFields) != null ? _a : []]) {
-      const rule = this.template.rules[f.key];
-      if (!rule) continue;
+      const rule = (_b = this.template.rules[f.key]) != null ? _b : {};
+      if (!this.template.rules[f.key] && !("format" in f && f.format)) continue;
       const previous = old ? records(old, f) : [];
       const used = new Set(
-        rule.duplicate ? (_b = this.repo) == null ? void 0 : _b.data.products.filter((p) => p.id !== this.draft.id).flatMap((p) => records(p, f).map((o) => valueOf(o, f))) : []
+        rule.duplicate ? (_c = this.repo) == null ? void 0 : _c.data.products.filter((p) => p.id !== this.draft.id).flatMap((p) => records(p, f).map((o) => valueOf(o, f))) : []
       );
       for (const [i, o] of records(this.draft, f).entries()) {
         const v = valueOf(o, f);
-        const err = ruleError(v, rule);
+        const err = ruleError(v, rule, f);
         const label = f.label + ("scope" in f ? "\uFF08\u7B2C " + (i + 1) + " \u9879\uFF09" : "");
         if (err) {
           if (previous[i] && v === valueOf(previous[i], f)) warnings.add(label + " " + err + "\uFF08\u65E7\u503C\uFF09");
           else {
             new import_obsidian13.Notice(label + " " + err);
-            if ("scope" in f) (_c = this.skuEditor) == null ? void 0 : _c.focusField(o, f.key);
-            else {
-              const input2 = this.attrs.querySelector('[data-field="' + f.key + '"]');
-              const box = input2 == null ? void 0 : input2.closest("details");
-              if (box) box.open = true;
-              input2 == null ? void 0 : input2.focus();
-            }
+            if ("scope" in f) (_d = this.skuEditor) == null ? void 0 : _d.focusField(o, f.key);
+            else this.focusIssue(f.key);
             return false;
           }
         }
@@ -6512,11 +7020,14 @@ var ProductEditorModal = class extends DraftModal {
   }
   gridField(grid, meta) {
     var _a, _b;
-    const cell2 = grid.createEl("label", { cls: "pl-grid-field" + (meta.wide ? " is-wide" : "") });
+    const cell2 = grid.createEl(meta.format ? "div" : "label", {
+      cls: "pl-grid-field" + (meta.wide ? " is-wide" : "")
+    });
     cell2.createEl("span", { cls: "pl-field-label", text: meta.label });
     const input2 = meta.wide ? cell2.createEl("textarea", { cls: "pl-textarea", attr: { rows: "2" } }) : cell2.createEl("input", { type: "text" });
     const r = this.template.rules[meta.key];
     input2.dataset.field = meta.key;
+    input2.setAttribute("aria-label", meta.label);
     input2.placeholder = (r == null ? void 0 : r.hint) || "\u624B\u52A8\u586B\u5199";
     if (r == null ? void 0 : r.required) (_a = cell2.firstElementChild) == null ? void 0 : _a.append(" *");
     if (r == null ? void 0 : r.required) input2.setAttribute("aria-required", "true");
@@ -6527,6 +7038,16 @@ var ProductEditorModal = class extends DraftModal {
           this.switchTemplate();
       };
     input2.value = (_b = this.draft[meta.key]) != null ? _b : "";
+    attributeInput(cell2, input2, meta);
+    if (meta.format === "image")
+      button(
+        cell2,
+        "\u9009\u62E9\u4ED3\u5E93\u56FE\u7247",
+        () => new MediaPickerModal(this.app, IMAGE_EXT, (path) => {
+          input2.value = path;
+          input2.dispatchEvent(new Event("input", { bubbles: true }));
+        }).open()
+      );
     input2.addEventListener("input", () => {
       this.draft[meta.key] = input2.value;
     });
@@ -6676,7 +7197,8 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
         this.grid.empty();
       }
       this.renderStage();
-      if (prev) (_c = this.grid.querySelector(".pl-sheet-scroll")) == null ? void 0 : _c.scrollTo(prev.scrollLeft, prev.scrollTop);
+      if (prev)
+        (_c = this.grid.querySelector(".pl-sheet-scroll")) == null ? void 0 : _c.scrollTo(prev.scrollLeft, prev.scrollTop);
       (_d = this.panel) == null ? void 0 : _d.refresh(this.groups, this.filter, this.matched);
     }
   }
@@ -6845,9 +7367,12 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       });
       (0, import_obsidian14.setIcon)(b.createEl("span", { cls: "pl-mode-icon" }), m.icon);
       b.createEl("span", { cls: "pl-mode-label", text: m.label });
-      b.addEventListener("click", () => {
-        var _a, _b;
+      b.addEventListener("click", async () => {
+        var _a, _b, _c;
         if (this.viewMode === m.key) return;
+        if (((_a = this.table) == null ? void 0 : _a.editing()) && !await this.table.ready()) return;
+        if (this.table)
+          this.tablePosition = { ...this.table.position(), filter: JSON.stringify([this.query, this.filter]) };
         const rebuild = this.viewMode === "table" || m.key === "table";
         this.viewMode = m.key;
         void this.plugin.repository.setViewMode(m.key);
@@ -6862,10 +7387,10 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
           if (customCards) this.clearCards();
           prices.hidden = m.key === "table";
           this.disposeTable();
-          (_a = this.grid) == null ? void 0 : _a.empty();
+          (_b = this.grid) == null ? void 0 : _b.empty();
           this.renderStage();
         } else {
-          (_b = this.grid) == null ? void 0 : _b.setAttribute("data-mode", m.key);
+          (_c = this.grid) == null ? void 0 : _c.setAttribute("data-mode", m.key);
           this.syncPriceModes();
         }
       });
@@ -6933,23 +7458,25 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
         }
       );
   }
-  applyView(v) {
-    var _a, _b, _c, _d, _e, _f;
-    this.activeView = (_a = v == null ? void 0 : v.id) != null ? _a : "";
+  async applyView(v) {
+    var _a, _b, _c, _d, _e, _f, _g;
+    if (((_a = this.table) == null ? void 0 : _a.editing()) && !await this.table.ready()) return;
+    this.tablePosition = void 0;
+    this.activeView = (_b = v == null ? void 0 : v.id) != null ? _b : "";
     this.tableSort = v == null ? void 0 : v.sort;
-    this.query = this.search.value = (_b = v == null ? void 0 : v.query) != null ? _b : "";
+    this.query = this.search.value = (_c = v == null ? void 0 : v.query) != null ? _c : "";
     this.filter = v ? clone(v.filter) : emptyFilter();
-    this.overrides = clone((_c = v == null ? void 0 : v.prices) != null ? _c : {});
+    this.overrides = clone((_d = v == null ? void 0 : v.prices) != null ? _d : {});
     this.local.clear();
     this.clearCards();
     this.disposeTable();
-    (_d = this.grid) == null ? void 0 : _d.empty();
+    (_e = this.grid) == null ? void 0 : _e.empty();
     if (v && this.viewMode !== v.mode)
-      (_e = this.contentEl.querySelectorAll(".pl-mode-btn")[VIEW_MODES.indexOf(v.mode)]) == null ? void 0 : _e.click();
+      (_f = this.contentEl.querySelectorAll(".pl-mode-btn")[VIEW_MODES.indexOf(v.mode)]) == null ? void 0 : _f.click();
     this.drawViews();
     this.renderStage();
     if (v)
-      (_f = this.viewsBar.querySelector("[aria-pressed=true]")) == null ? void 0 : _f.scrollIntoView({ block: "nearest", inline: "nearest" });
+      (_g = this.viewsBar.querySelector("[aria-pressed=true]")) == null ? void 0 : _g.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   manageView(view) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
@@ -7108,8 +7635,50 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       product == null ? void 0 : product.id
     );
   }
+  reviewData() {
+    const repo = this.plugin.repository;
+    const modal = new import_obsidian14.Modal(this.app);
+    modal.titleEl.setText("\u5168\u5E93\u89C4\u5219\u6838\u5BF9");
+    const draw = () => {
+      const root = modal.contentEl;
+      root.empty();
+      const issues = review(repo.data.products, setup(repo.data));
+      root.createEl("p", {
+        text: issues.length ? new Set(issues.map((x) => x.product.id)).size + " \u4EF6\u4EA7\u54C1 \xB7 " + issues.length + " \u9879\u5F85\u6838\u5BF9" : "\u672A\u53D1\u73B0\u8FDD\u53CD\u5F53\u524D\u6A21\u677F\u89C4\u5219\u7684\u8D44\u6599\u3002"
+      });
+      root.createEl("small", { text: "\u68C0\u67E5\u5DF2\u8BBE\u7F6E\u7684\u5FC5\u586B\u3001\u6570\u503C\u8303\u56F4\u4E0E\u91CD\u590D\u63D0\u9192\u3002\u91CD\u590D\u503C\u5141\u8BB8\u4FDD\u7559\u3002" });
+      let end = 0;
+      const more = button(root, "\u663E\u793A\u66F4\u591A", () => append());
+      const append = () => {
+        const page = issues.slice(end, end + 50);
+        for (const x of page) {
+          const item = button(
+            root,
+            [x.product.name, x.label, x.reason].join(" \xB7 "),
+            () => {
+              modal.close();
+              const editor = this.openEditor(x.product);
+              editor == null ? void 0 : editor.focusIssue(x.key, x.skuId, x.index);
+            },
+            "pl-review-item"
+          );
+          more.before(item);
+        }
+        end += page.length;
+        more.hidden = end >= issues.length;
+      };
+      append();
+    };
+    const unsubscribe = repo.subscribe(draw);
+    modal.onClose = unsubscribe;
+    modal.open();
+    draw();
+  }
   showMoreMenu(evt) {
     const menu = new import_obsidian14.Menu();
+    menu.addItem(
+      (item) => item.setTitle("\u5168\u5E93\u89C4\u5219\u6838\u5BF9").setIcon("list-checks").onClick(() => this.reviewData())
+    );
     menu.addItem(
       (item) => item.setTitle("\u5B8C\u6574 JSON \u5907\u4EFD").setIcon("download").onClick(() => backup(this.app, this.plugin.repository))
     );
@@ -7158,7 +7727,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
     );
   }
   renderStage() {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     if (!this.grid) return;
     this.updateFilterIndicator();
     this.grid.setAttribute("data-mode", this.viewMode);
@@ -7179,6 +7748,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       if (!this.table && products.length) {
         this.tableOrder = [];
         this.table = renderTable(this.grid, all, this.app, this.plugin.repository, {
+          position: ((_c = this.tablePosition) == null ? void 0 : _c.filter) === JSON.stringify([this.query, this.filter]) ? this.tablePosition : void 0,
           selection: () => this.selecting ? this.picked : void 0,
           pick: (p, on) => this.pick(p.id, on),
           sort: this.tableSort,
@@ -7189,10 +7759,11 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
           detail: (p) => this.openDetail(p),
           edit: (p) => this.openEditor(p)
         });
+        this.tablePosition = void 0;
       }
-      (_c = this.table) == null ? void 0 : _c.call(this, products);
+      (_d = this.table) == null ? void 0 : _d.call(this, products);
     } else {
-      const active = (_d = this.settings.config.savedViews) == null ? void 0 : _d.find((x) => x.id === this.activeView);
+      const active = (_e = this.settings.config.savedViews) == null ? void 0 : _e.find((x) => x.id === this.activeView);
       const visible = new Set(products);
       let index = 0;
       for (const product of all) {
@@ -7201,7 +7772,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
           card = this.renderCard(product, active);
           this.cards.set(product, card);
         } else if (!card.parentElement) this.grid.appendChild(card);
-        if (this.grid.children[index] !== card) this.grid.insertBefore(card, (_e = this.grid.children[index]) != null ? _e : null);
+        if (this.grid.children[index] !== card) this.grid.insertBefore(card, (_f = this.grid.children[index]) != null ? _f : null);
         index++;
         const last = card.lastElementChild;
         let box = last instanceof HTMLInputElement && last.classList.contains("pl-x-check") ? last : null;
@@ -7309,7 +7880,10 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       getExternalRefs: () => {
         const refs = [];
         this.plugin.repository.data.products.forEach((p) => {
+          var _a;
           collectProductMediaPaths(p).forEach((x) => refs.push(x));
+          for (const field of (_a = repository.data.fields) != null ? _a : [])
+            if (field.format === "image" && p[field.key]) refs.push(p[field.key]);
         });
         return refs;
       }
@@ -7321,6 +7895,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
         index,
         this.settings.skuFields.some((f) => f.key === key && f.scope === "row") ? key : "qty"
       );
+    return modal;
   }
   async deleteProduct(product) {
     if (!window.confirm(`\u786E\u5B9A\u5220\u9664\u300C${product.name || "\u672A\u547D\u540D\u4EA7\u54C1"}\u300D\u5417\uFF1F`)) return;

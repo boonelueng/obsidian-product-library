@@ -13,10 +13,12 @@ import {
 import type { Repository } from '../storage/repository';
 import { Modal, Notice, type App } from 'obsidian';
 import type { PriceRow, Sku, SkuField } from '../types';
-import { copyRow, copySku, emptyRow, emptySku } from '../domain/product';
+import { copyQuantities, copyRow, copySku, emptyRow, emptySku, missingQuantities } from '../domain/product';
 import { displayValue, enabled, parseValue, priceWarning, SKU_FIELDS, unit, visibleFields } from '../domain/sku';
 
 export class SkuEditor {
+  private section: HTMLDetailsElement;
+  private count: HTMLElement;
   private nav: HTMLElement;
   private main: HTMLElement;
   private blank: HTMLElement;
@@ -45,7 +47,10 @@ export class SkuEditor {
     this.config.layouts.tier ??= {};
     this.config.layouts.tier = clone(this.config.layouts.tier);
     this.blank = root.createEl('div', { cls: 'pl-sku-blank', text: '暂无 SKU，可以直接保存产品。' });
-    const layout = root.createEl('div', { cls: 'pl-sku-layout' });
+    this.section = root.createEl('details');
+    this.section.open = true;
+    this.count = this.section.createEl('summary');
+    const layout = this.section.createEl('div', { cls: 'pl-sku-layout' });
     this.nav = layout.createEl('nav', { cls: 'pl-sku-nav', attr: { 'aria-label': '选择 SKU' } });
     this.main = layout.createEl('div', { cls: 'pl-sku-main' });
     this.refresh(skus[0]);
@@ -99,6 +104,7 @@ export class SkuEditor {
     const s = this.skus.find((s) => s === record || s.rows.some((r) => r === record));
     if (!s) return;
     this.showAll = true;
+    this.section.open = true;
     this.active = s;
     this.resetPanels();
     const panel = this.panels.get(s)!;
@@ -135,6 +141,9 @@ export class SkuEditor {
   private check(parent: HTMLElement) {
     const invalid = parent.querySelector<HTMLInputElement>('input:invalid');
     if (!invalid) return true;
+    this.section.open = true;
+    const group = invalid.closest('details');
+    if (group) group.open = true;
     invalid.focus();
     invalid.reportValidity();
     return false;
@@ -150,7 +159,8 @@ export class SkuEditor {
     this.nav.empty();
     this.links.clear();
     this.blank.hidden = !!selected;
-    this.nav.parentElement!.hidden = !selected;
+    this.section.hidden = !selected;
+    this.count.setText('规格与价格档 · ' + this.skus.length + ' 个 SKU');
     for (const sku of this.skus) {
       const button = this.nav.createEl('button');
       button.onclick = () => this.select(sku);
@@ -191,6 +201,7 @@ export class SkuEditor {
     }
     this.active = sku;
     if (!sku) return;
+    this.section.open = true;
     const button = this.links.get(sku)!;
     button.setAttribute('aria-current', 'true');
     if (
@@ -203,6 +214,36 @@ export class SkuEditor {
     this.panels.get(sku)!.hidden = false;
   }
 
+  private fillOtherSkus(source: Sku) {
+    if (!this.validate()) return;
+    const additions = new Map<Sku, number[]>();
+    let total = 0;
+    for (const target of this.skus) {
+      if (target === source) continue;
+      const missing = missingQuantities(source, target);
+      if (missing.length) additions.set(target, missing);
+      total += missing.length;
+      if (total > 2000) return void new Notice('一次最多补齐 2000 档');
+    }
+    if (!total) return void new Notice('其他 SKU 已包含这些件数和档数');
+    if (
+      !confirm(
+        '为 ' +
+          additions.size +
+          ' 个 SKU 补齐 ' +
+          total +
+          ' 档？仅按件数和重复次数追加，价格和其他字段留空，已有档位保留。保存产品后生效。',
+      )
+    )
+      return;
+    for (const [target, quantities] of additions) {
+      for (const qty of quantities) target.rows.push({ ...emptyRow(), qty });
+      this.panels.get(target)?.remove();
+      this.panels.delete(target);
+      this.label(target);
+    }
+  }
+
   private render(sku: Sku) {
     const panel = this.main.createEl('div');
     this.panels.set(sku, panel);
@@ -211,6 +252,10 @@ export class SkuEditor {
     bar.createEl('button', { text: '复制 SKU', attr: { title: '连同编码、条形码和所有价格档复制' } }).onclick =
       () => {
         if (this.check(panel)) this.insert(copySku(sku), this.skus.indexOf(sku) + 1);
+      };
+    bar.createEl('button', { text: '仅复制件数', attr: { title: '新增空白 SKU，仅保留件数和档数' } }).onclick =
+      () => {
+        if (this.check(panel)) this.insert(copyQuantities(sku), this.skus.indexOf(sku) + 1);
       };
     bar.createEl('button', { cls: 'pl-btn-danger', text: '删除 SKU' }).onclick = () => {
       const modal = new Modal(this.app);
@@ -248,6 +293,7 @@ export class SkuEditor {
     }
     const tools = panel.createEl('div', { cls: 'pl-sku-bar' });
     tools.createEl('strong', { text: '价格档' });
+    tools.createEl('button', { text: '补齐其他 SKU 件数' }).onclick = () => this.fillOtherSkus(sku);
     tools.createEl('button', { text: this.config.compact ? '完整模式' : '简洁模式' }).onclick = () => {
       if (!this.validate()) return;
       this.showAll = false;

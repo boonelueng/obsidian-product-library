@@ -1,7 +1,7 @@
 import { unit } from '../domain/sku';
 import { fresh, simpleLayout, type Template } from '../domain/config';
-import { App, Modal, setIcon } from 'obsidian';
-import { FACES, PRODUCT_TEXT_FIELDS, type ProductField } from '../types';
+import { App, Modal, setIcon, TFile } from 'obsidian';
+import { FACES, IMAGE_EXT, PRODUCT_TEXT_FIELDS, type ProductField } from '../types';
 import type { Product } from '../types';
 import { missingFields, normalizeCurrentProduct } from '../domain/product';
 import { renderPriceSummary } from './price';
@@ -74,7 +74,7 @@ export class ProductDetailModal extends Modal {
         }
         const table = body.createEl('table', { cls: 'pl-detail-table' });
         let group = '';
-        rows.forEach(({ key, label }) => {
+        rows.forEach(({ key, label, format }) => {
           const next = this.template?.rules[key]?.group ?? '';
           if (next !== group) {
             table.createEl('tr').createEl('th', { text: next || '未分组', attr: { colspan: '2' } });
@@ -82,7 +82,15 @@ export class ProductDetailModal extends Modal {
           }
           const tr = table.createEl('tr');
           tr.createEl('td', { cls: 'pl-detail-key', text: label });
-          tr.createEl('td', { cls: 'pl-detail-val', text: p[key] });
+          const val = tr.createEl('td', { cls: 'pl-detail-val', text: p[key] });
+          if (format === 'image' && p[key]) {
+            const file = this.app.vault.getAbstractFileByPath(p[key]!);
+            if (file instanceof TFile && IMAGE_EXT.includes(file.extension.toLowerCase()))
+              val.createEl('img', {
+                cls: 'pl-attr-image',
+                attr: { src: this.app.vault.adapter.getResourcePath(file.path), alt: label, loading: 'lazy' },
+              });
+          }
         });
       });
 

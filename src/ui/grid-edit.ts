@@ -1,3 +1,4 @@
+import { attributeInput } from './controls';
 import { clone, ruleError, scope, templateFor, valueOf, type Field, type Setup } from '../domain/config';
 import { collectFilterOptions } from '../domain/filter';
 import { parseValue } from '../domain/sku';
@@ -10,12 +11,24 @@ function target(line: Pick<Line, 'product' | 'sku' | 'row'>, f?: Field) {
   return !f || !('scope' in f) ? line.product : f.scope === 'sku' ? line.sku : line.row;
 }
 
-export function createGridEditor(table: HTMLTableElement, repo: Repository, s: Setup, status: HTMLElement) {
+export function createGridEditor(
+  table: HTMLTableElement,
+  repo: Repository,
+  s: Setup,
+  status: HTMLElement,
+  turnPage: (delta: number) => boolean,
+) {
   const doc = table.ownerDocument;
   const cells = new WeakMap<HTMLElement, Binding>();
   let active: HTMLElement | undefined;
   let edit: { cell: HTMLElement; close(): void; position(): void } | undefined;
   let disposed = false;
+  let pending: Promise<void> | undefined;
+  let column: Element | undefined;
+  function report(message: string, state = '') {
+    status.dataset.state = state;
+    status.setText(message);
+  }
   const visible = (el?: HTMLElement) => el?.isConnected && !el.closest('[hidden]');
   function select(cell: HTMLElement, focus = true) {
     if (!visible(cell)) return;
@@ -24,6 +37,9 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
         active.tabIndex = -1;
         active.classList.remove('pl-grid-active');
       }
+      column?.classList.remove('pl-current-col');
+      column = table.rows[0].cells[cell.closest('td')!.cellIndex];
+      column?.classList.add('pl-current-col');
       active = cell;
       cell.tabIndex = 0;
       cell.classList.add('pl-grid-active');
@@ -46,6 +62,7 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
       const next = list[list.indexOf(cell) + delta];
       if (next || key !== 'Tab') return next;
     }
+    const index = td.cellIndex;
     const rows = table.rows;
     for (let i = row.rowIndex + delta; i > 0 && i < rows.length; i += delta) {
       const candidate = rows[i];
@@ -54,10 +71,20 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
         const items = candidate.querySelectorAll<HTMLElement>('.pl-editable');
         return items[delta === 1 ? 0 : items.length - 1];
       }
-      const next = candidate.cells[td.cellIndex];
+      const next = candidate.cells[index];
       const item = next?.matches('.pl-editable') ? next : next?.querySelector<HTMLElement>('.pl-editable');
       if (item) return item;
     }
+    if (!turnPage(delta)) return;
+    const rowList = Array.from(table.tBodies[0].rows);
+    if (delta < 0) rowList.reverse();
+    for (const row of rowList) {
+      const items = row.querySelectorAll<HTMLElement>('.pl-editable');
+      if (key === 'Tab') return items[delta === 1 ? 0 : items.length - 1];
+      const same = Array.from(items).find((el) => el.closest('td')!.cellIndex === index);
+      if (same) return same;
+    }
+    return rowList[0]?.querySelector<HTMLElement>('.pl-editable') ?? undefined;
   }
 
   function open(cell: HTMLElement, seed?: string, clear = false) {
@@ -72,13 +99,26 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
     const level = f ? scope(f) : 'product';
     const wide = f && 'wide' in f && f.wide;
     const label = f?.label ?? '产品名称';
+    const count = (spec: NonNullable<Line['sku']>) => Math.max(1, spec.rows.length);
     const description =
       level === 'product'
-        ? '整个产品'
+        ? '整个产品 · ' + (p.skus.reduce((n, x) => n + count(x), 0) || 1) + ' 行'
         : level === 'sku'
-          ? '该规格全部件数'
-          : row?.qty + ' 件 · 第 ' + (sku!.rows.indexOf(row!) + 1) + ' 档';
+          ? (sku!.spec || '该规格') + ' · ' + count(sku!) + ' 行'
+          : (sku!.spec || '当前规格') + ' · ' + row?.qty + ' 件 · 第 ' + (sku!.rows.indexOf(row!) + 1) + ' 档';
     const hint = label + ' · ' + description;
+    const related: HTMLElement[] = [];
+    if (level === 'product' || level === 'sku') {
+      const index = cell.closest('td')!.cellIndex;
+      for (const tr of table.tBodies[0].rows) {
+        const td = tr.cells[index];
+        const peer = cells.get(td) ?? (td.firstElementChild && cells.get(td.firstElementChild as HTMLElement));
+        if (peer && target(peer.line, f) === record) {
+          td.classList.add('pl-related');
+          related.push(td);
+        }
+      }
+    }
     const dlg = wide ? doc.createElement('dialog') : undefined;
     const host = dlg ?? doc.createElement('div');
     host.className = wide ? 'pl-cell-edit' : 'pl-grid-inline';
@@ -115,9 +155,10 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
     }
     if (f && 'kind' in f && f.kind !== 'text') input.inputMode = f.kind === 'count' ? 'numeric' : 'decimal';
     host.append(input);
+    if (f && !('scope' in f)) attributeInput(host, input, f, true);
     input.value = clear ? '' : (seed ?? initial);
     if (key === 'status' && seed && !input.value && !clear) input.value = initial;
-    status.setText(hint);
+    report(hint);
     if (dlg) dlg.createEl('small', { text: hint });
     const error = host.createEl('div', { cls: 'pl-grid-error', attr: { role: 'alert' } });
     const release = repo.beginEdit();
@@ -142,6 +183,7 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
       if (edit?.cell !== cell) return;
       edit = undefined;
       release();
+      for (const td of related) td.classList.remove('pl-related');
       doc.removeEventListener('scroll', position, true);
       doc.defaultView?.removeEventListener('resize', position);
       dlg?.close();
@@ -151,10 +193,13 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
     function reset() {
       if (busy) return;
       close();
-      status.setText('已取消');
+      report('已取消');
       select(cell);
     }
-    async function commit(next?: HTMLElement, blur = false) {
+    function commit(key?: string, shift = false, blur = false) {
+      if (!busy) pending = save(key, shift, blur);
+    }
+    async function save(navigation?: string, shift = false, blur = false) {
       if (busy || edit?.cell !== cell) return;
       busy = true;
       try {
@@ -172,7 +217,7 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
             throw Error('品类变更会切换产品模板，请通过本行「编辑」核对后保存');
           const rule = t.rules[key] ?? {};
           const result = f ? valueOf(dest, f) : v;
-          const problem = ruleError(result, rule);
+          const problem = ruleError(result, rule, f);
           if (problem) throw Error(label + ' ' + problem);
           if (
             rule.duplicate &&
@@ -185,15 +230,18 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
             !confirm(label + ' 有重复值，继续保存？')
           )
             throw Error('有重复值，请核对');
-          status.setText('正在保存…');
+          report('正在保存…', 'saving');
           if ('readOnly' in input) input.readOnly = true;
           else input.disabled = true;
           if (!(await repo.updateProduct(draft, p, s))) throw repo.lastError;
           if (disposed) return;
-          status.setText(label + (v == null || v === '' ? '已清空' : '已保存'));
-        } else status.setText('未修改');
+          report(label + (v == null || v === '' ? '已清空' : '已保存'), 'saved');
+        } else report('未修改');
         close();
-        if (!blur && visible(next ?? cell)) select(next ?? cell);
+        if (!blur && active === cell && visible(cell)) {
+          const next = navigation ? move(cell, navigation, shift) : undefined;
+          select(next ?? cell);
+        } else if (!visible(cell)) report('当前记录已移出结果');
       } catch (e) {
         if (disposed) return;
         busy = false;
@@ -202,7 +250,7 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
         input.setAttribute('aria-invalid', 'true');
         const message = e instanceof Error ? e.message : String(e);
         error.setText(message);
-        status.setText(message);
+        report(message, 'error');
         position();
         requestAnimationFrame(() => {
           if (edit?.cell === cell) input.focus();
@@ -223,12 +271,12 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
         e.preventDefault();
         reset();
       };
-    } else input.onblur = () => void commit(undefined, true);
+    } else input.onblur = () => void commit(undefined, false, true);
     input.oninput = () => {
       if (!error.textContent) return;
       input.removeAttribute('aria-invalid');
       error.setText('');
-      status.setText(hint);
+      report(hint);
     };
     input.onkeydown = (e) => {
       e.stopPropagation();
@@ -238,7 +286,7 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
         reset();
       } else if ((e.key === 'Enter' && (!wide || e.ctrlKey || e.metaKey)) || (e.key === 'Tab' && !wide)) {
         e.preventDefault();
-        void commit(move(cell, e.key, e.shiftKey));
+        void commit(e.key, e.shiftKey);
       }
     };
     doc.body.append(host);
@@ -293,7 +341,8 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
     const cell = get(e);
     if (!cell || !e.clipboardData || !doc.getSelection()?.isCollapsed) return;
     const { line, f } = cells.get(cell)!;
-    e.clipboardData.setData('text/plain', String((f ? valueOf(target(line, f)!, f) : line.product.name) ?? ''));
+    const value = f ? valueOf(target(line, f)!, f) : line.product.name;
+    e.clipboardData.setData('text/plain', String(value ?? ''));
     e.preventDefault();
   };
   table.onpaste = (e) => {
@@ -302,7 +351,7 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
     if (!cell || text === undefined) return;
     e.preventDefault();
     if (/[\t\r\n]/.test(text)) {
-      status.setText('仅支持单格粘贴');
+      report('仅支持单格粘贴');
       return;
     }
     open(cell, text);
@@ -320,6 +369,13 @@ export function createGridEditor(table: HTMLTableElement, repo: Repository, s: S
         if (first) select(first, false);
       }
       edit?.position();
+    },
+    get editing() {
+      return !!edit;
+    },
+    async ready() {
+      await pending;
+      return !disposed && !edit;
     },
     dispose() {
       disposed = true;

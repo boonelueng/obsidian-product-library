@@ -1,3 +1,4 @@
+import { attributeInput } from './controls';
 import { createGridEditor } from './grid-edit';
 import { tint } from './price-panel';
 import { bindColumns } from './columns';
@@ -6,7 +7,8 @@ import { DraftModal } from './draft';
 import { Notice, type App } from 'obsidian';
 import { entryValue, priceWarning, SKU_FIELDS, unit } from '../domain/sku';
 import { missingFields } from '../domain/product';
-import type { BatchField, Repository } from '../storage/repository';
+import { batchFields, planBatch, type BatchEdit } from '../domain/batch';
+import type { Repository } from '../storage/repository';
 import { activeFields, isCustom } from '../domain/fields';
 import { PRODUCT_TEXT_FIELDS, type ProductField, type Product, type Sku, type PriceRow } from '../types';
 
@@ -88,6 +90,7 @@ export function renderTable(
   actions: {
     detail(p: Product): void;
     edit(p: Product): void;
+    position?: { page: number; top: number; left: number };
     selection?(): Set<string> | undefined;
     pick?(p: Product, on: boolean): void;
     sort?: { key: string; desc: boolean };
@@ -114,12 +117,14 @@ export function renderTable(
     '预警',
     '资料待核对',
   ];
-  const editable = fields.filter(
-    (f) => ['status', 'brand', 'category'].includes(f.key) || (isCustom(f.key) && !f.wide),
-  );
+  const editable = batchFields(s);
   const bar = root.createEl('div', { cls: 'pl-sheet-tools' });
   const count = bar.createEl('span');
-  const status = bar.createEl('span', { cls: 'pl-edit-status', text: '双击编辑 · Enter 保存 · Esc 取消', attr: { role: 'status' } });
+  const status = bar.createEl('span', {
+    cls: 'pl-edit-status',
+    text: '双击编辑 · Enter 保存 · Esc 取消',
+    attr: { role: 'status' },
+  });
   const copy = bar.createEl('button', { cls: 'pl-btn' });
   const batch = bar.createEl('button', { cls: 'pl-btn', text: '批量修改' });
   const pager = bar.createEl('div', { cls: 'pl-sheet-page pl-flex' });
@@ -137,12 +142,12 @@ export function renderTable(
     .createEl('th')
     .createEl('input', { type: 'checkbox', attr: { 'aria-label': '全选当前结果中的产品' } });
   const body = table.createEl('tbody');
-  const editor = createGridEditor(table, repo, s, status);
+  const editor = createGridEditor(table, repo, s, status, turnPage);
   const keys = ['name', ...visibleFields.map((f) => f.key), 'warning', 'missing'];
   const selected = new Set<string>();
   let visible = new Set<string>(),
     matches: Product[] = [];
-  let page = 0,
+  let page = actions.position?.page ?? 0,
     sorted = keys.indexOf(actions.sort?.key ?? ''),
     direction = actions.sort?.desc ? -1 : 1;
   const pageSize = 200;
@@ -185,7 +190,7 @@ export function renderTable(
     for (const { line, check } of mounted.values()) check.checked = selected.has(line.product.id);
   }
   function select(p: Product, on: boolean) {
-    const id=p.id;
+    const id = p.id;
     if (actions.selection?.()) actions.pick?.(p, on);
     if (on) selected.add(id);
     else selected.delete(id);
@@ -195,6 +200,7 @@ export function renderTable(
     sync();
   };
   copy.onclick = async () => {
+    if (editor.editing && !(await editor.ready())) return;
     const rows = selected.size ? result.filter((l) => selected.has(l.product.id)) : result;
     try {
       await navigator.clipboard.writeText(copyText(rows, columns));
@@ -203,13 +209,16 @@ export function renderTable(
       new Notice('剪贴板不可用，请改用导出表格');
     }
   };
-  batch.onclick = () =>
+  batch.onclick = async () => {
+    if (editor.editing && !(await editor.ready())) return;
     editSelected(
       app,
       repo,
       matches.filter((p) => selected.has(p.id)),
       editable,
+      s,
     );
+  };
   function updateCell(td: HTMLTableCellElement, i: number, value: Cell) {
     if (i === 0) {
       const [name, detail, edit] = Array.from(td.children);
@@ -218,6 +227,12 @@ export function renderTable(
       edit.setAttribute('aria-label', '编辑 ' + value);
     } else {
       td.setText(String(value ?? '') || '—');
+      td.title = [
+        td.classList.contains('pl-editable') ? '双击修改' + columns[i] : '',
+        typeof value === 'string' ? value : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
       td.classList.toggle('pl-number', typeof value === 'number');
       td.classList.toggle('pl-alert', keys[i] === 'warning' && !!value);
     }
@@ -257,7 +272,7 @@ export function renderTable(
     mounted.set(line.key, { line, tr, check });
     return tr;
   }
-  function paint() {
+  function paint(turning = false) {
     const pages = Math.ceil(result.length / pageSize);
     page = Math.max(0, Math.min(page, pages - 1));
     pager.hidden = pages <= 1;
@@ -265,6 +280,19 @@ export function renderTable(
     next.disabled = page + 1 >= pages;
     pageText.setText(page + 1 + ' / ' + pages);
     const slice = lines.length <= pageSize ? lines : result.slice(page * pageSize, (page + 1) * pageSize);
+    // Only explicit page turns have disjoint row keys. Keep live editor bindings for sort and save.
+    if (turning) {
+      slice.forEach((data, i) => {
+        const tr = body.rows[i];
+        if (!tr) return;
+        const item = mounted.get(tr.dataset.rowKey!)!;
+        const old = item.line;
+        if (old.template !== data.template || !!old.sku !== !!data.sku || !!old.row !== !!data.row) return;
+        mounted.delete(old.key);
+        tr.dataset.rowKey = data.key;
+        mounted.set(data.key, item);
+      });
+    }
     const keep = new Set(slice.map((l) => l.key));
     let arrange = false;
     for (const [k, item] of mounted)
@@ -281,7 +309,7 @@ export function renderTable(
         arrange = true;
       } else {
         tr = item.tr;
-        if (item.line.product !== data.product) {
+        if (item.line.product !== data.product || item.line.key !== data.key) {
           const old = item.line.cells;
           Object.assign(item.line, data);
           if (old[0] !== data.cells[0]) item.check.setAttribute('aria-label', '选择产品 ' + data.product.name);
@@ -291,10 +319,12 @@ export function renderTable(
         }
       }
       tr.hidden = !visible.has(data.product.id);
+      tr.classList.toggle('pl-product-start', i > 0 && slice[i - 1].product !== data.product);
       if (body.rows[i] !== tr) body.insertBefore(tr, body.rows[i] ?? null);
     });
     bar.hidden = wrap.hidden = !matches.length;
     if (arrange) arrangeColumns();
+    else if (turning) arrangeColumns.offsets();
     sync();
     editor.sync();
   }
@@ -316,7 +346,8 @@ export function renderTable(
     const th = header.createEl('th');
     th.dataset.field = keys[i];
     if (sorted === i) th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
-    th.createEl('button', { text: label }).onclick = () => {
+    th.createEl('button', { text: label }).onclick = async () => {
+      if (editor.editing && !(await editor.ready())) return;
       direction = sorted === i ? -direction : 1;
       sorted = i;
       header.querySelector('[aria-sort]')?.removeAttribute('aria-sort');
@@ -336,21 +367,28 @@ export function renderTable(
       if (!(await repo.saveLayout('table', layout))) new Notice('表格布局保存失败');
     },
   );
-  prev.onclick = () => {
-    page--;
-    paint();
-    wrap.scrollTop = 0;
+  function turnPage(delta: number) {
+    if (page + delta < 0 || (page + delta) * pageSize >= result.length) return false;
+    page += delta;
+    paint(true);
+    wrap.scrollTop = delta > 0 ? 0 : wrap.scrollHeight;
+    return true;
+  }
+  prev.onclick = async () => {
+    if (await editor.ready()) turnPage(-1);
   };
-  next.onclick = () => {
-    page++;
-    paint();
-    wrap.scrollTop = 0;
+  next.onclick = async () => {
+    if (await editor.ready()) turnPage(1);
   };
   let source: Product[] | undefined;
   function refresh(filtered: Product[]) {
+    const restore = !source && actions.position;
     const all = source ? repo.data.products : products;
     const changed = all !== source;
-    if (!changed && filtered.length !== matches.length) page = 0;
+    if (!changed && (filtered.length !== matches.length || filtered.some((p, i) => p.id !== matches[i].id))) {
+      page = 0;
+      wrap.scrollTop = 0;
+    }
     if (changed) {
       source = all;
       lines = all.flatMap(productRows);
@@ -369,48 +407,138 @@ export function renderTable(
       if (at >= 0) page = Math.floor(at / pageSize);
     }
     paint();
+    if (restore) wrap.scrollTo(restore.left, restore.top);
   }
-  return Object.assign(refresh, { dispose: () => editor.dispose() });
+  return Object.assign(refresh, {
+    position: () => ({ page, top: wrap.scrollTop, left: wrap.scrollLeft }),
+    dispose: editor.dispose,
+    ready: editor.ready,
+    editing: () => editor.editing,
+  });
 }
-function editSelected(app: App, repo: Repository, products: Product[], fields: ProductField[]): void {
+function editSelected(
+  app: App,
+  repo: Repository,
+  products: Product[],
+  fields: Field[],
+  s: ReturnType<typeof setup>,
+): void {
   const modal = new DraftModal(app, repo);
   modal.contentEl.addClass('pl-batch');
   modal.titleEl.setText('批量修改 · ' + products.length + ' 件产品');
   const box = modal.contentEl;
   const field = box.createEl('select', { attr: { 'aria-label': '要修改的字段' } });
-  for (const { key, label } of fields) {
-    field.createEl('option', { text: label, value: key });
+  for (const f of fields) {
+    const title = { product: '产品', sku: 'SKU', row: '价格档' }[scope(f)];
+    field.createEl('option', {
+      text: title + ' · ' + f.label + ('scope' in f && unit(f) ? ' (' + unit(f) + ')' : ''),
+      value: f.key,
+    });
   }
-  const input = box.createEl('input', { type: 'text', attr: { placeholder: '输入新值', 'aria-label': '新值' } });
+  const mode = box.createEl('select', { attr: { 'aria-label': '修改方式' } });
+  for (const [value, text] of [
+    ['replace', '替换原值'],
+    ['fill', '仅填空白'],
+    ['clear', '清空字段'],
+  ])
+    mode.createEl('option', { value, text });
+  const qty = box.createEl('select', { attr: { 'aria-label': '指定件数' } });
+  qty.createEl('option', { value: '', text: '请选择件数' });
+  const quantities = new Set(products.flatMap((p) => p.skus.flatMap((s) => s.rows.map((r) => r.qty))));
+  for (const n of [...quantities].sort((a, b) => a - b))
+    qty.createEl('option', { text: n + ' 件 · 全部匹配档位', value: String(n) });
+  const host = box.createEl('div');
+  let input: HTMLInputElement;
+  const summary = box.createEl('div', { attr: { role: 'status' } });
   const preview = box.createEl('div', { cls: 'pl-batch-preview' });
   box.createEl('p', {
     cls: 'pl-hint',
-    text: '只更新预览中的产品。写入前会覆盖插件目录中的 before-batch.json 备份。',
+    text: '仅修改匹配的现有记录，跳过模板隐藏字段。保存前将覆盖插件目录中的 before-batch.json 备份。',
   });
   const save = box.createEl('button', { cls: 'pl-btn pl-btn-primary' });
-  const changes = () => products.filter((p) => p[field.value as BatchField] !== input.value.trim());
+  const request = (): BatchEdit => ({
+    key: field.value,
+    mode: mode.value as BatchEdit['mode'],
+    value: input.value,
+    qty: Number(qty.value),
+  });
+  let pending: { edit: BatchEdit; count: number; duplicate: boolean } | undefined;
   const update = () => {
+    pending = undefined;
+    const f = fields[field.selectedIndex];
+    host.hidden = mode.value === 'clear';
+    qty.hidden = scope(f) !== 'row';
     preview.empty();
-    const changed = changes();
-    for (const p of changed) {
-      preview.createEl('div', {
-        text: p.name + ' · ' + (p[field.value as BatchField] || '未填') + ' → ' + (input.value.trim() || '…'),
-      });
+    save.disabled = true;
+    save.setText(mode.value === 'clear' ? '确认清空' : '确认修改');
+    try {
+      const { changes, affected, rows, skipped, after, duplicate } = planBatch(
+        s,
+        products,
+        request(),
+        repo.data.products,
+      );
+      summary.setText(
+        affected.size +
+          ' 件产品 · ' +
+          changes.length +
+          ' 处修改 · 影响 ' +
+          rows +
+          ' 行' +
+          (skipped ? ' · 模板隐藏跳过 ' + skipped + ' 件' : '') +
+          (duplicate ? ' · 存在重复值' : ''),
+      );
+      const suffix = 'scope' in f ? unit(f) : '';
+      for (const { path, before } of changes.slice(0, 100)) {
+        const old = before == null || before === '' ? '未填' : String(before) + suffix;
+        preview.createEl('div', {
+          text: path + ' · ' + old + ' → ' + (mode.value === 'clear' ? '清空' : String(after) + suffix),
+        });
+      }
+      if (changes.length > 100)
+        preview.createEl('div', { text: '仅展示前 100 处，提交将修改全部 ' + changes.length + ' 处' });
+      if (changes.length) pending = { edit: request(), count: changes.length, duplicate };
+      save.disabled = !changes.length;
+      save.setText((mode.value === 'clear' ? '确认清空 ' : '确认修改 ') + affected.size + ' 件产品');
+    } catch (error) {
+      summary.setText(error instanceof Error ? error.message : '输入有误');
     }
-    save.disabled = !input.value.trim() || !changed.length;
-    save.setText('确认修改 ' + changed.length + ' 件产品');
   };
-  input.oninput = field.onchange = update;
-  update();
+  const selectField = () => {
+    const f = fields[field.selectedIndex];
+    mode.value = 'replace';
+    qty.value = '';
+    host.empty();
+    input = host.createEl('input', { type: 'text', attr: { 'aria-label': '新值' } });
+    if ('scope' in f) {
+      if (f.kind !== 'text') input.inputMode = 'decimal';
+    } else attributeInput(host, input, f);
+    input.placeholder ||= '输入' + f.label;
+    input.oninput = update;
+    update();
+  };
+  field.onchange = selectField;
+  mode.onchange = qty.onchange = update;
+  selectField();
   save.onclick = async () => {
-    if (box.inert) return;
+    if (box.inert || save.disabled || !pending) return;
+    const { duplicate, edit, count } = pending;
+    if (duplicate && !confirm('有重复值，继续保存？')) return;
+    if (
+      edit.mode === 'clear' &&
+      !confirm('将清空「' + fields[field.selectedIndex].label + '」共 ' + count + ' 处。确认继续？')
+    )
+      return;
     box.inert = true;
-    const ok = await repo.updateSelected(changes(), field.value as BatchField, input.value);
+    const ok = await repo.applyBatch(products, edit, s, duplicate);
     box.inert = false;
     if (ok) {
       modal.close();
       new Notice('批量修改已保存');
-    } else new Notice('批量修改失败，请检查备份权限及数据是否已变更');
+    } else
+      new Notice(
+        repo.lastError instanceof Error ? repo.lastError.message : '批量修改失败，请检查备份权限及数据是否已变更',
+      );
   };
   modal.open();
 }

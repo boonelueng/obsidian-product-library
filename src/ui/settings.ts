@@ -1,5 +1,5 @@
 import { tint } from './price-panel';
-import { dependencies } from '../domain/config';
+import { dependencies, fieldUsage } from '../domain/config';
 import { flex, group, button, input, check, select, line, reorder } from './controls';
 import { exportSettings } from './export-settings';
 import { sizes, numeric, formats, mode, tones, copyModes } from '../domain/card-prices';
@@ -8,7 +8,8 @@ import type ProductLibraryPlugin from '../main';
 import { uid, emptyProduct, emptySku } from '../domain/product';
 import { structural } from '../domain/sku';
 import { filterFields } from '../domain/filter';
-import { isCustom } from '../domain/fields';
+import { productFormats, type ProductField } from '../types';
+import { isCustom, formatError } from '../domain/fields';
 import {
   selected,
   convertValues,
@@ -95,7 +96,15 @@ export class ProductSettings extends PluginSettingTab {
         new Notice('设置没有变化');
         return;
       }
-      const changes = convertValues(this.repo.data.products, setup(this.repo.data), valid);
+      const previous=setup(this.repo.data);
+      for(const f of valid.fields) {
+        if (!f.format || f.removed) continue;
+        const old=previous.fields.find(x=>x.key===f.key);
+        if(old?.format===f.format && JSON.stringify(old.options)===JSON.stringify(f.options)) continue;
+        const n=this.repo.data.products.filter(p=>formatError((p[f.key]??'').trim(),f)).length;
+        if(n && !confirm('「'+f.label+'」有 '+n+' 件产品的原值不符合新格式，将保留原值。保存后可通过全库规则核对定位。继续？')) return;
+      }
+      const changes = convertValues(this.repo.data.products, previous, valid);
       if (changes && !confirm('将转换 ' + changes + ' 个字段值，保存前会自动备份。继续？')) return;
       this.saving = true;
       this.containerEl.inert = true;
@@ -355,7 +364,7 @@ export class ProductSettings extends PluginSettingTab {
           },
         );
         b.disabled = structural(f.key);
-        row.createEl('small', { text: 'kind' in f ? kinds[f.kind] : f.wide ? '多行' : '单行' });
+        row.createEl('small', { text: 'kind' in f ? kinds[f.kind] : f.format ? productFormats[f.format] : f.wide ? '多行' : '单行' });
         reorder(
           row,
           items.map((f) => f.key),
@@ -387,29 +396,39 @@ export class ProductSettings extends PluginSettingTab {
       kind = f
         ? 'kind' in f
           ? f.kind
-          : f.wide
+          : f.format ?? (f.wide
             ? 'long'
-            : 'short'
+            : 'short')
         : k === 'product'
           ? 'short'
           : k === 'sku'
             ? 'text'
             : 'number';
+    const usage = (field: Field) => {
+      const n = fieldUsage(this.repo.data.products, field);
+      return n.products + ' 件产品' + (k === 'product' ? '' : ' · ' + n.skus + ' 个 SKU') +
+        (k === 'row' ? ' · ' + n.rows + ' 个价格档' : '');
+    };
+    if (f) el.createEl('small', { text: '全库已填写 · ' + usage(f) });
     input(el, '全库字段名', label, (v) => (label = v));
     const choice = select(
       el,
       '填写方式',
       k === 'product'
-        ? { short: '单行文本', long: '多行文本' }
+        ? { short: '单行文本', long: '多行文本', ...(!f || isCustom(f.key) ? productFormats : {}) }
         : f && 'kind' in f && !f.key.startsWith('extra_')
           ? { [kind]: kinds[f.kind] }
           : { text: '文本', number: '数字' },
       kind,
       (v) => {
         kind = v;
-        numeric.hidden = v === 'text';
+        numeric.hidden = k === 'product' ? v !== 'number' : v === 'text';
+        options.hidden = !['single','multi'].includes(v);
       },
     );
+    const options=el.createEl('div');
+    options.hidden=!['single','multi'].includes(kind);
+    const items=input(options,'选项（逗号分隔）',f && 'options' in f ? f.options?.join('，') : '',()=>{});
     choice.disabled = !!f && k !== 'product' && !f.key.startsWith('extra_');
     const box = group(el, '模板 · ' + t.name);
     select(
@@ -425,16 +444,16 @@ export class ProductSettings extends PluginSettingTab {
     check(box, '必填', !!r.required, (v) => (r.required = v));
     check(box, '重复值提醒', !!r.duplicate, (v) => (r.duplicate = v));
     const numeric = el.createEl('div');
-    numeric.hidden = k === 'product' || kind === 'text';
+    numeric.hidden = k === 'product' ? kind !== 'number' : kind === 'text';
     for (const key of ['min', 'max', 'digits'] as const)
-      input(
+      if (k !== 'product' || key !== 'digits') input(
         numeric,
         { min: '最小值', max: '最大值', digits: '小数位数' }[key],
         r[key],
         (v) => (r[key] = v === '' ? undefined : Number(v)),
         true,
       );
-    if (!f || kind === 'number' || f.key.startsWith('extra_'))
+    if (k !== 'product' && (!f || kind === 'number' || f.key.startsWith('extra_')))
       input(numeric, '固定显示单位', r.unit, (v) => (r.unit = v));
     const bar = flex(el);
     if (f && !structural(f.key))
@@ -442,18 +461,13 @@ export class ProductSettings extends PluginSettingTab {
         bar,
         '全库停用',
         () => {
-          const count = this.repo.data.products.filter((p) =>
-            (k === 'product' ? [p] : k === 'sku' ? p.skus : p.skus.flatMap((s) => s.rows)).some((o) =>
-              String(valueOf(o, f) ?? '').trim(),
-            ),
-          ).length;
           const refs = dependencies(this.draft, f.key);
           if (
             !confirm(
               (refs.length ? '涉及以下配置\n' + refs.join('\n') + '\n\n' : '') +
                 '已有 ' +
-                count +
-                ' 件产品填写「' +
+                usage(f) +
+                ' 填写「' +
                 f.label +
                 '」。所有模板都将隐藏，保留数据，继续？',
             )
@@ -481,6 +495,13 @@ export class ProductSettings extends PluginSettingTab {
           } else if (k === 'product')
             next.fields.push({ key: key as `custom_${string}`, label, wide: kind === 'long' });
           else next.skuFields.push({ key, label, kind: kind === 'text' ? 'text' : 'number', scope: k });
+          if(k==='product'){
+            const attr=next.fields.find(x=>x.key===key)!;
+            delete attr.options;
+            delete attr.format;
+            if(Object.prototype.hasOwnProperty.call(productFormats,kind)) attr.format=kind as ProductField['format'];
+            if(!options.hidden) attr.options=items.value.split(/[,，、]/).map(x=>x.trim());
+          }
           if (numeric.hidden) {
             delete r.min;
             delete r.max;

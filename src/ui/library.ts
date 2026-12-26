@@ -19,6 +19,7 @@ import { VIEW_TYPE, VIEW_MODES } from '../types';
 import type { FilterState, Product, ViewMode } from '../types';
 import { currentFilters, type FilterGroup, emptyFilter, filterProducts, isFilterActive } from '../domain/filter';
 import { FilterPanel } from './filter-panel';
+import { review } from '../domain/review';
 import { renderTable } from './table';
 import { button } from './controls';
 import { collectProductMediaPaths, emptyProduct, emptySku, emptyRow, uid } from '../domain/product';
@@ -75,6 +76,7 @@ export class ProductLibraryView extends ItemView {
   }
   private cards = new Map<Product, HTMLElement>();
   private table?: ReturnType<typeof renderTable>;
+  private tablePosition?: { page: number; top: number; left: number; filter: string };
   private chips!: HTMLElement;
   private search!: HTMLInputElement;
   private query = '';
@@ -184,7 +186,8 @@ export class ProductLibraryView extends ItemView {
         this.grid.empty();
       }
       this.renderStage();
-      if (prev) this.grid.querySelector<HTMLElement>('.pl-sheet-scroll')?.scrollTo(prev.scrollLeft, prev.scrollTop);
+      if (prev)
+        this.grid.querySelector<HTMLElement>('.pl-sheet-scroll')?.scrollTo(prev.scrollLeft, prev.scrollTop);
       this.panel?.refresh(this.groups, this.filter, this.matched);
     }
   }
@@ -354,8 +357,11 @@ export class ProductLibraryView extends ItemView {
       });
       setIcon(b.createEl('span', { cls: 'pl-mode-icon' }), m.icon);
       b.createEl('span', { cls: 'pl-mode-label', text: m.label });
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
         if (this.viewMode === m.key) return;
+        if (this.table?.editing() && !(await this.table.ready())) return;
+        if (this.table)
+          this.tablePosition = { ...this.table.position(), filter: JSON.stringify([this.query, this.filter]) };
         const rebuild = this.viewMode === 'table' || m.key === 'table';
         this.viewMode = m.key;
         void this.plugin.repository.setViewMode(m.key);
@@ -440,7 +446,9 @@ export class ProductLibraryView extends ItemView {
         this.manageView(this.settings.config.savedViews?.find((v) => v.id === this.activeView)),
       );
   }
-  private applyView(v?: SavedView) {
+  private async applyView(v?: SavedView) {
+    if (this.table?.editing() && !(await this.table.ready())) return;
+    this.tablePosition = undefined;
     this.activeView = v?.id ?? '';
     this.tableSort = v?.sort;
     this.query = this.search.value = v?.query ?? '';
@@ -628,8 +636,56 @@ export class ProductLibraryView extends ItemView {
       product?.id,
     );
   }
+  private reviewData() {
+    const repo = this.plugin.repository;
+    const modal = new Modal(this.app);
+    modal.titleEl.setText('全库规则核对');
+    const draw = () => {
+      const root = modal.contentEl;
+      root.empty();
+      const issues = review(repo.data.products, setup(repo.data));
+      root.createEl('p', {
+        text: issues.length
+          ? new Set(issues.map((x) => x.product.id)).size + ' 件产品 · ' + issues.length + ' 项待核对'
+          : '未发现违反当前模板规则的资料。',
+      });
+      root.createEl('small', { text: '检查已设置的必填、数值范围与重复提醒。重复值允许保留。' });
+      let end = 0;
+      const more = button(root, '显示更多', () => append());
+      const append = () => {
+        const page = issues.slice(end, end + 50);
+        for (const x of page) {
+          const item = button(
+            root,
+            [x.product.name, x.label, x.reason].join(' · '),
+            () => {
+              modal.close();
+              const editor = this.openEditor(x.product);
+              editor?.focusIssue(x.key, x.skuId, x.index);
+            },
+            'pl-review-item',
+          );
+          more.before(item);
+        }
+        end += page.length;
+        more.hidden = end >= issues.length;
+      };
+      append();
+    };
+    const unsubscribe = repo.subscribe(draw);
+    modal.onClose = unsubscribe;
+    modal.open();
+    draw();
+  }
+
   private showMoreMenu(evt: MouseEvent): void {
     const menu = new Menu();
+    menu.addItem((item) =>
+      item
+        .setTitle('全库规则核对')
+        .setIcon('list-checks')
+        .onClick(() => this.reviewData()),
+    );
     menu.addItem((item) =>
       item
         .setTitle('完整 JSON 备份')
@@ -711,6 +767,10 @@ export class ProductLibraryView extends ItemView {
       if (!this.table && products.length) {
         this.tableOrder = [];
         this.table = renderTable(this.grid, all, this.app, this.plugin.repository, {
+          position:
+            this.tablePosition?.filter === JSON.stringify([this.query, this.filter])
+              ? this.tablePosition
+              : undefined,
           selection: () => (this.selecting ? this.picked : undefined),
           pick: (p, on) => this.pick(p.id, on),
           sort: this.tableSort,
@@ -721,6 +781,7 @@ export class ProductLibraryView extends ItemView {
           detail: (p) => this.openDetail(p),
           edit: (p) => this.openEditor(p),
         });
+        this.tablePosition = undefined;
       }
       this.table?.(products);
     } else {
@@ -822,7 +883,7 @@ export class ProductLibraryView extends ItemView {
     ).open();
   }
 
-  openEditor(product: Product | null, skuId?: string, index = 0, key = 'qty'): void {
+  openEditor(product: Product | null, skuId?: string, index = 0, key = 'qty') {
     const repository = this.plugin.repository;
     const original = product ? repository.data.products.find((p) => p.id === product.id) : undefined;
     if (skuId && JSON.stringify(original) !== JSON.stringify(product)) {
@@ -843,6 +904,8 @@ export class ProductLibraryView extends ItemView {
         const refs: string[] = [];
         this.plugin.repository.data.products.forEach((p) => {
           collectProductMediaPaths(p).forEach((x) => refs.push(x));
+          for (const field of repository.data.fields ?? [])
+            if (field.format === 'image' && p[field.key]) refs.push(p[field.key]!);
         });
         return refs;
       },
@@ -854,6 +917,7 @@ export class ProductLibraryView extends ItemView {
         index,
         this.settings.skuFields.some((f) => f.key === key && f.scope === 'row') ? key : 'qty',
       );
+    return modal;
   }
 
   private async deleteProduct(product: Product): Promise<void> {

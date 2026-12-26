@@ -12,7 +12,7 @@ import {
   PriceRow,
   Sku,
 } from '../types';
-import { readFields } from './fields';
+import { formatError, readFields } from './fields';
 import { readSkuFields, structural, parseValue, entryValue } from './sku';
 import { emptyRow, emptySku } from './product';
 
@@ -179,11 +179,38 @@ export function batchSkus(names: string, counts: string, existing: Sku[]) {
       rows: nums.map((qty) => ({ ...emptyRow(), qty })),
     }));
 }
+export function fieldUsage(products: Product[], field: Field) {
+  const used = (record: object) => String(valueOf(record, field) ?? '').trim() !== '';
+  const result = { products: 0, skus: 0, rows: 0 };
+  for (const product of products) {
+    if (!('scope' in field)) {
+      if (used(product)) result.products++;
+      continue;
+    }
+    const before = result.skus;
+    for (const sku of product.skus) {
+      if (field.scope === 'sku') {
+        if (used(sku)) result.skus++;
+      } else {
+        const previous = result.rows;
+        for (const row of sku.rows) if (used(row)) result.rows++;
+        if (result.rows > previous) result.skus++;
+      }
+    }
+    if (result.skus > before) result.products++;
+  }
+  return result;
+}
 export function valueOf(record: object, f: Field) {
   return 'scope' in f ? entryValue(record as Sku, f) : Reflect.get(record, f.key);
 }
-export function ruleError(v: unknown, r: Rule) {
+export function ruleError(v: unknown, r: Rule, field?: Field) {
   if (v == null || String(v).trim() === '') return r.required ? '不能为空' : '';
+  if (field && !('scope' in field) && field.format) {
+    const error = formatError(String(v).trim(), field);
+    if (error) return error;
+    if (field.format === 'number') v = Number(v);
+  }
   if (typeof v === 'number') {
     if (r.min != null && v < r.min) return '最小值为 ' + r.min;
     if (r.max != null && v > r.max) return '最大值为 ' + r.max;
@@ -291,6 +318,7 @@ export function validateSetup(s: Setup) {
         '小数位应为 0～12',
       );
       assert(r.min == null || r.max == null || r.min <= r.max, '最小值不能超过最大值');
+      if (r.initial && !('scope' in f)) assert(!ruleError(r.initial, r, f), f.label + '默认值不符合填写规则');
       if (r.initial && 'scope' in f) {
         const record = { [key]: parseValue(r.initial, f) };
         assert(!ruleError(valueOf(record, f), r), f.label + '默认值超出范围');

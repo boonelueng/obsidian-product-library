@@ -1,3 +1,4 @@
+import { planBatch, type BatchEdit } from '../domain/batch';
 import {
   convertValues,
   templateFor,
@@ -153,21 +154,33 @@ export class Repository {
   }
 
   updateSelected(products: Product[], field: BatchField, value: string): Promise<boolean> {
-    const expected = new Map(products.map((p) => [p.id, p[field]]));
-    if (!this.backup || !value.trim() || !expected.size || expected.size !== products.length) {
-      return Promise.resolve(false);
-    }
+    return this.applyBatch(products, { key: field, mode: 'replace', value }, setup(this.snapshot));
+  }
+
+  applyBatch(products: Product[], request: BatchEdit, config: Setup, allowDuplicate = false): Promise<boolean> {
+    const expected = new Map(products.map((p) => [p.id, JSON.stringify(p)]));
+    const settings = JSON.stringify(config);
+    const edit = { ...request };
     return this.mutate((draft) => {
+      if (!this.backup) throw Error('无法备份，已停止批量修改');
+      const current = setup(draft);
+      if (JSON.stringify(current) !== settings) throw Error('字段配置已变化，请重新打开核对');
       const matched = draft.products.filter((p) => expected.has(p.id));
-      if (matched.length !== expected.size || new Set(matched.map((p) => p.id)).size !== expected.size) {
-        throw new Error('待修改产品缺失或 ID 重复');
-      }
+      if (
+        !expected.size ||
+        expected.size !== products.length ||
+        matched.length !== expected.size ||
+        new Set(matched.map((p) => p.id)).size !== expected.size
+      )
+        throw Error('待修改产品缺失或 ID 重复');
+      if (matched.some((p) => expected.get(p.id) !== JSON.stringify(p)))
+        throw Error('待修改产品已变更，请重新核对');
+      const plan = planBatch(current, matched, edit, draft.products);
+      if (!plan.changes.length) throw Error('没有可修改的内容');
+      if (plan.duplicate && !allowDuplicate) throw Error('有重复值，请重新核对');
       const now = Date.now();
-      for (const p of matched) {
-        if (expected.get(p.id) !== p[field]) throw new Error('待修改的字段已变更，请刷新后重试');
-        p[field] = value.trim();
-        p.updatedAt = now;
-      }
+      for (const { record } of plan.changes) Reflect.set(record, edit.key, plan.value);
+      for (const p of plan.affected) p.updatedAt = now;
     }, this.backup);
   }
 

@@ -50,7 +50,7 @@ describe('核对和表格', () => {
     const filter = { ...emptyFilter(), incomplete: true };
     expect(isFilterActive(filter)).toBe(true);
     expect(missingFields(p)).toEqual([]);
-    expect(missingFields(incomplete)).toEqual(['品类', '图片', 'SKU']);
+    expect(missingFields(incomplete)).toEqual(['品类', '图片']);
     expect(filterProducts([p, incomplete], { ...filter, brand: 'a' }, '茶')).toEqual([incomplete]);
     expect(filterProducts([p, incomplete], filter, '其他')).toEqual([]);
     p.skus[0].rows[1].tmallPrice = 0;

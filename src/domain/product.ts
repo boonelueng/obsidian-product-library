@@ -371,6 +371,22 @@ export function copySku(sku: Sku): Sku {
   return { ...sku, id: uid(), rows: sku.rows.map(copyRow) };
 }
 
+export function copyQuantities(source: Sku): Sku {
+  return { ...emptySku(), rows: source.rows.map(({ qty }) => ({ ...emptyRow(), qty })) };
+}
+
+export function missingQuantities(source: Sku, target: Sku) {
+  const counts = new Map<number, number>();
+  for (const { qty } of target.rows) counts.set(qty, (counts.get(qty) ?? 0) + 1);
+  const missing: number[] = [];
+  for (const { qty } of source.rows) {
+    const remaining = counts.get(qty) ?? 0;
+    if (remaining) counts.set(qty, remaining - 1);
+    else missing.push(qty);
+  }
+  return missing;
+}
+
 export function copyRow(row: PriceRow): PriceRow {
   return { ...row, id: uid(), overrides: cloneOverrides(row.overrides) };
 }
@@ -392,7 +408,6 @@ export function missingFields(p: Product, fields: ProductField[] = PRODUCT_TEXT_
     }
   }
   if (!FACES.some(f => p.images[f.key].length)) missing.push('图片');
-  if (!p.skus.length) missing.push('SKU');
   const label = (key: string, original: string) => {
     const f = skuFields.find(f => f.key === key);
     return f && f.label !== SKU_FIELDS.find(d => d.key === key)?.label ? f.label : original;

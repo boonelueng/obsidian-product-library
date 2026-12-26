@@ -173,6 +173,8 @@ export function matrix(products: Product[], s: Setup, t: Layout) {
   }
   return {
     headers,
+    numbered: columns.some(c => c.band && c.band.count > 1),
+    noSku: products.filter(p => !p.skus.length).length,
     missing,
     skus,
     rows: rows.length,

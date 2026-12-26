@@ -266,7 +266,15 @@ export function exportPanel(
     update();
   }
   function summary(m: Matrix, n: number) {
-    return n + ' 件产品 · ' + m.skus + ' 个规格 · ' + m.rows + ' 行 · ' + m.headers.length + ' 列';
+    const range = { single: '当前产品', all: '全部产品', current: '当前筛选', picked: '已选产品' }[scope];
+    return [
+      range,
+      n + ' 件产品 · ' + m.skus + ' 个规格 · ' + m.rows + ' 行 · ' + m.headers.length + ' 列',
+      m.noSku ? m.noSku + ' 件产品无规格，保留产品行' : '',
+      m.numbered ? '同件数同维度的重复档按录入顺序编号 #1、#2…' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
   function show(m: Matrix, file: string, n: number) {
     root.empty();
