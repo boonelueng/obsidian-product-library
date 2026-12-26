@@ -143,7 +143,7 @@ it('v5 备份后迁移，导出配置可恢复', async () => {
   const x = await loadAndMigrate(io, 'data.json', 'backups');
   expect(x.status).toBe('migrated');
   expect(await io.read(x.backupPath!)).toBe(raw);
-  expect(x.data!.schemaVersion).toBe(6);
+  expect(x.data!.schemaVersion).toBe(7);
   x.data!.config!.exports = defaults(s);
   await io.write('data.json', JSON.stringify(x.data));
   expect((await loadAndMigrate(io, 'data.json', 'backups')).data?.config?.exports).toEqual(defaults(s));

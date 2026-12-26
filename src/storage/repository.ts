@@ -133,8 +133,9 @@ export class Repository {
     });
   }
 
-  updateProduct(product: Product, expected?: Product): Promise<boolean> {
+  updateProduct(product: Product, expected?: Product, expectedSetup?:Setup): Promise<boolean> {
     return this.mutate((draft) => {
+      if(expectedSetup&&JSON.stringify(setup(draft))!==JSON.stringify(expectedSetup))throw Error('字段配置已变化，请重新打开核对');
       const idx = draft.products.findIndex((p) => p.id === product.id);
       if (expected && JSON.stringify(draft.products[idx]) !== JSON.stringify(expected)) {
         throw new Error('此产品已变更或删除，请重新打开核对后保存');

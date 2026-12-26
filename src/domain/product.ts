@@ -9,6 +9,7 @@ export function uid(): string {
 
 export function emptyRow(): PriceRow {
   return {
+    id: uid(),
     qty: 1,
     redLine: null,
     coupon: null,
@@ -160,6 +161,7 @@ function extras(src: Record<string, unknown>) {
 export function normalizeRow(raw: unknown): PriceRow {
   const src = isObject(raw) ? raw : {};
   const row = emptyRow();
+  if(typeof src.id==='string' && src.id.trim())row.id=src.id;
   const qty = storedNumber(src.qty);
   if (qty && qty > 0) row.qty = qty;
   for (const f of SKU_FIELDS) {
@@ -169,16 +171,28 @@ export function normalizeRow(raw: unknown): PriceRow {
   return Object.assign(row, extras(src));
 }
 
+function normalizeTiers(raw:unknown,skuId:string){
+ const rows=Array.isArray(raw)&&raw.length?raw.map(normalizeRow):[emptyRow()];
+ const seen=new Set<string>();
+ rows.forEach((row,i)=>{
+ if(!Array.isArray(raw)||typeof raw[i]?.id!=='string'||!raw[i].id.trim())row.id=skuId+'-tier-'+i;
+ while(!row.id||seen.has(row.id))row.id=uid();
+ seen.add(row.id)
+ });
+ return rows;
+}
+
 export function normalizeSku(raw: unknown): Sku {
   const src = isObject(raw) ? raw : {};
+  const id=typeof src.id === 'string' && src.id ? src.id : uid();
   return {
     ...extras(src),
-    id: typeof src.id === 'string' && src.id ? src.id : uid(),
+    id,
     spec: typeof src.spec === 'string' ? src.spec : '',
     code: typeof src.code === 'string' ? src.code : '',
     barcode: typeof src.barcode === 'string' ? src.barcode : '',
     supplyPrice: storedNumber(src.supplyPrice),
-    rows: Array.isArray(src.rows) && src.rows.length ? src.rows.map(normalizeRow) : [emptyRow()],
+    rows: normalizeTiers(src.rows,id),
   };
 }
 
@@ -358,7 +372,7 @@ export function copySku(sku: Sku): Sku {
 }
 
 export function copyRow(row: PriceRow): PriceRow {
-  return { ...row, overrides: cloneOverrides(row.overrides) };
+  return { ...row, id: uid(), overrides: cloneOverrides(row.overrides) };
 }
 
 export function copyProduct(product: Product): Product {

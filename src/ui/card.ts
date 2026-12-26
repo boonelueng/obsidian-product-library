@@ -34,7 +34,9 @@ export function renderCard(
   handlers?: CardActions,
 ) {
   const t = templateFor(settings.config, product),
-    l = settings.config.layouts[mode] ?? {};
+    base = settings.config.layouts[mode] ?? {},
+    active = handlers?.active,
+    l = active ? { ...base, density: active.density ?? base.density, image: active.image ?? base.image } : base;
   const fields = selected(settings.fields, t, l);
   const sku = selected(settings.skuFields, t);
   const card = root.createEl('div', { cls: 'pl-card', attr: { 'data-id': product.id } });

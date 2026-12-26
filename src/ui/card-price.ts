@@ -1,5 +1,6 @@
 import {
   numeric,
+  tierAxis,
   indexed,
   quantities,
   selection,
@@ -175,13 +176,17 @@ export function renderPrices(root: HTMLElement, c: Context) {
     const visible = count ? entries.slice(0, count) : entries;
     const box = footer.createEl('div', { cls: matrix ? 'pl-matrix-wrap' : 'pl-rate-list' });
     if (matrix) pan(box);
+    const dimension = fields.find((f) => !f.removed && f.key === prefs.dimension)?.key;
+    const axis = matrix && dimension ? tierAxis(p.skus, dimension) : undefined;
     function draw(expanded = false) {
       box.empty();
       const cols = matrix ? (look.maxQty && !expanded ? qs.slice(0, look.maxQty) : qs) : [q];
+      const bands =
+        axis?.filter((x) => cols.includes(x.q)) ?? cols.map((q) => ({ q, suffix: '', indices: undefined }));
       const grid = box.createEl('div', { cls: matrix ? 'pl-matrix' : 'pl-segment-list' });
       if (matrix) {
-        grid.style.setProperty('--cols', String(cols.length));
-        for (const label of ['规格', ...cols.map((n) => n + ' 件')])
+        grid.style.setProperty('--cols', String(bands.length));
+        for (const label of ['规格', ...bands.map((x) => x.q + ' 件' + x.suffix)])
           grid.createEl('span', { cls: 'pl-col-title', text: label });
       }
       for (const { s, n, g, rows } of visible) {
@@ -207,8 +212,9 @@ export function renderPrices(root: HTMLElement, c: Context) {
         ].filter(Boolean);
         if (codes.length)
           tint(spec.createEl('small', { text: codes.join(' · ') }), prefs, 'code', 'var(--text-muted)');
-        for (const num of cols) {
-          const indices = g.get(num) ?? [];
+        for (const band of bands) {
+          const num = band.q;
+          const indices = band.indices?.(s) ?? g.get(num) ?? [];
           const cell = line.createEl('div', { cls: 'pl-rate-cell' });
           if (!indices.length) {
             cell.createEl('span', { text: '—', attr: { title: '无对应档位' } });

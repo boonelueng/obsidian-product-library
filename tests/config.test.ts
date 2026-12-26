@@ -55,7 +55,7 @@ it('v3 先逐字备份再升级，保留历史手填利润、零 SKU、停用字
   expect(await io.read(result.backupPath!)).toBe(raw);
   expect(result.data!.products).toEqual(d.products);
   expect(result.data!.fields).toEqual(d.fields);
-  expect(result.data!.schemaVersion).toBe(6);
+  expect(result.data!.schemaVersion).toBe(7);
 });
 it('三个层级的备注独立导出，层内重名拒绝', () => {
   const d = sample(),

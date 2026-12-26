@@ -19,7 +19,7 @@ const product = () => ({ ...emptyProduct(), skus: [{ ...emptySku(), extra_size: 
 
 it('新增档位只有件数，空白、零和负值在保存后保持不同', () => {
   const blank = emptyRow();
-  expect(blank).toEqual({ qty: 1, shipping: null, coupon: null, redLine: null, tmallPrice: null, discount: null, commission: null, overrides: {} });
+  expect(blank).toEqual({ id:expect.any(String), qty: 1, shipping: null, coupon: null, redLine: null, tmallPrice: null, discount: null, commission: null, overrides: {} });
   const p = product();
   const sku = copySku(p.skus[0]);
   sku.rows[0].tmallPrice = 0;
@@ -42,7 +42,7 @@ it.each([0, 1, 2])('版本 %i 升级与导入均只保留旧输入，原计算�
   expect(await io.read(result.backupPath!)).toBe(raw);
   const saved = result.data!.products[0];
   expect(saved).toEqual(normalizeStoredProduct(p, schemaVersion));
-  expect(saved.skus[0].rows[0]).toEqual({ ...emptyRow(), qty: 2, shipping: 15, commission: .05,
+  expect(saved.skus[0].rows[0]).toEqual({ ...emptyRow(), id:row.id, qty: 2, shipping: 15, commission: .05,
     discount: .8, tmallPrice: 38, overrides: row.overrides });
   expect((await loadAndMigrate(io, 'data', 'backup')).data).toEqual(result.data);
 });

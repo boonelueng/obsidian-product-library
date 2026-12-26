@@ -47,6 +47,7 @@ export type Look = {
   suffix?: string;
 };
 export type Pricing = {
+  dimension?: string;
   styles?: Record<string, Look>;
   details?: string[];
   quick?: string[];
@@ -109,12 +110,17 @@ export function validatePricing(c: Config, fields: SkuField[]) {
   if (p !== undefined) {
     if (
       !obj(p) ||
-      Object.keys(p).some((k) => !['styles', 'quick', 'details', 'external', 'copy'].includes(k)) ||
+      Object.keys(p).some((k) => !['styles', 'quick', 'details', 'external', 'copy', 'dimension'].includes(k)) ||
       !list(p.quick) ||
       !list(p.details) ||
       (p.copy !== undefined && !known(copyModes, p.copy)) ||
       (p.external !== undefined &&
         !fields.some((f) => f.key === p.external && f.scope === 'row' && f.kind === 'number'))
+    )
+      fail();
+    if (
+      p.dimension !== undefined &&
+      !fields.some((f) => f.key === p.dimension && f.scope === 'row' && f.kind === 'text')
     )
       fail();
     if (p.styles !== undefined && !obj(p.styles)) fail();
@@ -202,4 +208,39 @@ export function quote(product: Product, skus: Sku[], field: SkuField, t: Templat
     field.label,
     ...skus.map((s) => [s.spec, ...s.rows.map((r, i) => r.qty + '件 ' + range(s, [i], field, t, p))].join('\n')),
   ].join('\n\n');
+}
+
+export function tierAxis(skus: Sku[], key?: string, fixed: number[] = []) {
+  const counts = new Map<number, Map<string, number>>(fixed.map((q) => [q, new Map()]));
+  const indexes = new Map<Sku, Map<number, Map<string, number[]>>>();
+  for (const sku of skus) {
+    const groups = new Map<number, Map<string, number[]>>();
+    indexes.set(sku, groups);
+    sku.rows.forEach((row, i) => {
+      const q = row.qty;
+      if (fixed.length && !counts.has(q)) return;
+      const tag = key ? String(Reflect.get(row, key) ?? '').trim() : '';
+      if (!groups.has(q)) groups.set(q, new Map());
+      const group = groups.get(q)!;
+      if (!group.has(tag)) group.set(tag, []);
+      const n = group.get(tag)!.push(i);
+      if (!counts.has(q)) counts.set(q, new Map());
+      const sizes = counts.get(q)!;
+      sizes.set(tag, Math.max(n, sizes.get(tag) ?? 0));
+    });
+  }
+  return [...counts.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((q) => {
+      const sizes = counts.get(q)!;
+      if (!sizes.size) sizes.set('', 1);
+      let blank = '未填写';
+      while (sizes.has(blank)) blank = '（' + blank + '）';
+      return [...sizes].map(([tag, count]) => ({
+        q,
+        count,
+        suffix: key ? ' · ' + (tag || blank) : '',
+        indices: (sku: Sku) => indexes.get(sku)?.get(q)?.get(tag) ?? [],
+      }));
+    });
 }

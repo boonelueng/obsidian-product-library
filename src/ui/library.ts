@@ -1,10 +1,20 @@
+import { input, flex, check, select } from './controls';
 import { chooser } from './price-panel';
 import { mode, quantities, type Override } from '../domain/card-prices';
 import { renderCard } from './card';
-import { allFields, setup, selected, ordered, templateFor, type Setup } from '../domain/config';
+import {
+  clone,
+  type SavedView,
+  allFields,
+  setup,
+  selected,
+  ordered,
+  templateFor,
+  type Setup,
+} from '../domain/config';
 import { activeFields } from '../domain/fields';
 import { checkProductData, normalizeStoredProduct } from '../storage/migration';
-import { setIcon, ItemView, Menu, Notice, type WorkspaceLeaf } from 'obsidian';
+import { Modal, setIcon, ItemView, Menu, Notice, type WorkspaceLeaf } from 'obsidian';
 import { VIEW_TYPE, VIEW_MODES } from '../types';
 import type { FilterState, Product, ViewMode } from '../types';
 import { currentFilters, type FilterGroup, emptyFilter, filterProducts, isFilterActive } from '../domain/filter';
@@ -125,15 +135,22 @@ export class ProductLibraryView extends ItemView {
       state.filter.conditions = state.filter.conditions.filter((c) =>
         this.available().some((f) => f.key === c.key),
       );
-    this.filter = state.filter;
+    if (!this.activeView) this.filter = state.filter;
     this.groups = state.groups;
     const products = this.plugin.repository.data.products;
     const live = new Set(products.map((p) => p.id));
     for (const id of this.picked) if (!live.has(id)) this.picked.delete(id);
     for (const id of this.local.keys()) if (!live.has(id)) this.local.delete(id);
     const changed = JSON.stringify(previous) !== JSON.stringify(this.settings);
+    if (this.activeView && !this.settings.config.savedViews?.some((v) => v.id === this.activeView)) {
+      this.activeView = '';
+      this.filter = emptyFilter();
+      this.search.value = this.query = '';
+      this.tableSort = undefined;
+    }
+    if (this.viewsBar) this.drawViews();
     if (changed) {
-      this.overrides = {};
+      if (!this.activeView) this.overrides = {};
       this.local.clear();
     }
     const rebuild = changed || this.viewMode === 'table';
@@ -158,8 +175,11 @@ export class ProductLibraryView extends ItemView {
     }
     this.table = undefined;
     if (this.grid) {
+      const prev = this.grid.querySelector<HTMLElement>('.pl-sheet-scroll');
       if (rebuild) this.grid.empty();
       this.renderStage();
+      const next = this.grid.querySelector<HTMLElement>('.pl-sheet-scroll');
+      if (prev && next) next.scrollTo(prev.scrollLeft, prev.scrollTop);
       this.panel?.refresh(this.groups, this.filter, this.matched);
     }
   }
@@ -182,6 +202,8 @@ export class ProductLibraryView extends ItemView {
     title.createEl('span', { text: '产品库' });
     this.countEl = title.createEl('span', { cls: 'pl-count', attr: { 'aria-live': 'polite' } });
 
+    this.viewsBar = bar.createEl('div', { cls: 'pl-saved-views', attr: { 'aria-label': '已保存视图' } });
+    this.drawViews();
     const actions = bar.createEl('div', { cls: 'pl-toolbar-actions' });
     const box = actions.createEl('div', { cls: 'pl-search-box' });
     setIcon(box.createEl('span'), 'search');
@@ -345,7 +367,10 @@ export class ProductLibraryView extends ItemView {
           this.table = undefined;
           this.grid?.empty();
           this.renderStage();
-        } else this.grid?.setAttribute('data-mode', m.key);
+        } else {
+          this.grid?.setAttribute('data-mode', m.key);
+          this.syncPriceModes();
+        }
       });
     });
 
@@ -392,8 +417,128 @@ export class ProductLibraryView extends ItemView {
     this.chips = bar.createEl('div', { cls: 'pl-filters' });
   }
 
+  private viewsBar!: HTMLElement;
+  private activeView = '';
+  private tableSort?: SavedView['sort'];
+  private drawViews() {
+    const bar = this.viewsBar;
+    bar.empty();
+    const add = (name: string, v?: SavedView) => {
+      const b = button(bar, name, () => this.applyView(v));
+      b.setAttribute('aria-pressed', String(this.activeView === (v?.id ?? '')));
+    };
+    add('全部产品');
+    for (const v of this.settings.config.savedViews ?? []) add(v.name, v);
+    button(bar, '＋ 保存视图', () => this.manageView());
+    if (this.activeView)
+      button(bar, '管理', () =>
+        this.manageView(this.settings.config.savedViews?.find((v) => v.id === this.activeView)),
+      );
+  }
+  private applyView(v?: SavedView) {
+    this.activeView = v?.id ?? '';
+    this.tableSort = v?.sort;
+    this.query = this.search.value = v?.query ?? '';
+    this.filter = v ? clone(v.filter) : emptyFilter();
+    this.overrides = clone(v?.prices ?? {});
+    this.local.clear();
+    this.clearCards();
+    this.table = undefined;
+    this.grid?.empty();
+    if (v && this.viewMode !== v.mode)
+      this.contentEl.querySelectorAll<HTMLButtonElement>('.pl-mode-btn')[VIEW_MODES.indexOf(v.mode)]?.click();
+    this.drawViews();
+    this.renderStage();
+    if (v)
+      this.viewsBar
+        .querySelector<HTMLElement>('[aria-pressed=true]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  private manageView(view?: SavedView) {
+    const modal = new Modal(this.app),
+      el = modal.contentEl;
+    modal.titleEl.setText(view ? '管理视图' : '保存当前视图');
+    const draft = clone(this.settings),
+      expected = JSON.stringify(this.settings);
+    const list = (draft.config.savedViews ??= []);
+    const name = input(el, '名称', view?.name ?? '', () => {});
+    el.createEl('p', { text: '保存搜索、筛选、视图模式和窗口价格设置。产品随资料更新，单卡临时调整不会保存。' });
+    const layout = draft.config.layouts[this.viewMode];
+    const snapshot: SavedView = {
+      id: view?.id ?? uid(),
+      name: '',
+      query: this.query,
+      filter: clone(this.filter),
+      mode: this.viewMode,
+      prices: {
+        price: mode(layout?.price),
+        source: layout?.source ?? 'tmallPrice',
+        secondary: layout?.appearance?.secondary ?? [],
+        ...clone(this.overrides),
+      },
+    };
+    if (this.viewMode === 'table') snapshot.sort = this.tableSort;
+    else {
+      snapshot.density = view?.density ?? layout?.density ?? 'normal';
+      snapshot.image = view?.image ?? layout?.image ?? true;
+      select(
+        el,
+        '卡片密度',
+        { normal: '标准', tight: '紧凑', loose: '宽松' },
+        snapshot.density,
+        (v) => (snapshot.density = v),
+      );
+      check(el, '显示图片', snapshot.image, (v) => (snapshot.image = v));
+    }
+    const save = async (action: 'save' | 'rename' | 'delete') => {
+      const next = action === 'rename' && view ? clone(view) : snapshot;
+      next.name = name.value.trim();
+      if (
+        action !== 'delete' &&
+        (!next.name || next.name === '全部产品' || list.some((x) => x.id !== next.id && x.name === next.name))
+      )
+        return void new Notice('请填写不重复的视图名称');
+      if (action === 'delete' && !confirm('删除视图「' + view!.name + '」？产品资料会保留。')) return;
+      draft.config.savedViews =
+        action === 'delete'
+          ? list.filter((x) => x.id !== next.id)
+          : view
+            ? list.map((v) => (v.id === next.id ? next : v))
+            : [...list, next];
+      el.inert = true;
+      const repo = this.plugin.repository;
+      if (!(await repo.saveSetup(draft, expected))) {
+        el.inert = false;
+        new Notice(String(repo.lastError));
+        return;
+      }
+      modal.close();
+      this.applyView(action === 'delete' ? undefined : next);
+    };
+    const bar = flex(el);
+    if (view) {
+      button(bar, '删除视图', () => void save('delete'));
+      button(bar, '仅改名', () => void save('rename'));
+    }
+    button(bar, '取消', () => modal.close());
+    button(bar, view ? '用当前条件更新' : '保存视图', () => void save('save'), 'mod-cta');
+    modal.open();
+    name.focus();
+  }
   private updateFilterIndicator(): void {
     this.chips.empty();
+    const saved = this.settings.config.savedViews?.find((v) => v.id === this.activeView);
+    if (saved) {
+      const hidden = [this.overrides.source, ...(this.overrides.secondary ?? []), this.tableSort?.key].filter(
+        (k) =>
+          this.settings.skuFields.some((f) => f.key === k && f.removed) ||
+          this.settings.fields.some((f) => f.key === k && f.removed),
+      );
+      if (hidden.length) this.chips.createEl('span', { text: '视图字段已停用 · ' + hidden.join('、') });
+    }
+    const blocked = this.unavailableFilters();
+    if (blocked.length)
+      this.chips.createEl('span', { text: '筛选字段不可用，已暂停匹配 · ' + blocked.join('、') });
     for (const { key, label } of this.groups) {
       const value = this.filter[key];
       if (!value) continue;
@@ -515,7 +660,22 @@ export class ProductLibraryView extends ItemView {
     }
   }
 
+  private unavailableFilters() {
+    if (!this.activeView) return [];
+    const keys = new Set(this.available().map((f) => f.key));
+    return [
+      ...new Set([
+        ...Object.entries(this.filter)
+          .filter(
+            ([k, v]) => v && typeof v === 'string' && k !== 'skuQuery' && !this.groups.some((g) => g.key === k),
+          )
+          .map(([k]) => k),
+        ...(this.filter.conditions ?? []).filter((c) => !keys.has(c.key)).map((c) => c.key),
+      ]),
+    ];
+  }
   private getFiltered(): Product[] {
+    if (this.unavailableFilters().length) return [];
     return filterProducts(
       this.plugin.repository.data.products,
       this.filter,
@@ -548,19 +708,24 @@ export class ProductLibraryView extends ItemView {
         this.table = renderTable(this.grid, all, this.app, this.plugin.repository, {
           selection: () => (this.selecting ? this.picked : undefined),
           pick: (p, on) => this.pick(p.id, on),
-          sorted: (ids) => (this.tableOrder = ids),
+          sort: this.tableSort,
+          sorted: (ids, sort) => {
+            this.tableOrder = ids;
+            this.tableSort = sort;
+          },
           detail: (p) => this.openDetail(p),
           edit: (p) => this.openEditor(p),
         });
       }
       this.table?.(products);
     } else {
+      const active = this.settings.config.savedViews?.find((x) => x.id === this.activeView);
       const visible = new Set(products);
       let index = 0;
       for (const product of all) {
         let card = this.cards.get(product);
         if (!card) {
-          card = this.renderCard(product);
+          card = this.renderCard(product, active);
           this.cards.set(product, card);
         } else if (!card.parentElement) this.grid.appendChild(card);
         if (this.grid.children[index] !== card) this.grid.insertBefore(card, this.grid.children[index] ?? null);
@@ -608,10 +773,11 @@ export class ProductLibraryView extends ItemView {
     }
   }
 
-  private renderCard(product: Product) {
+  private renderCard(product: Product, active?: SavedView) {
     const local = this.local.get(product.id) ?? {};
     this.local.set(product.id, local);
     return renderCard(this.grid!, this.app, product, this.settings, this.viewMode, {
+      active,
       exportCsv: (p) => this.exportCsv(p),
       overrides: this.overrides,
       local,

@@ -1,3 +1,4 @@
+import { dependencies } from '../domain/config';
 import { flex, group, button, input, check, select, line, reorder } from './controls';
 import { exportSettings } from './export-settings';
 import { sizes, numeric, formats, mode, tones, copyModes } from '../domain/card-prices';
@@ -441,7 +442,17 @@ export class ProductSettings extends PluginSettingTab {
               String(valueOf(o, f) ?? '').trim(),
             ),
           ).length;
-          if (!confirm('已有 ' + count + ' 件产品填写「' + f.label + '」。所有模板都将隐藏，保留数据，继续？'))
+          const refs = dependencies(this.draft, f.key);
+          if (
+            !confirm(
+              (refs.length ? '涉及以下配置\n' + refs.join('\n') + '\n\n' : '') +
+                '已有 ' +
+                count +
+                ' 件产品填写「' +
+                f.label +
+                '」。所有模板都将隐藏，保留数据，继续？',
+            )
+          )
             return;
           f.removed = true;
           m.close();
@@ -657,6 +668,25 @@ export class ProductSettings extends PluginSettingTab {
     const nums = this.draft.skuFields.filter(numeric);
     const entries = Object.fromEntries(nums.map((f) => [f.key, f.label + (f.scope === 'sku' ? ' · 规格' : '')]));
     if (this.priceTab === 0) {
+      select(
+        el,
+        '矩阵第二维度（全局）',
+        {
+          '': '关闭',
+          ...Object.fromEntries(
+            this.draft.skuFields
+              .filter((f) => !f.removed && f.scope === 'row' && f.kind === 'text')
+              .map((f) => [f.key, f.label]),
+          ),
+        },
+        p.dimension ?? '',
+        (key) => {
+          if (key) p.dimension = key;
+          else delete p.dimension;
+          update();
+        },
+      );
+      el.createEl('small', { text: 'A 模式按所选文本字段分列。CSV 仅在模板明确包含该字段时展开。' });
       const box = group(el, '价格布局');
       select(
         box,

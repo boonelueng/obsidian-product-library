@@ -7,6 +7,7 @@ import type { Repository } from '../storage/repository';
 import { DraftModal } from './draft';
 
 export interface CardActions {
+  active?: import('../domain/config').SavedView;
   exportCsv?(p: Product): void;
   edit(p: Product, skuId?: string, index?: number, key?: string): void;
   detail(p: Product): void;
@@ -189,7 +190,12 @@ function quick(c: Context, s: Sku, i: number, source: SkuField) {
       async (b) => {
         if (m.busy) return;
         const draft = clone(p),
-          row = draft.skus[p.skus.indexOf(s)].rows[i];
+          tiers = draft.skus.find((x) => x.id === s.id)?.rows,
+          row = current.id ? tiers?.find((x) => x.id === current.id) : tiers?.[i];
+        if (!row) {
+          new Notice('原价格档已变化，请重新打开');
+          return;
+        }
         const warnings: string[] = [];
         for (const [f, input] of inputs) {
           if (input.value === displayValue(s.rows[i], f)) continue;

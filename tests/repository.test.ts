@@ -1,3 +1,4 @@
+import { setup } from '../src/domain/config';
 import { describe, expect, it } from 'vitest';
 import { Repository } from '../src/storage/repository';
 import type { PluginData, Product } from '../src/types';
@@ -196,4 +197,14 @@ describe('S1 统一仓储：串行、成功才更新快照、失败可重试', (
     expect(repo.data.viewMode).toBe('grid');
     expect(repo.data.products.map((x) => x.id)).toEqual(['p1']);
   });
+});
+
+it('表格保存时检查字段配置，拒绝用旧规则覆盖数据', async () => {
+  const p = makeProduct('cell', '商品');
+  const repo = new Repository({ ...baseData(), products: [p] }, async () => {});
+  const old = setup(repo.data);
+  expect(await repo.saveLayout('grid', { price: 'matrix' })).toBe(true);
+  expect(await repo.updateProduct({ ...p, name: '修改' }, p, old)).toBe(false);
+  expect(repo.data.products[0].name).toBe('商品');
+  expect(await repo.updateProduct({ ...p, name: '修改' }, p, setup(repo.data))).toBe(true);
 });

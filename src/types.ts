@@ -72,13 +72,14 @@ export interface SkuField {
 export type ViewMode = 'masonry' | 'grid' | 'list' | 'table';
 export const VIEW_MODES: ViewMode[] = ['masonry', 'grid', 'list', 'table'];
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export interface RowOverrides {
   [key: string]: unknown;
 }
 
 export interface PriceRow {
+  id?: string;
   [key: `extra_${string}`]: string | number | null | undefined;
   U?: number | null;
   AB?: number | null;

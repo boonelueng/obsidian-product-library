@@ -131,14 +131,14 @@ export function exportPanel(
     }
     return products;
   }
-  const key = (p: Product, id: string, i?: number) => JSON.stringify([p.id, id, i]);
+  const key = (p: Product, id: string, i?: string | number) => JSON.stringify([p.id, id, i]);
   function subset(products: Product[]) {
     if (!omitted.size) return products;
     return products.flatMap((p) => {
       if (!p.skus.length) return [p];
       const skus = p.skus
         .filter((x) => !omitted.has(key(p, x.id)))
-        .map((x) => ({ ...x, rows: x.rows.filter((_, i) => !omitted.has(key(p, x.id, i))) }));
+        .map((x) => ({ ...x, rows: x.rows.filter((r, i) => !omitted.has(key(p, x.id, r.id ?? i))) }));
       return skus.length ? [{ ...p, skus }] : [];
     });
   }
@@ -211,7 +211,7 @@ export function exportPanel(
           row.prepend(master.parentElement!);
           slots.hidden = !master.checked;
           sku.rows.forEach((r, i) => {
-            const k = key(p, sku.id, i);
+            const k = key(p, sku.id, r.id ?? i);
             check(slots, r.qty + '件 · 档' + (i + 1), !omitted.has(k), (v) => toggle(k, v));
           });
         }
@@ -234,7 +234,7 @@ export function exportPanel(
         const rows = subset(products);
         count = rows.length;
         result = matrix(rows, s, t);
-        file = filename({ ...t, keys: t.keys.filter(k => !result!.missing.includes(k)) }, rows);
+        file = filename({ ...t, keys: t.keys.filter((k) => !result!.missing.includes(k)) }, rows);
         info.setText(
           [
             file,

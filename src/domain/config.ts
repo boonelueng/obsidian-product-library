@@ -1,6 +1,17 @@
+import type { Override } from './card-prices';
 import { validateExports, type ExportSettings } from '../export/csv';
 import { validatePricing, type Appearance, type Pricing } from './card-prices';
-import { PluginData, Product, ProductField, SkuField, PriceRow, Sku } from '../types';
+import {
+  VIEW_MODES,
+  type FilterState,
+  type ViewMode,
+  PluginData,
+  Product,
+  ProductField,
+  SkuField,
+  PriceRow,
+  Sku,
+} from '../types';
 import { readFields } from './fields';
 import { readSkuFields, structural, parseValue, entryValue } from './sku';
 import { emptyRow, emptySku } from './product';
@@ -58,7 +69,19 @@ export type Template = Layout & {
   rules: Record<string, Rule>;
   groups: string[];
 };
+export type SavedView = {
+  sort?: { key: string; desc: boolean };
+  density?: string;
+  image?: boolean;
+  id: string;
+  name: string;
+  query: string;
+  filter: FilterState;
+  mode: ViewMode;
+  prices: Override;
+};
 export type Config = {
+  savedViews?: SavedView[];
   exports?: ExportSettings;
   pricing?: Pricing;
   templates: Template[];
@@ -179,7 +202,9 @@ export function validateSetup(s: Setup) {
   const strings = (a: string[]) =>
     Array.isArray(a) && a.every((x) => typeof x === 'string' && x.trim()) && new Set(a).size === a.length;
   assert(
-    Object.keys(c).every((k) => ['templates', 'fallback', 'layouts', 'compact', 'pricing', 'exports'].includes(k)),
+    Object.keys(c).every((k) =>
+      ['templates', 'fallback', 'layouts', 'compact', 'pricing', 'exports', 'savedViews'].includes(k),
+    ),
   );
   assert(
     Array.isArray(c.templates) &&
@@ -193,6 +218,58 @@ export function validateSetup(s: Setup) {
       c.templates.some((t) => t.id === c.fallback),
     '模板名称、标识或默认模板无效',
   );
+  if (c.savedViews !== undefined) {
+    const list = c.savedViews;
+    assert(
+      Array.isArray(list) && strings(list.map((x) => x.id)) && strings(list.map((x) => x.name.trim())),
+      '视图名称不能重复',
+    );
+    for (const x of list) {
+      const a = x.prices;
+      assert(x.density === undefined || ['normal', 'tight', 'loose'].includes(x.density));
+      assert(x.image === undefined || typeof x.image === 'boolean');
+      assert(
+        x.sort === undefined ||
+          (object(x.sort) &&
+            typeof x.sort.desc === 'boolean' &&
+            (defs.has(x.sort.key) || ['name', 'warning', 'missing'].includes(x.sort.key))),
+      );
+      assert(
+        x.name.trim() !== '全部产品' &&
+          typeof x.query === 'string' &&
+          VIEW_MODES.includes(x.mode) &&
+          object(x.filter) &&
+          object(a),
+        '视图配置无效',
+      );
+      assert(
+        Object.entries(x.filter).every(([key, v]) =>
+          key === 'conditions'
+            ? Array.isArray(v) &&
+              v.every(
+                (t) =>
+                  object(t) &&
+                  defs.has(t.key) &&
+                  ['包含', '不包含', '等于', '大于', '小于', '区间', '已填写', '未填写'].includes(t.op) &&
+                  [t.op, t.value, t.end].every((w) => typeof w === 'string'),
+              )
+            : key === 'incomplete'
+              ? typeof v === 'boolean'
+              : (key === 'skuQuery' || fields.some((f) => f.key === key)) && typeof v === 'string',
+        ),
+      );
+      assert(
+        ['status', 'category', 'brand', 'form', 'priority', 'audience', 'skuQuery'].every(
+          (k) => typeof Reflect.get(x.filter, k) === 'string',
+        ),
+      );
+      assert(a.price === undefined || ['matrix', 'segment', 'range', 'min', 'none'].includes(a.price));
+      assert(a.qty === undefined || (Number.isSafeInteger(a.qty) && a.qty > 0));
+      assert(a.secondary === undefined || (strings(a.secondary) && a.secondary.length <= 2));
+      for (const key of [a.source, ...(a.secondary ?? [])])
+        assert(key === undefined || sku.some((f) => f.key === key && !['text', 'count'].includes(f.kind)));
+    }
+  }
   assert(strings(c.templates.flatMap((t) => t.categories)), '一个品类只能关联一个模板');
   for (const t of c.templates) {
     assert(strings(t.categories) && strings(t.groups) && object(t.rules));
@@ -314,4 +391,43 @@ export function convertValues(products: Product[], before: Setup, after: Setup, 
   }
   if (conflicts.size) throw Error('无法无损转换，请先核对以下产品：\n' + [...conflicts].join('\n'));
   return changed;
+}
+
+export function dependencies(s: Setup, key: string) {
+  const c = s.config,
+    p = c.pricing;
+  const uses = (l: Layout) =>
+    l.order?.includes(key) ||
+    l.hidden?.includes(key) ||
+    l.appearance?.secondary?.includes(key) ||
+    l.appearance?.description === key ||
+    l.source === key ||
+    l.widths?.[key] != null;
+  const result: string[] = [];
+  for (const t of c.templates) if (t.rules[key] || uses(t)) result.push('产品模板 · ' + t.name);
+  for (const [v, l] of Object.entries(c.layouts)) if (uses(l)) result.push('显示设置 · ' + views[v as View]);
+  if (
+    p?.dimension === key ||
+    p?.external === key ||
+    p?.quick?.includes(key) ||
+    p?.details?.includes(key) ||
+    p?.styles?.[key]
+  )
+    result.push('价格显示');
+  for (const t of c.exports?.templates ?? []) if (t.keys.includes(key)) result.push('导出模板 · ' + t.name);
+  for (const v of c.savedViews ?? [])
+    if (
+      v.sort?.key === key ||
+      Reflect.get(v.filter, key) ||
+      v.filter.conditions?.some((t) => t.key === key) ||
+      v.prices.source === key ||
+      v.prices.secondary?.includes(key)
+    )
+      result.push('已保存视图 · ' + v.name);
+  if (
+    key === 'tmallPrice' &&
+    (!p?.external || ['masonry', 'grid', 'list'].some((v) => !c.layouts[v as View]?.source))
+  )
+    result.push('默认售价');
+  return result;
 }

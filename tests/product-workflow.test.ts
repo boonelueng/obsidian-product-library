@@ -22,7 +22,7 @@ describe('独立草稿', () => {
     const copy = copyProduct(source);
     expect(copy.id).not.toBe(source.id);
     expect(copy.skus[0].id).not.toBe(source.skus[0].id);
-    expect(copy.skus[0]).toMatchObject({ spec: '单盒', code: '001', barcode: '234', rows: source.skus[0].rows });
+    expect(copy.skus[0]).toMatchObject({ spec: '单盒', code: '001', barcode: '234', rows: source.skus[0].rows.map(r=>({...r,id:expect.any(String)})) });
     expect(copy.images).toEqual(source.images);
     copy.images.front.pop();
     copy.skus[0].rows[0].tmallPrice = 1;
@@ -37,7 +37,8 @@ describe('独立草稿', () => {
     const r = sku.rows[0];
     for (const row of [copyRow(r), copySku(sku).rows[0]]) {
       expect(row.overrides.AG).not.toBe(r.overrides.AG);
-      expect(row).toEqual(r);
+      expect(row.id).not.toBe(r.id);
+      expect(row).toEqual({...r,id:row.id});
     }
   });
 });

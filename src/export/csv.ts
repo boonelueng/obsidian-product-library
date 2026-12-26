@@ -1,4 +1,4 @@
-import { indexed } from '../domain/card-prices';
+import { tierAxis } from '../domain/card-prices';
 import type { Setup } from '../domain/config';
 import { fieldValue } from '../domain/sku';
 import type { Product, Sku, SkuField } from '../types';
@@ -103,14 +103,14 @@ function encode(text: string) {
   return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 export const line = (cells: string[]) => cells.map(encode).join(',');
-type Entry = { p: Product; s?: Sku; index?: Map<number, number[]> };
-type Column = { label: string; field: Field; qty?: number; slot?: number };
+type Entry = { p: Product; s?: Sku };
+type Column = { label: string; field: Field; band?: ReturnType<typeof tierAxis>[number]; slot?: number };
 function cell(e: Entry, c: Column) {
   const f = c.field;
   if (!f.def) return Reflect.get(e.p, f.key);
   if (!e.s) return null;
   if (f.scope === 'sku') return fieldValue(e.s, f.def);
-  const i = e.index?.get(c.qty!)?.[c.slot!];
+  const i = c.band?.indices(e.s)[c.slot!];
   return i === undefined ? null : fieldValue(e.s.rows[i], f.def);
 }
 export function matrix(products: Product[], s: Setup, t: Layout) {
@@ -120,7 +120,14 @@ export function matrix(products: Product[], s: Setup, t: Layout) {
   const missing = t.keys.filter((k) => !fields.has(k));
   const prices = selected.filter((f) => f.scope === 'row');
   const split = selected.some((f) => f.scope !== 'product');
-  const max = new Map(t.quantities.map((n) => [n, 1]));
+  const dimension = selected.find((f) => f.key === s.config.pricing?.dimension)?.key;
+  const bands = prices.length
+    ? tierAxis(
+        products.flatMap((p) => p.skus),
+        dimension,
+        t.quantities,
+      )
+    : [];
   const rows: Entry[] = [];
   let skus = 0;
   for (const p of products) {
@@ -129,13 +136,7 @@ export function matrix(products: Product[], s: Setup, t: Layout) {
       rows.push({ p });
       continue;
     }
-    for (const sku of p.skus) {
-      const index = prices.length ? indexed(sku) : undefined;
-      if (index)
-        for (const [n, ids] of index)
-          if (!t.quantities.length || max.has(n)) max.set(n, Math.max(max.get(n) ?? 0, ids.length));
-      rows.push({ p, s: sku, index });
-    }
+    for (const sku of p.skus) rows.push({ p, s: sku });
   }
   const counts = new Map<string, number>();
   for (const f of selected) counts.set(f.label, (counts.get(f.label) ?? 0) + 1);
@@ -143,18 +144,17 @@ export function matrix(products: Product[], s: Setup, t: Layout) {
     (Object.prototype.hasOwnProperty.call(t.aliases, f.key) ? t.aliases[f.key] : '') ||
     (counts.get(f.label)! > 1 ? levels[f.scope] + '·' : '') + f.label;
   const cols: Column[] = [];
-  const qs = [...max.keys()].sort((a, b) => a - b);
-  const expand = (field: Field, qty: number) => {
-    const n = max.get(qty)!;
+  const expand = (field: Field, band: (typeof bands)[number]) => {
+    const { q: qty, count: n } = band;
     for (let slot = 0; slot < n; slot++) {
       const name = t.pattern.replace(/\{(件数|字段)\}/g, (_, k) => (k === '件数' ? String(qty) : label(field)));
-      cols.push({ field, qty, slot, label: name + (n > 1 ? ' #' + (slot + 1) : '') });
+      cols.push({ field, band, slot, label: name + band.suffix + (n > 1 ? ' #' + (slot + 1) : '') });
     }
   };
   for (const field of selected) {
     if (field.scope !== 'row') cols.push({ field, label: label(field) });
-    else if (!t.byQty) for (const q of qs) expand(field, q);
-    else if (field === prices[0]) for (const q of qs) for (const f of prices) expand(f, q);
+    else if (!t.byQty) for (const q of bands) expand(field, q);
+    else if (field === prices[0]) for (const q of bands) for (const f of prices) expand(f, q);
   }
   const columns = t.hideEmpty
     ? cols.filter((c) =>

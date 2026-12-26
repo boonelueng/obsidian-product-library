@@ -1202,3 +1202,19 @@
 .pl-x-dual:not(.pl-x-right)>div:last-child,.pl-x-dual.pl-x-right>div:first-child{display:none}
 }
 @media(prefers-reduced-motion:reduce){.pl-x button{transition:none}}
+
+.pl-saved-views{display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:2px 0}
+.pl-saved-views button{flex:none;border:0;box-shadow:none;background:var(--background-secondary);border-radius:14px;color:var(--text-muted);padding:5px 12px;min-height:30px}
+.pl-saved-views button[aria-pressed=true]{background:var(--interactive-accent);color:var(--text-on-accent)}
+.pl-saved-views button:hover{box-shadow:inset 0 0 0 1px var(--interactive-accent)}
+
+.pl-sheet .pl-editable{cursor:text}
+.pl-sheet .pl-editable:is(:hover,:focus-visible){outline:2px solid var(--interactive-accent);outline-offset:-2px;background:var(--background-primary-alt)}
+dialog.pl-cell-edit{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(310px,calc(100vw - 12px));max-height:90vh;overflow:auto;padding:10px;border:1px solid var(--background-modifier-border);border-radius:14px;background:var(--background-primary);color:var(--text-normal);box-shadow:0 8px 36px #0003}
+.pl-cell-edit::backdrop{background:#12182612}
+.pl-cell-edit :is(input,textarea){box-sizing:border-box;width:100%;font:inherit;padding:8px;border:1px solid var(--interactive-accent);border-radius:8px;color:inherit;background:var(--background-primary)}
+.pl-cell-edit textarea{min-height:95px;resize:vertical}
+.pl-cell-edit small{display:block;color:var(--text-muted);margin:7px 2px}
+.pl-cell-edit .pl-flex{justify-content:end}
+.pl-cell-edit .pl-cell-clear{color:var(--text-error);margin-right:auto}
+.pl-cell-edit .pl-alert{color:var(--text-error);overflow-wrap:anywhere}
