@@ -1,3 +1,4 @@
+import { tint } from './price-panel';
 import { dependencies } from '../domain/config';
 import { flex, group, button, input, check, select, line, reorder } from './controls';
 import { exportSettings } from './export-settings';
@@ -223,6 +224,7 @@ export class ProductSettings extends PluginSettingTab {
       const list = selected(this.viewFields(v), t, l);
       const wrap = el.createEl('div', { cls: 'pl-sheet-scroll' });
       const table = wrap.createEl('table', { cls: 'pl-sheet' });
+      if(v==='table')table.dataset.density=l.density??'normal';
       const head = table.createEl('thead').createEl('tr');
       for (const f of list) head.createEl('th', { text: f.label });
       const body = table.createEl('tbody');
@@ -231,7 +233,10 @@ export class ProductSettings extends PluginSettingTab {
           const tr = body.createEl('tr');
           for (const f of list) {
             const target = 'scope' in f ? (f.scope === 'sku' ? sku : row) : p;
-            tr.createEl('td', { text: String(target ? (valueOf(target, f) ?? '—') : '—') });
+            const value=target?valueOf(target,f):null;
+            const cell=tr.createEl('td',{text:String(value??'—')});
+            if(typeof value==='number')cell.addClass('pl-number');
+            if(v==='table'&&this.c.pricing?.styles?.[f.key])tint(cell,this.c.pricing,f.key);
           }
         }
       el.createEl('p', { cls: 'pl-hint', text: '左右滚动检查列顺序。实际列宽可在表头拖动调整。' });
@@ -999,10 +1004,7 @@ export class ProductSettings extends PluginSettingTab {
           l[key] = on;
           update();
         });
-      select(box, '信息密度', { tight: '紧凑', normal: '标准', loose: '宽松' }, l.density ?? 'normal', (x) => {
-        l.density = x;
-        update();
-      });
+      density(box);
       this.appearance(el, l, update);
       for (const key of ['limit', 'skuLimit'] as const)
         input(
@@ -1036,6 +1038,10 @@ export class ProductSettings extends PluginSettingTab {
         check(el, '使用简洁模式', this.c.compact, (on) => (this.c.compact = on));
       }
     }
+    function density(parent:HTMLElement){
+      select(parent,'信息密度',{tight:'紧凑',normal:'标准',loose:'宽松'},l.density??'normal',x=>{l.density=x;update()});
+    }
+    if(v==='table')density(el);
     const fields = ordered(this.viewFields(v), l, true);
     const list = group(el, '显示字段 · 拖动排序');
     for (const f of fields) {

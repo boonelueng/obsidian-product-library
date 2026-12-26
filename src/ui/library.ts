@@ -115,11 +115,16 @@ export class ProductLibraryView extends ItemView {
     this.unsubscribe?.();
     this.panel?.close();
     this.clearCards();
-    this.table = undefined;
+    this.disposeTable();
     this.grid = null;
     if (this.searchFrame) cancelAnimationFrame(this.searchFrame);
     this.searchFrame = 0;
     this.contentEl.empty();
+  }
+
+  private disposeTable() {
+    this.table?.dispose();
+    this.table = undefined;
   }
 
   private refreshFromRepository(): void {
@@ -148,19 +153,18 @@ export class ProductLibraryView extends ItemView {
       this.search.value = this.query = '';
       this.tableSort = undefined;
     }
-    if (this.viewsBar) this.drawViews();
+    if (changed && this.viewsBar) this.drawViews();
     if (changed) {
       if (!this.activeView) this.overrides = {};
       this.local.clear();
     }
-    const rebuild = changed || this.viewMode === 'table';
-    if (rebuild) this.clearCards();
+    if (changed || this.viewMode === 'table') this.clearCards();
     else {
       const old = new Map([...this.cards.keys()].map((p) => [p.id, p]));
       const retained = new Map<Product, HTMLElement>();
       for (const p of products) {
         const before = old.get(p.id);
-        if (before && JSON.stringify(before) === JSON.stringify(p)) {
+        if (before && (before === p || JSON.stringify(before) === JSON.stringify(p))) {
           const node = this.cards.get(before)!;
           retained.set(p, node);
           this.cards.delete(before);
@@ -173,13 +177,14 @@ export class ProductLibraryView extends ItemView {
       }
       this.cards = retained;
     }
-    this.table = undefined;
     if (this.grid) {
-      const prev = this.grid.querySelector<HTMLElement>('.pl-sheet-scroll');
-      if (rebuild) this.grid.empty();
+      const prev = changed ? this.grid.querySelector<HTMLElement>('.pl-sheet-scroll') : null;
+      if (changed) {
+        this.disposeTable();
+        this.grid.empty();
+      }
       this.renderStage();
-      const next = this.grid.querySelector<HTMLElement>('.pl-sheet-scroll');
-      if (prev && next) next.scrollTo(prev.scrollLeft, prev.scrollTop);
+      if (prev) this.grid.querySelector<HTMLElement>('.pl-sheet-scroll')?.scrollTo(prev.scrollLeft, prev.scrollTop);
       this.panel?.refresh(this.groups, this.filter, this.matched);
     }
   }
@@ -364,7 +369,7 @@ export class ProductLibraryView extends ItemView {
         if (rebuild || customCards) {
           if (customCards) this.clearCards();
           prices.hidden = m.key === 'table';
-          this.table = undefined;
+          this.disposeTable();
           this.grid?.empty();
           this.renderStage();
         } else {
@@ -443,7 +448,7 @@ export class ProductLibraryView extends ItemView {
     this.overrides = clone(v?.prices ?? {});
     this.local.clear();
     this.clearCards();
-    this.table = undefined;
+    this.disposeTable();
     this.grid?.empty();
     if (v && this.viewMode !== v.mode)
       this.contentEl.querySelectorAll<HTMLButtonElement>('.pl-mode-btn')[VIEW_MODES.indexOf(v.mode)]?.click();

@@ -208,3 +208,13 @@ it('表格保存时检查字段配置，拒绝用旧规则覆盖数据', async (
   expect(repo.data.products[0].name).toBe('商品');
   expect(await repo.updateProduct({ ...p, name: '修改' }, p, setup(repo.data))).toBe(true);
 });
+
+it('单格修改保留其他产品引用，已保存的数据与输入草稿分离',async()=>{
+ const repo=new Repository({...baseData(),products:[makeProduct('a','甲'),makeProduct('b','乙')]},async()=>{});
+ const previous=repo.data, next={...previous.products[0],name:'新名称'};
+ expect(await repo.updateProduct(next,previous.products[0])).toBe(true);
+ next.name='已放弃的草稿';
+ expect(repo.data.products[0].name).toBe('新名称');
+ expect(previous.products[0].name).toBe('甲');
+ expect(repo.data.products[1]).toBe(previous.products[1]);
+});

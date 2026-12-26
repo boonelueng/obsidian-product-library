@@ -1,8 +1,10 @@
+import { createGridEditor } from './grid-edit';
+import { tint } from './price-panel';
 import { bindColumns } from './columns';
-import { setup, ordered, ruleError, templateFor, scope, valueOf, clone, type Field } from '../domain/config';
+import { setup, ordered, templateFor, scope, valueOf, clone, type Field } from '../domain/config';
 import { DraftModal } from './draft';
 import { Notice, type App } from 'obsidian';
-import { parseValue, entryValue, priceWarning, SKU_FIELDS, unit } from '../domain/sku';
+import { entryValue, priceWarning, SKU_FIELDS, unit } from '../domain/sku';
 import { missingFields } from '../domain/product';
 import type { BatchField, Repository } from '../storage/repository';
 import { activeFields, isCustom } from '../domain/fields';
@@ -43,7 +45,7 @@ export function sheetLayout(fields: ProductField[], skuFields = SKU_FIELDS) {
   return { status, tail, columns, details };
 }
 type Cell = string | number | null;
-type Line = { product: Product; sku?: Sku; row?: PriceRow; cells: Cell[] };
+export type Line = { product: Product; sku?: Sku; row?: PriceRow; cells: Cell[] };
 
 export function tableLines(
   products: Product[],
@@ -91,7 +93,7 @@ export function renderTable(
     sort?: { key: string; desc: boolean };
     sorted?(ids: string[], sort: { key: string; desc: boolean }): void;
   },
-): (visible: Product[]) => void {
+) {
   const fields = activeFields(repo.data.fields);
   const s = setup(repo.data),
     layout = clone(s.config.layouts.table ?? {});
@@ -112,66 +114,88 @@ export function renderTable(
     '预警',
     '资料待核对',
   ];
-  const lines: Line[] = [];
-  for (const p of products) {
-    const t = templateFor(s.config, p);
-    const missing = missingFields(p, fields, s.skuFields).join('、');
-    for (const sku of p.skus.length ? p.skus : [undefined])
-      for (const row of sku?.rows.length ? sku.rows : [undefined]) {
-        const values = visibleFields.map((f) => {
-          const record = 'scope' in f ? (f.scope === 'sku' ? sku : row) : p;
-          return record && !t.hidden?.includes(f.key) ? (valueOf(record, f) ?? null) : null;
-        });
-        lines.push({
-          product: p,
-          sku,
-          row,
-          cells: [p.name, ...values, row ? priceWarning(row, s.skuFields) : '', missing],
-        });
-      }
-  }
   const editable = fields.filter(
     (f) => ['status', 'brand', 'category'].includes(f.key) || (isCustom(f.key) && !f.wide),
   );
-  const selected = new Set<Product>();
-  let visible = new Set(products);
-  let countRows = lines.length;
   const bar = root.createEl('div', { cls: 'pl-sheet-tools' });
-  bar.createEl('span', { text: '单击内容编辑 · Delete 清空 · 点击列名排序' });
-  const count = bar.createEl('span', { attr: { 'aria-live': 'polite' } });
+  const count = bar.createEl('span');
+  const status = bar.createEl('span', { cls: 'pl-edit-status', text: '双击编辑 · Enter 保存 · Esc 取消', attr: { role: 'status' } });
   const copy = bar.createEl('button', { cls: 'pl-btn' });
   const batch = bar.createEl('button', { cls: 'pl-btn', text: '批量修改' });
+  const pager = bar.createEl('div', { cls: 'pl-sheet-page pl-flex' });
+  const prev = pager.createEl('button', { text: '上一页', cls: 'pl-btn' });
+  const pageText = pager.createEl('span', { attr: { 'aria-live': 'polite' } });
+  const next = pager.createEl('button', { text: '下一页', cls: 'pl-btn' });
   const wrap = root.createEl('div', {
     cls: 'pl-sheet-scroll',
     attr: { tabindex: '0', 'aria-label': '产品与价格档' },
   });
   const table = wrap.createEl('table', { cls: 'pl-sheet' });
+  table.dataset.density = layout.density ?? 'normal';
   const header = table.createEl('thead').createEl('tr');
   const master = header
     .createEl('th')
     .createEl('input', { type: 'checkbox', attr: { 'aria-label': '全选当前结果中的产品' } });
   const body = table.createEl('tbody');
-  const checks = new Map<Product, HTMLInputElement[]>();
-  const sync = () => {
-    master.checked = selected.size === visible.size;
+  const editor = createGridEditor(table, repo, s, status);
+  const keys = ['name', ...visibleFields.map((f) => f.key), 'warning', 'missing'];
+  const selected = new Set<string>();
+  let visible = new Set<string>(),
+    matches: Product[] = [];
+  let page = 0,
+    sorted = keys.indexOf(actions.sort?.key ?? ''),
+    direction = actions.sort?.desc ? -1 : 1;
+  const pageSize = 200;
+  type DataRow = Line & { key: string; template: ReturnType<typeof templateFor> };
+  const cache = new WeakMap<Product, DataRow[]>();
+  function productRows(p: Product) {
+    const cached = cache.get(p);
+    if (cached) return cached;
+    const template = templateFor(s.config, p);
+    const missing = missingFields(p, fields, s.skuFields).join('、');
+    const rows: DataRow[] = [];
+    for (const sku of p.skus.length ? p.skus : [undefined]) {
+      for (const row of sku?.rows.length ? sku.rows : [undefined]) {
+        const values = visibleFields.map((f) => {
+          const record = 'scope' in f ? (f.scope === 'sku' ? sku : row) : p;
+          return record && !template.hidden?.includes(f.key) ? (valueOf(record, f) ?? null) : null;
+        });
+        rows.push({
+          product: p,
+          sku,
+          row,
+          template,
+          key: JSON.stringify([p.id, sku?.id, row?.id]),
+          cells: [p.name, ...values, row ? priceWarning(row, s.skuFields) : '', missing],
+        });
+      }
+    }
+    cache.set(p, rows);
+    return rows;
+  }
+  let lines: DataRow[] = [],
+    result: DataRow[] = [];
+  const mounted = new Map<string, { line: DataRow; tr: HTMLTableRowElement; check: HTMLInputElement }>();
+  function sync() {
+    master.checked = !!visible.size && selected.size === visible.size;
     master.indeterminate = !!selected.size && !master.checked;
     batch.disabled = !selected.size || !editable.length;
-    count.setText(countRows + ' 行 · 已选 ' + selected.size + ' 件产品');
+    count.setText(result.length + ' 行' + (selected.size ? ' · 已选 ' + selected.size + ' 件产品' : ''));
     copy.setText(selected.size ? '复制所选' : '复制表格');
-  };
-  const select = (p: Product, checked: boolean) => {
-    if (actions.selection?.()) actions.pick?.(p, checked);
-    if (checked) selected.add(p);
-    else selected.delete(p);
-    for (const box of checks.get(p) || []) box.checked = checked;
-  };
+    for (const { line, check } of mounted.values()) check.checked = selected.has(line.product.id);
+  }
+  function select(p: Product, on: boolean) {
+    const id=p.id;
+    if (actions.selection?.()) actions.pick?.(p, on);
+    if (on) selected.add(id);
+    else selected.delete(id);
+  }
   master.onchange = () => {
-    visible.forEach((p) => select(p, master.checked));
+    for (const p of matches) select(p, master.checked);
     sync();
   };
   copy.onclick = async () => {
-    const include = selected.size ? selected : visible;
-    const rows = lines.filter((line) => include.has(line.product));
+    const rows = selected.size ? result.filter((l) => selected.has(l.product.id)) : result;
     try {
       await navigator.clipboard.writeText(copyText(rows, columns));
       new Notice('已复制 ' + rows.length + ' 行，可粘贴到 Excel');
@@ -179,90 +203,175 @@ export function renderTable(
       new Notice('剪贴板不可用，请改用导出表格');
     }
   };
-  batch.onclick = () => editSelected(app, repo, [...selected], editable);
-  const trs = new Map<Line, HTMLElement>();
-  for (const line of lines) {
-    const p = line.product;
+  batch.onclick = () =>
+    editSelected(
+      app,
+      repo,
+      matches.filter((p) => selected.has(p.id)),
+      editable,
+    );
+  function updateCell(td: HTMLTableCellElement, i: number, value: Cell) {
+    if (i === 0) {
+      const [name, detail, edit] = Array.from(td.children);
+      name.textContent = String(value || '未命名产品');
+      detail.setAttribute('aria-label', '查看 ' + value);
+      edit.setAttribute('aria-label', '编辑 ' + value);
+    } else {
+      td.setText(String(value ?? '') || '—');
+      td.classList.toggle('pl-number', typeof value === 'number');
+      td.classList.toggle('pl-alert', keys[i] === 'warning' && !!value);
+    }
+  }
+  function mount(data: DataRow) {
+    // Keep a live binding for the editor without mutating the cached snapshot.
+    const line = { ...data };
     const tr = body.createEl('tr');
-    trs.set(line, tr);
+    tr.dataset.rowKey = line.key;
     const check = tr
       .createEl('td')
-      .createEl('input', { type: 'checkbox', attr: { 'aria-label': '选择产品 ' + p.name } });
-    if (!checks.has(p)) checks.set(p, []);
-    checks.get(p)!.push(check);
+      .createEl('input', { type: 'checkbox', attr: { 'aria-label': '选择产品 ' + line.product.name } });
     check.onchange = () => {
-      select(p, check.checked);
+      select(line.product, check.checked);
       sync();
     };
-    const template = templateFor(s.config, p);
     line.cells.forEach((value, i) => {
-      const cell = tr.createEl('td');
+      const td = tr.createEl('td');
+      td.dataset.field = keys[i];
       if (i === 0) {
-        const name = cell.createEl('button', { text: p.name || '未命名产品', attr: { title: '修改产品名称' } });
-        editableCell(name, line, undefined, repo, s);
-        cell.createEl('button', { text: '详情', attr: { 'aria-label': '查看 ' + p.name } }).onclick = () =>
-          actions.detail(p);
-        cell.createEl('button', { text: '编辑', attr: { 'aria-label': '编辑 ' + p.name } }).onclick = () =>
-          actions.edit(p);
+        const name = td.createEl('button');
+        editor.bind(name, line);
+        td.createEl('button', { text: '详情' }).onclick = () => actions.detail(line.product);
+        td.createEl('button', { text: '编辑' }).onclick = () => actions.edit(line.product);
       } else {
-        cell.setText(String(value ?? '') || '—');
         const f = visibleFields[i - 1];
-        if (f && !template.hidden?.includes(f.key) && target(line, f)) editableCell(cell, line, f, repo, s);
-        if (typeof value === 'number') cell.addClass('pl-number');
-        if (columns[i] === '预警' && value) cell.addClass('pl-alert');
+        if (
+          f &&
+          !line.template.hidden?.includes(f.key) &&
+          (!('scope' in f) || (f.scope === 'sku' ? line.sku : line.row))
+        )
+          editor.bind(td, line, f);
       }
+      if (s.config.pricing?.styles?.[keys[i]]) tint(td, s.config.pricing, keys[i]);
+      updateCell(td, i, value);
     });
+    mounted.set(line.key, { line, tr, check });
+    return tr;
   }
-  let sorted = -1,
-    direction = 1;
+  function paint() {
+    const pages = Math.ceil(result.length / pageSize);
+    page = Math.max(0, Math.min(page, pages - 1));
+    pager.hidden = pages <= 1;
+    prev.disabled = !page;
+    next.disabled = page + 1 >= pages;
+    pageText.setText(page + 1 + ' / ' + pages);
+    const slice = lines.length <= pageSize ? lines : result.slice(page * pageSize, (page + 1) * pageSize);
+    const keep = new Set(slice.map((l) => l.key));
+    let arrange = false;
+    for (const [k, item] of mounted)
+      if (!keep.has(k)) {
+        item.tr.remove();
+        mounted.delete(k);
+      }
+    slice.forEach((data, i) => {
+      const item = mounted.get(data.key);
+      let tr: HTMLTableRowElement;
+      if (!item || item.line.template !== data.template) {
+        item?.tr.remove();
+        tr = mount(data);
+        arrange = true;
+      } else {
+        tr = item.tr;
+        if (item.line.product !== data.product) {
+          const old = item.line.cells;
+          Object.assign(item.line, data);
+          if (old[0] !== data.cells[0]) item.check.setAttribute('aria-label', '选择产品 ' + data.product.name);
+          data.cells.forEach((v, c) => {
+            if (v !== old[c]) updateCell(tr.cells[c + 1], c, v);
+          });
+        }
+      }
+      tr.hidden = !visible.has(data.product.id);
+      if (body.rows[i] !== tr) body.insertBefore(tr, body.rows[i] ?? null);
+    });
+    bar.hidden = wrap.hidden = !matches.length;
+    if (arrange) arrangeColumns();
+    sync();
+    editor.sync();
+  }
   const collator = new Intl.Collator('zh-CN', { numeric: true });
-  const keys = ['name', ...visibleFields.map((f) => f.key), 'warning', 'missing'];
+  function sortRows() {
+    if (sorted < 0) return;
+    lines.sort((a, b) => {
+      const x = a.cells[sorted],
+        y = b.cells[sorted];
+      if (x === null || y === null) return Number(x === null) - Number(y === null);
+      return (
+        direction *
+        (typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y)))
+      );
+    });
+    actions.sorted?.([...new Set(lines.map((l) => l.product.id))], { key: keys[sorted], desc: direction < 0 });
+  }
   columns.forEach((label, i) => {
     const th = header.createEl('th');
-    const sort = (desc: boolean) => {
-      direction = desc ? -1 : 1;
+    th.dataset.field = keys[i];
+    if (sorted === i) th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+    th.createEl('button', { text: label }).onclick = () => {
+      direction = sorted === i ? -direction : 1;
       sorted = i;
       header.querySelector('[aria-sort]')?.removeAttribute('aria-sort');
       th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
-      lines.sort((a, b) => {
-        const x = a.cells[i],
-          y = b.cells[i];
-        if (x === null || y === null) return Number(x === null) - Number(y === null);
-        return (
-          direction *
-          (typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y)))
-        );
-      });
-      for (const line of lines) body.appendChild(trs.get(line)!);
-      actions.sorted?.([...new Set(lines.map((l) => l.product.id))], { key: keys[i], desc: direction < 0 });
+      sortRows();
+      result = lines.filter((l) => visible.has(l.product.id));
+      page = 0;
+      paint();
       wrap.scrollTop = 0;
     };
-    th.createEl('button', { text: label }).onclick = () => sort(sorted === i && direction === 1);
-    if (actions.sort?.key === keys[i]) sort(actions.sort.desc);
   });
-  bindColumns(table, ['', 'name', ...visibleFields.map((f) => f.key), '', ''], layout, async () => {
-    if (!(await repo.saveLayout('table', layout))) new Notice('表格布局保存失败');
-  });
-  return (matches) => {
-    visible = new Set(matches);
-    const ids = actions.selection?.();
-    selected.clear();
-    for (const [p, boxes] of checks) {
-      const checked = visible.has(p) && !!ids?.has(p.id);
-      if (checked) selected.add(p);
-      for (const box of boxes) box.checked = checked;
-    }
-    bar.hidden = wrap.hidden = !matches.length;
-    countRows = 0;
-    for (const [line, tr] of trs) {
-      const hidden = !visible.has(line.product);
-      if (tr.hidden !== hidden) tr.hidden = hidden;
-      if (!hidden) countRows++;
-    }
-    sync();
+  const arrangeColumns = bindColumns(
+    table,
+    ['', 'name', ...visibleFields.map((f) => f.key), '', ''],
+    layout,
+    async () => {
+      if (!(await repo.saveLayout('table', layout))) new Notice('表格布局保存失败');
+    },
+  );
+  prev.onclick = () => {
+    page--;
+    paint();
+    wrap.scrollTop = 0;
   };
+  next.onclick = () => {
+    page++;
+    paint();
+    wrap.scrollTop = 0;
+  };
+  let source: Product[] | undefined;
+  function refresh(filtered: Product[]) {
+    const all = source ? repo.data.products : products;
+    const changed = all !== source;
+    if (!changed && filtered.length !== matches.length) page = 0;
+    if (changed) {
+      source = all;
+      lines = all.flatMap(productRows);
+      sortRows();
+    }
+    matches = filtered;
+    visible = new Set(matches.map((p) => p.id));
+    result = lines.filter((l) => visible.has(l.product.id));
+    const ids = actions.selection?.();
+    if (!changed || ids) selected.clear();
+    if (ids) for (const id of visible) if (ids.has(id)) selected.add(id);
+    for (const id of selected) if (!visible.has(id)) selected.delete(id);
+    if (changed && sorted >= 0) {
+      const key = body.querySelector('tr:has(.pl-editable[tabindex="0"])')?.getAttribute('data-row-key');
+      const at = key ? result.findIndex((l) => l.key === key) : -1;
+      if (at >= 0) page = Math.floor(at / pageSize);
+    }
+    paint();
+  }
+  return Object.assign(refresh, { dispose: () => editor.dispose() });
 }
-
 function editSelected(app: App, repo: Repository, products: Product[], fields: ProductField[]): void {
   const modal = new DraftModal(app, repo);
   modal.contentEl.addClass('pl-batch');
@@ -304,135 +413,4 @@ function editSelected(app: App, repo: Repository, products: Product[], fields: P
     } else new Notice('批量修改失败，请检查备份权限及数据是否已变更');
   };
   modal.open();
-}
-
-function target(line: Pick<Line, 'product' | 'sku' | 'row'>, f?: Field) {
-  return !f || !('scope' in f) ? line.product : f.scope === 'sku' ? line.sku : line.row;
-}
-function editableCell(
-  cell: HTMLElement,
-  line: Line,
-  f: Field | undefined,
-  repo: Repository,
-  s: ReturnType<typeof setup>,
-) {
-  cell.classList.add('pl-editable');
-  cell.tabIndex = 0;
-  const label = f?.label ?? '产品名称';
-  cell.title = '编辑' + label;
-  cell.onclick = () => openCell(cell, line, f, repo, s, false);
-  cell.onkeydown = (e) => {
-    if (e.isComposing || !['Enter', 'F2', 'Delete', 'Backspace'].includes(e.key)) return;
-    e.preventDefault();
-    openCell(cell, line, f, repo, s, e.key === 'Delete' || e.key === 'Backspace');
-  };
-}
-function openCell(
-  cell: HTMLElement,
-  line: Line,
-  f: Field | undefined,
-  repo: Repository,
-  s: ReturnType<typeof setup>,
-  clear: boolean,
-) {
-  const { product: p, sku, row } = line;
-  const key = f?.key ?? 'name',
-    record = target(line, f)!;
-  const initial = String((f ? valueOf(record, f) : p.name) ?? '');
-  const level = f ? scope(f) : 'product';
-  const wide = f && 'wide' in f && f.wide;
-  const label = f?.label ?? '产品名称';
-  const doc = cell.ownerDocument;
-  const dlg = doc.createElement('dialog');
-  dlg.className = 'pl-cell-edit';
-  dlg.setAttribute('aria-label', '修改' + label);
-  const input = wide ? dlg.createEl('textarea') : dlg.createEl('input', { type: 'text' });
-  input.value = clear ? '' : initial;
-  input.setAttribute('aria-label', label);
-  if (f && 'kind' in f && f.kind !== 'text') input.inputMode = 'decimal';
-  const description =
-    level === 'product'
-      ? '整个产品'
-      : level === 'sku'
-        ? '该规格的全部件数'
-        : row?.qty + '件 · 第' + (sku!.rows.indexOf(row!) + 1) + '档';
-  dlg.createEl('small', { text: label + ' · ' + description });
-  const error = dlg.createEl('div', { cls: 'pl-alert', attr: { role: 'alert' } });
-  const tools = dlg.createEl('div', { cls: 'pl-flex' });
-  const erase = tools.createEl('button', { text: '清空', cls: 'pl-cell-clear' });
-  const cancel = tools.createEl('button', { text: '取消' });
-  const save = tools.createEl('button', { text: '保存', cls: 'mod-cta' });
-  input.setAttribute('placeholder', label);
-  const restore = repo.beginEdit();
-  dlg.onclose = () => {
-    restore();
-    dlg.remove();
-  };
-  dlg.oncancel = (e) => {
-    if (dlg.inert) e.preventDefault();
-  };
-  cancel.onclick = () => dlg.close();
-  erase.onclick = () => {
-    input.value = '';
-    input.focus();
-  };
-  const commit = async () => {
-    if (dlg.inert) return;
-    if (input.value === initial) {
-      dlg.close();
-      return;
-    }
-    try {
-      const draft = clone(p);
-      const spec = sku && draft.skus.find((x) => x.id === sku.id);
-      const tier = row && spec?.rows.find((x) => x.id === row.id);
-      const dest = target({ product: draft, sku: spec, row: tier }, f);
-      if (!dest) throw Error('原记录不可用，请重新打开');
-      const v = f && 'scope' in f ? parseValue(input.value, f) : input.value.trim();
-      if ((key === 'name' || key === 'status') && !String(v ?? '').trim()) throw Error(label + '不能为空');
-      Reflect.set(dest, key, v);
-      const t = templateFor(s.config, draft);
-      if (key === 'category' && t.id !== templateFor(s.config, p).id)
-        throw Error('品类变更会切换产品模板，请通过本行「编辑」核对后保存');
-      const rule = t.rules[key] ?? {};
-      const result = f ? valueOf(dest, f) : v;
-      const problem = ruleError(result, rule);
-      if (problem) throw Error(label + ' ' + problem);
-      if (
-        rule.duplicate &&
-        result != null &&
-        result !== '' &&
-        repo.data.products.some((x) => {
-          const records = level === 'product' ? [x] : level === 'sku' ? x.skus : x.skus.flatMap((y) => y.rows);
-          return records.some((o) => o !== record && Reflect.get(o, key) === v);
-        }) &&
-        !confirm(label + ' 有重复值，继续保存？')
-      )
-        return;
-      draft.updatedAt = Date.now();
-      dlg.inert = true;
-      if (!(await repo.updateProduct(draft, p, s))) throw repo.lastError;
-      dlg.close();
-      new Notice(label + (v == null || v === '' ? '已清空' : '已保存'));
-    } catch (e) {
-      dlg.inert = false;
-      error.setText(e instanceof Error ? e.message : String(e));
-      input.focus();
-    }
-  };
-  save.onclick = () => void commit();
-  input.addEventListener('keydown', (e: Event) => {
-    const event = e as KeyboardEvent;
-    if (!event.isComposing && event.key === 'Enter' && (!wide || event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      void commit();
-    }
-  });
-  doc.body.appendChild(dlg);
-  dlg.showModal();
-  const rect = cell.getBoundingClientRect();
-  dlg.style.left = Math.max(6, Math.min(rect.left, doc.documentElement.clientWidth - dlg.offsetWidth - 6)) + 'px';
-  dlg.style.top = Math.max(6, Math.min(rect.top, doc.documentElement.clientHeight - dlg.offsetHeight - 40)) + 'px';
-  input.focus();
-  input.select();
 }

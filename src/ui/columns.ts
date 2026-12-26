@@ -7,11 +7,12 @@ export function bindColumns(table: HTMLTableElement, keys: string[], layout: Lay
   const start = tier ? 0 : 1;
   let from = -1;
   function arrange() {
-    let left = 0;
-    const freeze = layout.freeze ?? 1;
+    const rows = Array.from(table.rows);
+    const end = Math.min(keys.length, start + (layout.freeze ?? 1));
     for (const [i, key] of keys.entries()) {
       const width = layout.widths?.[key];
-      for (const row of Array.from(table.rows)) {
+      const sticky = i >= start && i < end;
+      for (const row of rows) {
         const cell = row.cells[i];
         if (!cell) continue;
         if (width) {
@@ -19,16 +20,26 @@ export function bindColumns(table: HTMLTableElement, keys: string[], layout: Lay
           cell.style.overflow = 'hidden';
         }
         if (i >= start && key) {
-          const sticky = i < start + freeze;
-          cell.style.position = sticky || !row.rowIndex ? 'sticky' : 'static';
-          cell.style.left = sticky ? left + 'px' : '';
-          cell.style.zIndex = sticky ? (row.rowIndex ? '1' : '3') : '';
+          cell.style.position = sticky || row === head ? 'sticky' : 'static';
+          cell.style.left = sticky ? 'var(--pl-left-' + i + ')' : '';
+          cell.style.zIndex = sticky ? (row === head ? '3' : '1') : '';
         }
         if (tier && i === keys.length - 1 && layout.right === false)
-          cell.style.position = row.rowIndex ? 'static' : 'sticky';
+          cell.style.position = row === head ? 'sticky' : 'static';
       }
-      if (i >= start && i < start + freeze) left += head.cells[i]?.offsetWidth || 0;
     }
+    offsets();
+  }
+  function offsets() {
+    const widths = Array.from(head.cells)
+      .slice(start, start + (layout.freeze ?? 1))
+      .map((c) => c.offsetWidth);
+    let left = 0;
+    widths.forEach((w, i) => {
+      table.style.setProperty('--pl-left-' + (i + start), left + 'px');
+      left += w;
+    });
+    if (!tier && table.parentElement) table.parentElement.style.scrollPaddingLeft = 'min(' + left + 'px, 65%)';
   }
   keys.forEach((key, i) => {
     if (!key) return;
@@ -56,7 +67,14 @@ export function bindColumns(table: HTMLTableElement, keys: string[], layout: Lay
     const grip = th.createEl('span', { cls: 'pl-grip', attr: { title: '拖动调整列宽，双击适应内容' } });
     const resize = (w: number) => {
       (layout.widths ??= {})[key] = Math.round(Math.max(76, Math.min(1200, w)));
-      arrange();
+      const width = layout.widths[key] + 'px';
+      for (const row of Array.from(table.rows)) {
+        const cell = row.cells[i];
+        if (!cell) continue;
+        cell.style.width = cell.style.minWidth = cell.style.maxWidth = width;
+        cell.style.overflow = 'hidden';
+      }
+      offsets();
     };
     grip.ondblclick = () => {
       const widths = Array.from(table.rows, (r) => {

@@ -2,6 +2,7 @@ import {
   convertValues,
   templateFor,
   setup,
+  clone,
   validateSetup,
   type Config,
   type Setup,
@@ -133,15 +134,21 @@ export class Repository {
     });
   }
 
-  updateProduct(product: Product, expected?: Product, expectedSetup?:Setup): Promise<boolean> {
-    return this.mutate((draft) => {
-      if(expectedSetup&&JSON.stringify(setup(draft))!==JSON.stringify(expectedSetup))throw Error('字段配置已变化，请重新打开核对');
-      const idx = draft.products.findIndex((p) => p.id === product.id);
-      if (expected && JSON.stringify(draft.products[idx]) !== JSON.stringify(expected)) {
+  updateProduct(product: Product, expected?: Product, expectedSetup?: Setup): Promise<boolean> {
+    return this.enqueue(async () => {
+      const current = this.snapshot;
+      if (expectedSetup && JSON.stringify(setup(current)) !== JSON.stringify(expectedSetup))
+        throw Error('字段配置已变化，请重新打开核对');
+      const idx = current.products.findIndex((p) => p.id === product.id);
+      if (expected && JSON.stringify(current.products[idx]) !== JSON.stringify(expected)) {
         throw new Error('此产品已变更或删除，请重新打开核对后保存');
       }
-      if (idx >= 0) draft.products[idx] = product;
-      else draft.products.unshift(product);
+      // 保留未修改产品的引用，表格可跳过这些行。
+      const products = current.products.slice();
+      const saved = clone(product);
+      if (idx >= 0) products[idx] = saved;
+      else products.unshift(saved);
+      return this.save(normalizeCandidate({ ...current, products }));
     });
   }
 
