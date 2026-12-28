@@ -31,6 +31,7 @@ import { ProductEditorModal } from './editor';
 export interface PluginHost {
   repository: Repository;
   loadData(): Promise<unknown>;
+  openLibrarySettings(): void;
   loadError?: string;
 }
 
@@ -270,6 +271,17 @@ export class ProductLibraryView extends ItemView {
         reload.disabled = false;
         reload.removeAttribute('aria-busy');
       }
+    };
+    const settings = title.createEl('button', {
+      cls: 'pl-btn pl-open-settings',
+      attr: { title: '产品库设置', 'aria-label': '产品库设置', 'aria-haspopup': 'dialog' },
+    });
+    setIcon(settings.createEl('span'), 'settings');
+    settings.createEl('span', { text: '设置' });
+    settings.disabled = !!this.plugin.loadError;
+    settings.onclick = async () => {
+      if (this.table?.editing() && !(await this.table.ready())) return;
+      this.plugin.openLibrarySettings();
     };
     const addBtn = title.createEl('button', { cls: 'pl-btn pl-btn-primary' });
     setIcon(addBtn.createEl('span'), 'plus');

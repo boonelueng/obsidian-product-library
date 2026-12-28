@@ -7279,6 +7279,18 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
         reload.removeAttribute("aria-busy");
       }
     };
+    const settings = title.createEl("button", {
+      cls: "pl-btn pl-open-settings",
+      attr: { title: "\u4EA7\u54C1\u5E93\u8BBE\u7F6E", "aria-label": "\u4EA7\u54C1\u5E93\u8BBE\u7F6E", "aria-haspopup": "dialog" }
+    });
+    (0, import_obsidian14.setIcon)(settings.createEl("span"), "settings");
+    settings.createEl("span", { text: "\u8BBE\u7F6E" });
+    settings.disabled = !!this.plugin.loadError;
+    settings.onclick = async () => {
+      var _a;
+      if (((_a = this.table) == null ? void 0 : _a.editing()) && !await this.table.ready()) return;
+      this.plugin.openLibrarySettings();
+    };
     const addBtn = title.createEl("button", { cls: "pl-btn pl-btn-primary" });
     (0, import_obsidian14.setIcon)(addBtn.createEl("span"), "plus");
     addBtn.createEl("span", { text: "\u65B0\u589E\u4EA7\u54C1" });
@@ -7999,6 +8011,18 @@ var ProductLibraryPlugin = class extends import_obsidian15.Plugin {
   constructor() {
     super(...arguments);
     this.loadError = "";
+  }
+  openLibrarySettings() {
+    const { setting } = this.app;
+    try {
+      if ((setting == null ? void 0 : setting.open) && setting.openTabById) {
+        setting.open();
+        setting.openTabById(this.manifest.id);
+        return;
+      }
+    } catch (e) {
+    }
+    new import_obsidian15.Notice("\u8BF7\u5728 Obsidian \u8BBE\u7F6E \u2192 \u7B2C\u4E09\u65B9\u63D2\u4EF6\u4E2D\u6253\u5F00\u4EA7\u54C1\u5E93\u8BBE\u7F6E");
   }
   async onload() {
     const adapter = this.app.vault.adapter;

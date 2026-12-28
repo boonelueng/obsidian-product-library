@@ -31,6 +31,23 @@ export default class ProductLibraryPlugin extends Plugin {
   repository!: Repository;
   loadError = '';
 
+  openLibrarySettings(): void {
+    // Obsidian 未在公开类型中声明设置导航接口。
+    const { setting } = this.app as typeof this.app & {
+      setting?: { open(): void; openTabById(id: string): void };
+    };
+    try {
+      if (setting?.open && setting.openTabById) {
+        setting.open();
+        setting.openTabById(this.manifest.id);
+        return;
+      }
+    } catch {
+      // 旧版宿主可能没有对应插件标签页。
+    }
+    new Notice('请在 Obsidian 设置 → 第三方插件中打开产品库设置');
+  }
+
   async onload(): Promise<void> {
     const adapter = this.app.vault.adapter;
     const manifestDir = (this.manifest as unknown as { dir?: string }).dir;

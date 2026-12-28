@@ -209,6 +209,7 @@ return 'ready'`);
   await size(390, 844, true);
   await run("$('#theme').click();$('#notice').textContent=''");
   await mouse("td('天猫售价')", 2);
+  await check("$('.pl-open-settings').offsetWidth>0&&getComputedStyle($('.pl-open-settings span:last-child')).display==='none'",'mobile settings icon');
   await save('grid-mobile112');
   await key('Escape');
   await run("td('天猫售价').dispatchEvent(new PointerEvent('click',{bubbles:true,pointerType:'touch'}))");
@@ -290,7 +291,8 @@ return [checks,bench]`);
   await run("all('.pl-price-modes button')[1].click();frametime()");
   await save('cards-b');
   await check("!!$('.pl-qty-track')&&!$('.pl-matrix')", 'B segments');
-  await run("$('#settings').click()");
+  await check("$('.pl-refresh').nextElementSibling.matches('.pl-open-settings')",'settings placement');
+  await run("$('.pl-open-settings').click()");
   await check("all('.pl-settings-tabs button').length===6", 'settings tabs');
   await save('settings');
   if (process.argv.includes('--bench')) {
