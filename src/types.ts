@@ -32,14 +32,27 @@ export const ENUMS: Record<string, string[]> = {
 export type CustomKey = `custom_${string}`;
 export type ProductAttrKey = (typeof PRODUCT_ATTR_KEYS)[number] | CustomKey;
 export const productFormats = {
-  number:'数字', date:'日期', url:'网页链接', single:'单选', multi:'多选', toggle:'是 / 否', color:'颜色', image:'仓库图片'
+  number: '数字', percent: '百分比', date: '日期', month: '年月', datetime: '日期时间',
+  url: '网页链接', single: '单选', multi: '多选', toggle: '是 / 否', color: '颜色',
+  image: '单图片', images: '多图片',
 };
-export interface ProductField {
+export interface FieldExtras {
+  wide?: boolean;
   format?: keyof typeof productFormats;
   options?: string[];
+  optionColors?: Record<string, string>;
+  inactive?: string[];
+  prefix?: string;
+  suffix?: string;
+  digits?: number;
+  dateStyle?: string;
+  linkLabel?: string;
+  conditions?: {op:'lt'|'eq'|'gt'; value:number; color:string}[];
+  thumbnail?: boolean;
+}
+export interface ProductField extends FieldExtras {
   key: ProductAttrKey;
   label: string;
-  wide?: boolean;
   removed?: boolean;
 }
 
@@ -66,7 +79,7 @@ export const PRODUCT_ATTR_KEYS = [
 ] as const;
 
 export type SkuScope = 'sku' | 'row';
-export interface SkuField {
+export interface SkuField extends FieldExtras {
   scope: SkuScope;
   key: string;
   label: string;

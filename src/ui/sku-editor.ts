@@ -10,6 +10,10 @@ import {
   valueOf,
   type Template,
 } from '../domain/config';
+import { fieldMedia, type Upload } from './field-media';
+import { formatted, fieldColor } from '../domain/fields';
+import { fieldActions, holdField, type Manage } from './field-actions';
+import { attributeInput, button } from './controls';
 import type { Repository } from '../storage/repository';
 import { Modal, Notice, type App } from 'obsidian';
 import type { PriceRow, Sku, SkuField } from '../types';
@@ -34,6 +38,10 @@ export class SkuEditor {
     private config = fresh(),
     private template: Template = config.templates[0],
     private repo?: Repository,
+    private manage?: Manage,
+    state?: { id?: string; open: boolean; all: boolean },
+    private upload?: Upload,
+    private optionAdded?: () => void,
   ) {
     root.addClass('pl-sku-editor');
     const bar = root.createEl('div', { cls: 'pl-sku-bar' });
@@ -53,7 +61,14 @@ export class SkuEditor {
     const layout = this.section.createEl('div', { cls: 'pl-sku-layout' });
     this.nav = layout.createEl('nav', { cls: 'pl-sku-nav', attr: { 'aria-label': '选择 SKU' } });
     this.main = layout.createEl('div', { cls: 'pl-sku-main' });
-    this.refresh(skus[0]);
+    this.showAll = state?.all ?? false;
+    this.refresh(skus.find((x) => x.id === state?.id) ?? skus[0]);
+    this.section.open = state?.open ?? true;
+    if (manage) {
+      const empty = root.createEl('div', { cls: 'pl-empty-fields' });
+      fieldActions(empty, 'sku', manage);
+      fieldActions(empty, 'row', manage);
+    }
   }
 
   private defaults(s: Sku) {
@@ -100,6 +115,9 @@ export class SkuEditor {
     this.main.empty();
     this.refresh(this.active);
   }
+  state() {
+    return { id: this.active?.id, open: this.section.open, all: this.showAll };
+  }
   focusField(record: object, key: string) {
     const s = this.skus.find((s) => s === record || s.rows.some((r) => r === record));
     if (!s) return;
@@ -130,7 +148,7 @@ export class SkuEditor {
   }
   validate(): boolean {
     for (const [sku, panel] of this.panels) {
-      if (panel.querySelector('input:invalid')) {
+      if (panel.querySelector('input:invalid,textarea:invalid')) {
         this.select(sku);
         return this.check(panel);
       }
@@ -139,7 +157,7 @@ export class SkuEditor {
   }
 
   private check(parent: HTMLElement) {
-    const invalid = parent.querySelector<HTMLInputElement>('input:invalid');
+    const invalid = parent.querySelector<HTMLInputElement>('input:invalid,textarea:invalid');
     if (!invalid) return true;
     this.section.open = true;
     const group = invalid.closest('details');
@@ -282,6 +300,7 @@ export class SkuEditor {
       };
       modal.open();
     };
+    if (this.manage) fieldActions(panel, 'sku', this.manage);
     for (const g of grouped(visibleFields('sku', this.fields), this.template)) {
       const section = g.name ? panel.createEl('details') : panel;
       if (section instanceof HTMLDetailsElement) {
@@ -292,7 +311,10 @@ export class SkuEditor {
       for (const f of g.items) this.input(info, sku, f, () => this.label(sku));
     }
     const tools = panel.createEl('div', { cls: 'pl-sku-bar' });
-    tools.createEl('strong', { text: '价格档' });
+    if (this.manage) {
+      button(panel, '＋ 添加规格字段', () => this.manage!('sku', 'add'), 'pl-field-more').after(tools);
+      fieldActions(tools, 'row', this.manage);
+    } else tools.createEl('strong', { text: '价格档' });
     tools.createEl('button', { text: '补齐其他 SKU 件数' }).onclick = () => this.fillOtherSkus(sku);
     tools.createEl('button', { text: this.config.compact ? '完整模式' : '简洁模式' }).onclick = () => {
       if (!this.validate()) return;
@@ -331,12 +353,15 @@ export class SkuEditor {
     }
     let arrange: (() => void) | undefined;
     for (const f of columns) {
-      header.createEl('th', {
+      const heading = header.createEl('th', {
         text: f.label + (this.template.rules[f.key]?.required ? ' *' : '') + (unit(f) ? ' (' + unit(f) + ')' : ''),
         attr: { scope: 'col' },
       });
+      if (this.manage) holdField(heading, () => this.manage!('row', f.key));
     }
-    header.createEl('th', { text: '操作', attr: { scope: 'col' } });
+    const actionsHeader = header.createEl('th', { text: '操作', attr: { scope: 'col' } });
+    if (this.manage)
+      button(actionsHeader, '＋', () => this.manage!('row', 'add')).setAttribute('aria-label', '添加价格档字段');
     const body = table.createEl('tbody');
 
     const update = () => {
@@ -411,19 +436,28 @@ export class SkuEditor {
   }
 
   private input(parent: HTMLElement, record: PriceRow | Sku, f: SkuField, change: () => void) {
-    const label = parent.createEl('label');
-    label.createEl('span', { text: f.label });
-    const input = label.createEl('input', { type: 'text', attr: { 'aria-label': f.label, 'data-field': f.key } });
+    const label = parent.createEl(f.format ? 'div' : 'label', { cls: 'pl-field-body' });
+    const title = label.createEl('span', { text: f.label });
+    if (this.manage) holdField(title, () => this.manage!(f.scope, f.key));
+    const input =
+      f.wide || f.format === 'images'
+        ? label.createEl('textarea', { attr: { 'aria-label': f.label, 'data-field': f.key } })
+        : label.createEl('input', { type: 'text', attr: { 'aria-label': f.label, 'data-field': f.key } });
     const rule = this.template.rules[f.key];
     const format = () => {
       const v = valueOf(record, f);
+      if (f.format === 'number' || f.format === 'percent') return formatted(f, v);
       return typeof v === 'number' && rule?.digits != null
         ? v.toFixed(rule.digits) + unit(f)
         : displayValue(record, f);
     };
     input.value = format();
+    attributeInput(label, input, f, false, this.optionAdded);
+    fieldMedia(this.app, label, input, f, this.upload);
+    if (f.conditions || f.optionColors) input.style.color = fieldColor(f, valueOf(record, f)) ?? '';
     input.onfocus = () => {
-      if (rule?.digits != null && input.validity.valid) input.value = displayValue(record, f);
+      if ((rule?.digits != null || f.format === 'number' || f.format === 'percent') && input.validity.valid)
+        input.value = displayValue(record, f);
     };
     if (rule?.help) input.title = rule.help;
     if (rule?.unit) label.createEl('small', { text: rule.unit });
@@ -448,6 +482,7 @@ export class SkuEditor {
       if (input.validity.valid) input.value = format();
       else new Notice(f.label + ' · ' + input.validationMessage);
     };
+    if (input.tagName === 'TEXTAREA') return;
     input.onkeydown = (e) => {
       if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.isComposing) return;
       const tr = input.closest('tr');

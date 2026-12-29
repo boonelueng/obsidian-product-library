@@ -4,12 +4,13 @@ import { tint } from './price-panel';
 import { bindColumns } from './columns';
 import { setup, ordered, templateFor, scope, valueOf, clone, type Field } from '../domain/config';
 import { DraftModal } from './draft';
-import { Notice, type App } from 'obsidian';
+import { manageFields } from './field-manager';
+import { Menu, Notice, type App } from 'obsidian';
 import { entryValue, priceWarning, SKU_FIELDS, unit } from '../domain/sku';
 import { missingFields } from '../domain/product';
 import { batchFields, planBatch, type BatchEdit } from '../domain/batch';
 import type { Repository } from '../storage/repository';
-import { activeFields, isCustom } from '../domain/fields';
+import { formatted, fieldColor, activeFields, isCustom } from '../domain/fields';
 import { PRODUCT_TEXT_FIELDS, type ProductField, type Product, type Sku, type PriceRow } from '../types';
 
 export function sheetLayout(fields: ProductField[], skuFields = SKU_FIELDS) {
@@ -127,6 +128,11 @@ export function renderTable(
   });
   const copy = bar.createEl('button', { cls: 'pl-btn' });
   const batch = bar.createEl('button', { cls: 'pl-btn', text: '批量修改' });
+  const addField = bar.createEl('button', {
+    text: '＋ 字段',
+    cls: 'pl-btn',
+    attr: { 'aria-label': '添加或管理表格字段' },
+  });
   const pager = bar.createEl('div', { cls: 'pl-sheet-page pl-flex' });
   const prev = pager.createEl('button', { text: '上一页', cls: 'pl-btn' });
   const pageText = pager.createEl('span', { attr: { 'aria-live': 'polite' } });
@@ -226,7 +232,9 @@ export function renderTable(
       detail.setAttribute('aria-label', '查看 ' + value);
       edit.setAttribute('aria-label', '编辑 ' + value);
     } else {
-      td.setText(String(value ?? '') || '—');
+      const field = visibleFields[i - 1];
+      td.setText((field?.format ? formatted(field, value) : String(value ?? '')) || '—');
+      if (field?.conditions?.length || field?.optionColors) td.style.color = fieldColor(field, value) ?? '';
       td.title = [
         td.classList.contains('pl-editable') ? '双击修改' + columns[i] : '',
         typeof value === 'string' ? value : '',
@@ -342,9 +350,75 @@ export function renderTable(
     });
     actions.sorted?.([...new Set(lines.map((l) => l.product.id))], { key: keys[sorted], desc: direction < 0 });
   }
+  const open = (level: 'product' | 'sku' | 'row', action: string) => {
+    const template = matches.length ? templateFor(s.config, matches[0]) : s.config.templates[0];
+    const id = matches.every((p) => templateFor(s.config, p) === template)
+      ? template.id
+      : s.config.templates[0].id;
+    manageFields(
+      app,
+      s,
+      id,
+      level,
+      repo.data.products,
+      async (next) => {
+        const ok = await repo.saveSetup(next, JSON.stringify(s));
+        if (!ok) new Notice(String(repo.lastError));
+        return ok;
+      },
+      action,
+    );
+  };
+  const options = async (evt: MouseEvent, f?: Field) => {
+    evt.preventDefault();
+    if (editor.editing && !(await editor.ready())) return;
+    const menu = new Menu();
+    const item = (label: string, run: () => void) => menu.addItem((i) => i.setTitle(label).onClick(run));
+    const visibility = async (key: string, show: boolean) => {
+      const hidden = new Set(layout.hidden);
+      if (show) hidden.delete(key);
+      else hidden.add(key);
+      if (!(await repo.saveLayout('table', { ...layout, hidden: [...hidden] }))) new Notice('保存列布局失败');
+    };
+    if (f) {
+      item('编辑字段与颜色', () => open(scope(f), f.key));
+      item('适应内容宽度', () =>
+        header.cells[keys.indexOf(f.key) + 1]
+          ?.querySelector('.pl-grip')
+          ?.dispatchEvent(new MouseEvent('dblclick')),
+      );
+      item('复制字段', () => open(scope(f), 'copy:' + f.key));
+      if (!['spec', 'qty'].includes(f.key)) {
+        item('隐藏当前列', () => void visibility(f.key, false));
+        item('移除字段', () => open(scope(f), 'remove:' + f.key));
+      }
+    } else {
+      for (const level of ['product', 'sku', 'row'] as const) {
+        const title = { product: '产品属性', sku: '规格字段', row: '价格档字段' }[level];
+        item('添加' + title, () => open(level, 'add'));
+        item('管理' + title, () => open(level, 'manage'));
+      }
+      for (const x of [...s.fields, ...s.skuFields])
+        if (!x.removed && layout.hidden?.includes(x.key))
+          item('显示列 · ' + x.label, () => void visibility(x.key, true));
+    }
+    menu.showAtMouseEvent(evt);
+  };
+  addField.onclick = (e) => void options(e);
   columns.forEach((label, i) => {
     const th = header.createEl('th');
     th.dataset.field = keys[i];
+    const field = visibleFields[i - 1];
+    if (field) {
+      th.oncontextmenu = (e) => void options(e, field);
+      th.onkeydown = (e) => {
+        if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+          e.preventDefault();
+          const r = th.getBoundingClientRect();
+          void options(new MouseEvent('contextmenu', { clientX: r.left, clientY: r.bottom }), field);
+        }
+      };
+    }
     if (sorted === i) th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
     th.createEl('button', { text: label }).onclick = async () => {
       if (editor.editing && !(await editor.ready())) return;
@@ -359,6 +433,8 @@ export function renderTable(
       wrap.scrollTop = 0;
     };
   });
+  const plus = header.lastElementChild!.createEl('button', { text: '＋', attr: { 'aria-label': '添加字段' } });
+  plus.onclick = (e) => void options(e);
   const arrangeColumns = bindColumns(
     table,
     ['', 'name', ...visibleFields.map((f) => f.key), '', ''],
@@ -512,7 +588,8 @@ function editSelected(
     input = host.createEl('input', { type: 'text', attr: { 'aria-label': '新值' } });
     if ('scope' in f) {
       if (f.kind !== 'text') input.inputMode = 'decimal';
-    } else attributeInput(host, input, f);
+    }
+    attributeInput(host, input, f);
     input.placeholder ||= '输入' + f.label;
     input.oninput = update;
     update();

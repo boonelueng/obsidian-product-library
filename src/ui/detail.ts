@@ -1,6 +1,9 @@
 import { unit } from '../domain/sku';
 import { fresh, simpleLayout, type Template } from '../domain/config';
-import { App, Modal, setIcon, TFile } from 'obsidian';
+import { fieldColor, formatted } from '../domain/fields';
+import { fieldLink, thumbnail } from './field-media';
+import { valueOf, type Field } from '../domain/config';
+import { App, Modal, setIcon } from 'obsidian';
 import { FACES, IMAGE_EXT, PRODUCT_TEXT_FIELDS, type ProductField } from '../types';
 import type { Product } from '../types';
 import { missingFields, normalizeCurrentProduct } from '../domain/product';
@@ -74,7 +77,8 @@ export class ProductDetailModal extends Modal {
         }
         const table = body.createEl('table', { cls: 'pl-detail-table' });
         let group = '';
-        rows.forEach(({ key, label, format }) => {
+        rows.forEach((field) => {
+          const { key, label } = field;
           const next = this.template?.rules[key]?.group ?? '';
           if (next !== group) {
             table.createEl('tr').createEl('th', { text: next || '未分组', attr: { colspan: '2' } });
@@ -82,15 +86,7 @@ export class ProductDetailModal extends Modal {
           }
           const tr = table.createEl('tr');
           tr.createEl('td', { cls: 'pl-detail-key', text: label });
-          const val = tr.createEl('td', { cls: 'pl-detail-val', text: p[key] });
-          if (format === 'image' && p[key]) {
-            const file = this.app.vault.getAbstractFileByPath(p[key]!);
-            if (file instanceof TFile && IMAGE_EXT.includes(file.extension.toLowerCase()))
-              val.createEl('img', {
-                cls: 'pl-attr-image',
-                attr: { src: this.app.vault.adapter.getResourcePath(file.path), alt: label, loading: 'lazy' },
-              });
-          }
+          this.renderValue(tr.createEl('td', { cls: 'pl-detail-val' }), p, field);
         });
       });
 
@@ -168,7 +164,10 @@ export class ProductDetailModal extends Modal {
         const info = sku.createEl('div', { cls: 'pl-detail-sku-info' });
         for (const field of visibleFields('sku', this.skuFields)) {
           const value = this.format(s, field);
-          if (value) info.createEl('span', { cls: 'pl-meta-chip', text: field.label + ' ' + value });
+          if (value) {
+            const chip = info.createEl('span', { cls: 'pl-meta-chip', text: field.label + ' ' });
+            this.renderValue(chip.createEl('span'), s, field);
+          }
         }
         const columns = visibleFields('row', this.skuFields);
         const simple = simpleLayout(this.skuFields, this.config);
@@ -181,7 +180,7 @@ export class ProductDetailModal extends Modal {
         const tbody = table.createEl('tbody');
         for (const row of s.rows) {
           const tr = tbody.createEl('tr');
-          for (const f of columns) tr.createEl('td', { text: this.format(row, f) || '—' });
+          for (const f of columns) this.renderValue(tr.createEl('td'), row, f);
           tr.createEl('td', { text: priceWarning(row, this.skuFields) });
         }
         let full = false;
@@ -205,6 +204,19 @@ export class ProductDetailModal extends Modal {
     });
   }
 
+  private renderValue(el: HTMLElement, record: Product | Parameters<typeof displayValue>[0], field: Field) {
+    const val = valueOf(record, field);
+    el.setText(
+      ('scope' in field && !field.format
+        ? this.format(record as Parameters<typeof displayValue>[0], field)
+        : formatted(field, val)) || '—',
+    );
+    el.style.color = fieldColor(field, val) ?? '';
+    if (!val) return;
+    if (field.format === 'url') fieldLink(el, String(val), field.linkLabel ?? '');
+    if (field.format === 'images' || field.format === 'image')
+      for (const path of String(val).split('\n')) thumbnail(this.app, el, path, field.label);
+  }
   private format(record: Parameters<typeof displayValue>[0], f: Parameters<typeof displayValue>[1]) {
     const value = displayValue(record, f);
     const r = this.template?.rules[f.key];

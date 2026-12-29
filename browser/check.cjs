@@ -209,7 +209,10 @@ return 'ready'`);
   await size(390, 844, true);
   await run("$('#theme').click();$('#notice').textContent=''");
   await mouse("td('天猫售价')", 2);
-  await check("$('.pl-open-settings').offsetWidth>0&&getComputedStyle($('.pl-open-settings span:last-child')).display==='none'",'mobile settings icon');
+  await check(
+    "$('.pl-open-settings').offsetWidth>0&&getComputedStyle($('.pl-open-settings span:last-child')).display==='none'",
+    'mobile settings icon',
+  );
   await save('grid-mobile112');
   await key('Escape');
   await run("td('天猫售价').dispatchEvent(new PointerEvent('click',{bubbles:true,pointerType:'touch'}))");
@@ -291,7 +294,7 @@ return [checks,bench]`);
   await run("all('.pl-price-modes button')[1].click();frametime()");
   await save('cards-b');
   await check("!!$('.pl-qty-track')&&!$('.pl-matrix')", 'B segments');
-  await check("$('.pl-refresh').nextElementSibling.matches('.pl-open-settings')",'settings placement');
+  await check("$('.pl-refresh').nextElementSibling.matches('.pl-open-settings')", 'settings placement');
   await run("$('.pl-open-settings').click()");
   await check("all('.pl-settings-tabs button').length===6", 'settings tabs');
   await save('settings');
@@ -355,7 +358,7 @@ return [checks,bench]`);
     change($('.pl-field-form select'),'multi')
     input(all('.pl-field-form input')[1],'甲，乙')
     $('.pl-field-form input[type=checkbox]').click()
-    click('应用到草稿')
+    click('应用到草稿');await frametime()
     ok(!$('.pl-field-form'),'field draft '+$('.pl-field-form pre')?.textContent)
     click('保存设置');await frametime()
     const field=repo.data.fields?.find(f=>f.label==='渠道测试')
@@ -414,6 +417,73 @@ nav()[2].click();ok(row().length===4,'another')
 ok(repo.data.products[0].skus.length===2,'draft')
 modals.at(-1).close();await wait();return checks
 `);
+  await step(`
+    await repo.refresh(async()=>structuredClone(initial))
+    await frametime()
+    const open=()=>v.openEditor(repo.data.products[0])
+    const add=async(label,name)=>{
+      document.querySelector('.pl-editor .pl-field-actions button[aria-label="'+label+'"]').click()
+      input($('.pl-field-manager input'),name)
+      $('.pl-field-manager .pl-fm-foot .mod-cta').click()
+      await frametime()
+      ok(!$('.pl-field-manager'),'add '+name+' '+$('.pl-field-manager pre')?.textContent)
+    }
+    open()
+    await add('添加产品属性','草稿测试')
+    ok($('.pl-editor').textContent.includes('草稿测试'),'draft render')
+    modals.at(-1).close()
+    await frametime()
+    ok(!repo.data.fields?.some(f=>f.label==='草稿测试'),'cancel field')
+    open()
+    await add('添加产品属性','测试产品字段')
+    await add('添加规格字段','测试规格字段')
+    await add('添加价格档字段','测试档位字段')
+    const attr=$('.pl-editor [aria-label="测试产品字段"]')
+    input(attr,'试用值')
+    $('.pl-editor-actions .pl-btn-primary').click()
+    await frametime()
+    const f=repo.data.fields?.find(x=>x.label==='测试产品字段')
+    ok(f&&repo.data.products[0][f.key]==='试用值','atomic save '+$('#notice').textContent)
+    ok(repo.data.skuFields.filter(f=>['测试规格字段','测试档位字段'].includes(f.label)).length===2,'sku definitions')
+    $('.pl-sheet-tools [aria-label="添加或管理表格字段"]').click()
+    click('添加产品属性')
+    input($('.pl-field-manager input'),'表格新增')
+    $('.pl-field-manager .pl-fm-foot .mod-cta').click()
+    await frametime()
+    ok(repo.data.fields.some(f=>f.label==='表格新增'),'table immediate '+$('.pl-field-manager pre')?.textContent)
+    return checks
+  `);
+  await run('v.openEditor(repo.data.products[0]);frametime()');
+  await save('field-editor');
+  await run("$('.pl-editor [aria-label=管理产品属性]').click()");
+  await save('field-list');
+  await run("$('.pl-field-manager .mod-cta').click()");
+  await check("$('.pl-field-manager select').options.length===13", '13 types');
+  await size(390, 844, true);
+  await save('field-mobile');
+  await check(
+    "Math.abs($('.pl-field-manager').closest('article').getBoundingClientRect().bottom-innerHeight)<2",
+    'bottom sheet',
+  );
+  await run('modals.at(-1).close();modals.at(-1).close()');
+  await size(1280, 910);
+  await step(`
+    const open=()=>{$('.pl-sheet-tools [aria-label=添加或管理表格字段]').click();click('管理产品属性')}
+    const commit=async()=>{$('.pl-fm-foot .mod-cta').click();await frametime()}
+    open()
+    $('.pl-field-manager [aria-label=移除测试产品字段]').click()
+    click('全库停用');await frametime();await commit()
+    const field=()=>repo.data.fields.find(x=>x.label==='测试产品字段')
+    ok(field().removed&&repo.data.products[0][field().key]==='试用值','remove preserves')
+    open();const sel=$('.pl-field-manager select');sel.value='off';sel.dispatchEvent(new Event('change'))
+    click('恢复');await commit()
+    ok(!field().removed&&repo.data.products[0][field().key]==='试用值','restore')
+    open();$('.pl-field-manager button:nth-child(2)').click()
+    const names=all('.pl-fm-batch input:first-of-type')
+    input(names[0],'测试批量甲');input(names[2],'测试批量乙');click('统一创建');await frametime();await commit()
+    ok(repo.data.fields.filter(x=>x.label.startsWith('测试批量')).length===2,'batch fields')
+    return checks
+  `);
   console.log('PASS', await run('checks'));
   await call('Browser.close');
   await sleep(500);

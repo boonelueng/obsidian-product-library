@@ -180,7 +180,8 @@ export function format(n: number, f: SkuField, t: Template, p: Pricing = {}, bar
   let prefix = '',
     suffix = '';
   if (fmt === 'auto') {
-    suffix = rule?.unit || unit(f);
+    prefix = f.prefix ?? '';
+    suffix = f.suffix || rule?.unit || unit(f);
     if (!suffix && f.kind === 'number' && !f.key.startsWith('extra_')) prefix = '¥';
   } else if (fmt === 'custom') {
     prefix = look?.prefix ?? '';

@@ -12,7 +12,7 @@ import {
   PriceRow,
   Sku,
 } from '../types';
-import { formatError, readFields } from './fields';
+import { formatError, readFields, normalizedInput } from './fields';
 import { readSkuFields, structural, parseValue, entryValue } from './sku';
 import { emptyRow, emptySku } from './product';
 
@@ -89,7 +89,12 @@ export type Config = {
   layouts: Partial<Record<View, Layout>>;
   compact: boolean;
 };
-export type Setup = { fields: ProductField[]; skuFields: SkuField[]; config: Config };
+export type Setup = {
+  fields: ProductField[];
+  skuFields: SkuField[];
+  config: Config;
+  changes?: { key: string; copyFrom?: string; fill?: string; rename?: Record<string, string> }[];
+};
 export const fresh = (): Config => ({
   templates: [{ id: 'base', name: '通用模板', categories: [], rules: {}, groups: [] }],
   fallback: 'base',
@@ -149,7 +154,7 @@ export function applyDefaults(record: Product | Sku | PriceRow, fields: Field[],
         f.key === 'status' ||
         f.key === 'qty')
     )
-      Reflect.set(record, f.key, 'scope' in f ? parseValue(value, f) : value);
+      Reflect.set(record, f.key, 'scope' in f ? parseValue(value, f) : normalizedInput(f, value));
   }
 }
 export function batchSkus(names: string, counts: string, existing: Sku[]) {
@@ -206,10 +211,10 @@ export function valueOf(record: object, f: Field) {
 }
 export function ruleError(v: unknown, r: Rule, field?: Field) {
   if (v == null || String(v).trim() === '') return r.required ? '不能为空' : '';
-  if (field && !('scope' in field) && field.format) {
+  if (field?.format && !(typeof v === 'number' && (field.format === 'number' || field.format === 'percent'))) {
     const error = formatError(String(v).trim(), field);
     if (error) return error;
-    if (field.format === 'number') v = Number(v);
+    if (field.format === 'number' || field.format === 'percent') v = Number(normalizedInput(field, String(v)));
   }
   if (typeof v === 'number') {
     if (r.min != null && v < r.min) return '最小值为 ' + r.min;
@@ -321,7 +326,7 @@ export function validateSetup(s: Setup) {
       if (r.initial && !('scope' in f)) assert(!ruleError(r.initial, r, f), f.label + '默认值不符合填写规则');
       if (r.initial && 'scope' in f) {
         const record = { [key]: parseValue(r.initial, f) };
-        assert(!ruleError(valueOf(record, f), r), f.label + '默认值超出范围');
+        assert(!ruleError(valueOf(record, f), r, f), f.label + '默认值超出范围');
       }
     }
   }
@@ -373,16 +378,33 @@ export function validateSetup(s: Setup) {
     );
     assert(l.density === undefined || ['normal', 'tight', 'loose'].includes(l.density));
   }
+  if (s.changes !== undefined) {
+    assert(Array.isArray(s.changes));
+    for (const change of s.changes) {
+      assert(object(change) && defs.has(change.key), '待应用的操作引用了未知字段');
+      if (change.copyFrom !== undefined)
+        assert(
+          defs.has(change.copyFrom) && scope(defs.get(change.key)!) === scope(defs.get(change.copyFrom)!),
+          '只能在同一层级复制字段值',
+        );
+      if (change.fill !== undefined) assert(typeof change.fill === 'string', '填充值无效');
+      if (change.rename !== undefined)
+        assert(
+          object(change.rename) && Object.values(change.rename).every((x) => typeof x === 'string' && x.trim()),
+          '选项替换无效',
+        );
+    }
+  }
   validatePricing(c, sku);
   if (c.exports !== undefined) validateExports(c.exports);
-  return { fields, skuFields: sku, config: c };
+  return { fields, skuFields: sku, config: c, ...(s.changes && { changes: s.changes }) };
 }
 export function mergeSetup(local: Setup, raw: unknown): Setup {
   if (!raw || typeof raw !== 'object' || !('format' in raw) || raw.format !== 'product-library-settings/1')
     throw Error('请选择产品库设置 JSON');
   const incoming = raw as unknown as Setup;
   if (!Array.isArray(incoming.fields) || !Array.isArray(incoming.skuFields)) throw Error('缺少字段定义');
-  const next = validateSetup(incoming);
+  const next = validateSetup({ fields: incoming.fields, skuFields: incoming.skuFields, config: incoming.config });
   for (const f of allFields(local)) {
     const other = allFields(next).find((g) => g.key === f.key);
     if (!other) {
@@ -398,24 +420,37 @@ export function mergeSetup(local: Setup, raw: unknown): Setup {
 export function convertValues(products: Product[], before: Setup, after: Setup, apply = false) {
   const conflicts = new Set<string>();
   let changed = 0;
-  for (const old of before.skuFields) {
-    const f = after.skuFields.find((f) => f.key === old.key);
-    if (!f || f.scope !== old.scope) throw Error('不能删除字段定义或变更所属层级');
-    if (f.kind === old.kind) continue;
-    if (!old.key.startsWith('extra_')) throw Error('不能变更内置规格字段类型');
-    for (const p of products)
-      for (const s of p.skus)
-        for (const obj of f.scope === 'sku' ? [s] : s.rows) {
-          const v = Reflect.get(obj, f.key);
-          if (v == null) continue;
-          const next = f.kind === 'number' ? (v === '' ? null : Number(v)) : String(v);
-          if (typeof next === 'number' && (!Number.isFinite(next) || String(next) !== v)) {
-            conflicts.add((p.name || p.id) + ' / ' + (s.spec || s.id) + ' / ' + f.label + '：' + v);
-            continue;
+  const fields = new Map(allFields(after).map((f) => [f.key, f]));
+  for (const old of allFields(before)) {
+    const f = fields.get(old.key);
+    if (!f || scope(f) !== scope(old)) throw Error('不能删除字段定义或变更所属层级');
+    const changeKind = 'kind' in old && 'kind' in f && old.kind !== f.kind;
+    if (!changeKind && f.format === old.format) continue;
+    if (changeKind && !old.key.startsWith('extra_')) throw Error('不能变更内置规格字段类型');
+    for (const p of products) {
+      const records = !('scope' in f) ? [p] : f.scope === 'sku' ? p.skus : p.skus.flatMap((s) => s.rows);
+      for (const obj of records) {
+        const v = Reflect.get(obj, f.key);
+        if (v == null) continue;
+        if (v === '') {
+          if (changeKind && 'kind' in f && f.kind === 'number') {
+            changed++;
+            if (apply) Reflect.set(obj, f.key, null);
           }
-          changed++;
-          if (apply) Reflect.set(obj, f.key, next);
+          continue;
         }
+        const text = String(v);
+        const next = changeKind ? ('kind' in f && f.kind === 'number' ? Number(v) : text) : v;
+        const numeric = f.format === 'number' || f.format === 'percent' || typeof next === 'number';
+        if ((numeric && (!Number.isFinite(Number(v)) || String(Number(v)) !== text)) || formatError(text, f)) {
+          const sku = p.skus.find((s) => s === obj || s.rows.includes(obj as PriceRow));
+          conflicts.add([p.name || p.id, sku?.spec || sku?.id, f.label + '：' + text].filter(Boolean).join(' / '));
+          continue;
+        }
+        changed++;
+        if (apply && next !== v) Reflect.set(obj, f.key, next);
+      }
+    }
   }
   if (conflicts.size) throw Error('无法无损转换，请先核对以下产品：\n' + [...conflicts].join('\n'));
   return changed;

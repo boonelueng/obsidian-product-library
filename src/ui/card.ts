@@ -2,7 +2,7 @@ import { App, Menu, setIcon } from 'obsidian';
 import { type Setup, type Layout, templateFor, selected } from '../domain/config';
 import { FACES, type Product, type ViewMode, type SkuField } from '../types';
 import { normalizeFaceImages, copyProduct, missingFields } from '../domain/product';
-import { isCustom } from '../domain/fields';
+import { isCustom, formatted, fieldColor } from '../domain/fields';
 import { filterFields } from '../domain/filter';
 import { priceWarning, entryValue } from '../domain/sku';
 import { resolveSrc } from './media';
@@ -164,15 +164,17 @@ export function renderCard(
   }
 
   const meta = body.createEl('div', { cls: 'pl-card-meta' });
-  for (const { key, label } of l.tags === false ? [] : l.hidden ? fields : filterFields(fields)) {
+  for (const field of l.tags === false ? [] : l.hidden ? fields : filterFields(fields)) {
+    const { key, label } = field;
     const value = product[key];
     if (value) {
       const active = handlers?.filterable.has(key);
       const chip = meta.createEl(active ? 'button' : 'span', {
         cls: 'pl-meta-chip' + (key === 'status' ? ' is-status' : ''),
-        text: isCustom(key) ? label + ' · ' + value : value,
+        text: isCustom(key) ? label + ' · ' + formatted(field, value) : value,
         attr: { title: active ? '筛选 · ' + label : label },
       });
+      if (field.conditions || field.optionColors) chip.style.color = fieldColor(field, value) ?? '';
       if (active)
         chip.onclick = (e) => {
           e.stopPropagation();

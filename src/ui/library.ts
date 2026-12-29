@@ -908,7 +908,7 @@ export class ProductLibraryView extends ItemView {
       skuFields: this.plugin.repository.data.skuFields,
       isNew: !original,
       onSave: async (saved) => {
-        const ok = await repository.updateProduct(saved, original);
+        const ok = await repository.updateProduct(saved, original, setup(repository.data));
         if (!ok && repository.lastError instanceof Error) throw repository.lastError;
         return ok;
       },
@@ -916,8 +916,14 @@ export class ProductLibraryView extends ItemView {
         const refs: string[] = [];
         this.plugin.repository.data.products.forEach((p) => {
           collectProductMediaPaths(p).forEach((x) => refs.push(x));
-          for (const field of repository.data.fields ?? [])
-            if (field.format === 'image' && p[field.key]) refs.push(p[field.key]!);
+          for (const f of [...(repository.data.fields ?? []), ...(repository.data.skuFields ?? [])]) {
+            if (f.format !== 'image' && f.format !== 'images') continue;
+            const records = !('scope' in f) ? [p] : f.scope === 'sku' ? p.skus : p.skus.flatMap((x) => x.rows);
+            for (const record of records) {
+              const paths = Reflect.get(record, f.key);
+              if (typeof paths === 'string') refs.push(...paths.split('\n'));
+            }
+          }
         });
         return refs;
       },

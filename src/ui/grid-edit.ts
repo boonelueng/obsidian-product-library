@@ -1,3 +1,4 @@
+import { normalizedInput } from '../domain/fields';
 import { attributeInput } from './controls';
 import { clone, ruleError, scope, templateFor, valueOf, type Field, type Setup } from '../domain/config';
 import { collectFilterOptions } from '../domain/filter';
@@ -97,7 +98,7 @@ export function createGridEditor(
       record = target(line, f)!;
     const initial = String((f ? valueOf(record, f) : p.name) ?? '');
     const level = f ? scope(f) : 'product';
-    const wide = f && 'wide' in f && f.wide;
+    const wide = f?.wide || f?.format === 'images';
     const label = f?.label ?? '产品名称';
     const count = (spec: NonNullable<Line['sku']>) => Math.max(1, spec.rows.length);
     const description =
@@ -155,8 +156,15 @@ export function createGridEditor(
     }
     if (f && 'kind' in f && f.kind !== 'text') input.inputMode = f.kind === 'count' ? 'numeric' : 'decimal';
     host.append(input);
-    if (f && !('scope' in f)) attributeInput(host, input, f, true);
     input.value = clear ? '' : (seed ?? initial);
+    if (f) attributeInput(host, input, f, true);
+    if (f?.format === 'multi') {
+      const tags = host.querySelector<HTMLElement>('.pl-choices');
+      if (tags) {
+        const done = tags.createEl('button', { text: '完成', cls: 'mod-cta' });
+        done.onclick = () => commit();
+      }
+    }
     if (key === 'status' && seed && !input.value && !clear) input.value = initial;
     report(hint);
     if (dlg) dlg.createEl('small', { text: hint });
@@ -209,7 +217,12 @@ export function createGridEditor(
           const tier = row && spec?.rows.find((x) => x.id === row.id);
           const dest = target({ product: draft, sku: spec, row: tier }, f);
           if (!dest) throw Error('原记录不可用，请重新打开');
-          const v = f && 'scope' in f ? parseValue(input.value, f) : input.value.trim();
+          const v =
+            f && 'scope' in f
+              ? parseValue(input.value, f)
+              : f
+                ? normalizedInput(f, input.value.trim())
+                : input.value.trim();
           if ((key === 'name' || key === 'status') && !String(v ?? '').trim()) throw Error(label + '不能为空');
           Reflect.set(dest, key, v);
           const t = templateFor(s.config, draft);

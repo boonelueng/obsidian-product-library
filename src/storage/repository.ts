@@ -1,5 +1,9 @@
 import { planBatch, type BatchEdit } from '../domain/batch';
 import {
+  allFields,
+  ruleError,
+  scope,
+  valueOf,
   convertValues,
   templateFor,
   setup,
@@ -10,22 +14,59 @@ import {
   type View,
   type Layout,
 } from '../domain/config';
-import { readCurrentData } from './migration';
-import { readSkuFields, SKU_FIELDS } from '../domain/sku';
+import { checkProductData, readCurrentData } from './migration';
+import { parseValue, readSkuFields, SKU_FIELDS } from '../domain/sku';
 import type { SkuField } from '../types';
-import { customValues, isCustom, readFields } from '../domain/fields';
+import { customValues, isCustom, normalizedInput, readFields } from '../domain/fields';
 import type { PluginData, Product, ProductField, CustomKey } from '../types';
 import { SCHEMA_VERSION, PRODUCT_TEXT_FIELDS } from '../types';
 
 export type BatchField = 'status' | 'brand' | 'category' | CustomKey;
 export type DataWriter = (data: PluginData) => Promise<void>;
 
-export function cloneData(data: PluginData): PluginData {
-  try {
-    return JSON.parse(JSON.stringify(data)) as PluginData;
-  } catch {
-    return { ...data, products: [...data.products] };
+type Backup = (data: PluginData, category?: 'field' | 'option') => Promise<void>;
+
+// 仅修改传入的草稿，复制和补默认值都不得覆盖已有内容。
+export function applySetupChanges(products: Product[], previous: Setup, next: Setup): void {
+  convertValues(products, previous, next, true);
+  if (!next.changes?.length) return;
+  const fields = new Map(allFields(next).map((f) => [f.key, f]));
+  for (const { key, copyFrom, fill, rename } of next.changes) {
+    const f = fields.get(key);
+    if (!f) throw Error('操作引用未知字段');
+    const source = copyFrom && fields.get(copyFrom);
+    if (copyFrom && (!source || scope(source) !== scope(f))) throw Error('只能在同一层级复制字段值');
+    const level = scope(f);
+    for (const p of products) {
+      const template = templateFor(next.config, p);
+      const visible = !f.removed && !template.hidden?.includes(key);
+      const records = level === 'product' ? [p] : level === 'sku' ? p.skus : p.skus.flatMap((s) => s.rows);
+      for (const record of records) {
+        const old = valueOf(record, f);
+        let value: unknown;
+        if (old == null || !String(old).trim()) {
+          if (!visible) continue;
+          if (source) value = valueOf(record, source);
+          if (value == null || !String(value).trim()) value = fill;
+          if (value == null || !String(value).trim()) continue;
+        } else if (rename && typeof old === 'string') {
+          const replace = (s: string) => (Object.prototype.hasOwnProperty.call(rename, s) ? rename[s] : s);
+          value = f.format === 'multi' ? [...new Set(old.split('、').map(replace))].join('、') : replace(old);
+          if (value === old) continue;
+        } else continue;
+        const text = String(value);
+        const parsed = 'scope' in f ? parseValue(text, f) : normalizedInput(f, text);
+        // 多次改名中间值可能已在最终列表移除，保留已停用的旧值。
+        const issue = rename ? '' : ruleError(valueOf({ [key]: parsed }, f), template.rules[key] ?? {}, f);
+        if (issue) throw Error([p.name, f.label, issue].join(' · '));
+        Reflect.set(record, key, parsed);
+      }
+    }
   }
+}
+
+export function cloneData(data: PluginData): PluginData {
+  return clone(data);
 }
 
 /**
@@ -46,7 +87,7 @@ export class Repository {
   constructor(
     initial: PluginData,
     private writer: DataWriter,
-    private backup?: DataWriter,
+    private backup?: Backup,
   ) {
     this.snapshot = cloneData(initial);
   }
@@ -222,21 +263,78 @@ export class Repository {
   }
 
   saveSetup(next: Setup, expected: string) {
-    return this.mutate((d) => {
-      if (this.drafts.size) throw Error('请先关闭产品编辑窗口');
-      if (JSON.stringify(setup(d)) !== expected) throw Error('设置已变化，请取消并重新打开设置');
-      const checked = validateSetup(next);
-      const previous = setup(d);
-      const changes = convertValues(d.products, previous, checked, true);
-      if (changes && !this.backup) throw Error('无法备份，已停止转换');
-      for (const p of d.products) {
-        const prior = templateFor(previous.config, p);
-        if (prior.id !== 'base' && !checked.config.templates.some((t) => t.id === prior.id)) p.templateId = 'base';
-      }
-      Object.assign(d, checked);
-      for (const p of d.products)
-        if (p.templateId && !checked.config.templates.some((t) => t.id === p.templateId)) p.templateId = 'base';
-    }, this.backup);
+    return this.commitSetup(next, expected);
+  }
+
+  saveProductWithSetup(product: Product, original: Product | undefined, next: Setup, expected: Setup) {
+    return this.commitSetup(next, JSON.stringify(expected), { product: clone(product), original });
+  }
+
+  private commitSetup(next: Setup, expected: string, editing?: { product: Product; original?: Product }) {
+    const incoming = clone(next);
+    let optionsChanged = false;
+    return this.mutate(
+      (draft) => {
+        const previous = setup(draft);
+        if (JSON.stringify(previous) !== expected) {
+          if (!editing) throw Error('设置已变化，请取消并重新打开设置');
+          const base: Setup = JSON.parse(expected);
+          // 编辑期间可能单独保存了列宽。仅合并双方未冲突的布局变化。
+          const layouts = previous.config.layouts;
+          if (
+            JSON.stringify({ ...previous, config: { ...previous.config, layouts: base.config.layouts } }) !==
+            expected
+          )
+            throw Error('字段配置已变化，草稿已保留，请重新核对');
+          for (const key of Object.keys(layouts) as View[]) {
+            const old = JSON.stringify(base.config.layouts[key]);
+            if (old === JSON.stringify(layouts[key])) continue;
+            if (old !== JSON.stringify(incoming.config.layouts[key])) throw Error('列布局已变化，请重新核对');
+            incoming.config.layouts[key] = layouts[key];
+          }
+        }
+        if (!editing && this.drafts.size && incoming.config.compact !== previous.config.compact)
+          throw Error('请先关闭产品编辑窗口再切换紧凑模式');
+        if (!this.backup) throw Error('无法备份，已停止修改字段');
+        const checked = validateSetup(incoming);
+        const before = new Map(allFields(previous).map((f) => [f.key, f]));
+        optionsChanged =
+          !!checked.changes?.some((x) => x.rename) ||
+          allFields(checked).some((f) => {
+            const old = before.get(f.key);
+            return (
+              old &&
+              (JSON.stringify(f.options) !== JSON.stringify(old.options) ||
+                JSON.stringify(f.inactive) !== JSON.stringify(old.inactive))
+            );
+          });
+        if (editing) {
+          const { product, original } = editing;
+          const i = draft.products.findIndex((p) => p.id === product.id);
+          if (JSON.stringify(draft.products[i]) !== JSON.stringify(original))
+            throw Error('此产品已变更或删除，请重新核对');
+          const verified = checkProductData({ ...draft, ...checked, products: [product] });
+          if (verified.status === 'error') throw Error(verified.error);
+          // 编辑器已对当前草稿应用过字段变动，不能再次补值或重命名选项。
+          applySetupChanges(
+            draft.products.filter((p) => p.id !== product.id),
+            previous,
+            checked,
+          );
+          if (i < 0) draft.products.unshift(product);
+          else draft.products[i] = product;
+        } else applySetupChanges(draft.products, previous, checked);
+        for (const p of draft.products) {
+          const prior = templateFor(previous.config, p);
+          const id = p.templateId || prior.id;
+          if (!checked.config.templates.some((t) => t.id === id)) p.templateId = 'base';
+        }
+        draft.fields = checked.fields;
+        draft.skuFields = checked.skuFields;
+        draft.config = checked.config;
+      },
+      (data) => this.backup!(data, optionsChanged ? 'option' : 'field'),
+    );
   }
 
   saveLayout(view: View, layout: Layout, compact?: boolean, simple?: Layout) {

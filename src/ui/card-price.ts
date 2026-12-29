@@ -1,3 +1,5 @@
+import { TFile } from 'obsidian';
+import { IMAGE_EXT } from '../types';
 import {
   numeric,
   tierAxis,
@@ -205,6 +207,16 @@ export function renderPrices(root: HTMLElement, c: Context) {
             ),
           'pl-spec-name',
         );
+        const photo = fields.find((f) => f.scope === 'sku' && f.thumbnail);
+        if (photo) {
+          const path = String(Reflect.get(s, photo.key) ?? '').split('\n')[0];
+          const file = path && app.vault.getAbstractFileByPath?.(path);
+          if (file instanceof TFile && IMAGE_EXT.includes(file.extension.toLowerCase()))
+            spec.createEl('img', {
+              cls: 'pl-spec-photo',
+              attr: { alt: name, src: app.vault.adapter.getResourcePath(file.path), loading: 'lazy' },
+            });
+        }
         tint(spec.createEl('strong', { text: name }), prefs, 'spec');
         const codes = [
           l.code !== false && fields.some((f) => f.key === 'code') && s.code,

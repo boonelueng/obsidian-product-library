@@ -72,11 +72,12 @@ export default class ProductLibraryPlugin extends Plugin {
       });
       new Notice('产品库加载失败：' + this.loadError, 0);
     } else {
-      this.repository = new Repository(result.data, data => this.saveData(data), async previous => {
-        const path = pluginDir + '/before-batch.json';
+      this.repository = new Repository(result.data, data => this.saveData(data), async (previous, category) => {
+        if (category && !(await adapter.exists(backupsDir))) await adapter.mkdir(backupsDir);
+        const path = category ? backupsDir + '/before-' + category + '-change.json' : pluginDir + '/before-batch.json';
         const raw = JSON.stringify(previous);
         await adapter.write(path, raw);
-        if (await adapter.read(path) !== raw) throw new Error('批量修改前备份校验失败');
+        if (await adapter.read(path) !== raw) throw new Error('操作前备份校验失败，未保存修改');
       });
       this.addSettingTab(new ProductSettings(this));
       if (result.status === 'migrated') {

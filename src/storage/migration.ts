@@ -162,6 +162,9 @@ export async function loadAndMigrate(
     await io.write(backupPath, raw);
     const back = await io.read(backupPath);
     if (back !== raw) throw new Error('备份回读内容与原文件不一致');
+    const latest = joinPath(backupsDir, 'before-upgrade.json');
+    await io.write(latest, raw);
+    if ((await io.read(latest)) !== raw) throw new Error('升级前备份回读校验失败');
   } catch (e) {
     // 清理可能写了一半的备份（原文未动）
     if (backupPath) {

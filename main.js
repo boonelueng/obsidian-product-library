@@ -27,6 +27,249 @@ module.exports = __toCommonJS(main_exports);
 // src/ui/price-panel.ts
 var import_obsidian2 = require("obsidian");
 
+// src/types.ts
+var VIEW_TYPE = "product-library-view";
+var IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];
+var VIDEO_EXT = ["mp4", "webm", "mov", "m4v", "ogv"];
+var FACES = [
+  { key: "front", label: "\u6B63\u9762" },
+  { key: "back", label: "\u80CC\u9762" },
+  { key: "left", label: "\u5DE6\u4FA7" },
+  { key: "right", label: "\u53F3\u4FA7" },
+  { key: "top", label: "\u9876\u90E8" },
+  { key: "bottom", label: "\u5E95\u90E8" }
+];
+var FACE_KEYS = FACES.map((f) => f.key);
+var ENUMS = {
+  status: ["\u5728\u552E", "\u4E0B\u67B6"],
+  priority: ["A", "B", "C"],
+  category: ["OTC", "\u4FDD\u5065\u54C1", "\u4E2D\u6210\u836F", "\u7EF4\u751F\u7D20"],
+  brand: ["\u559C\u86D9", "\u7687\u6F22\u5802", "\u7687\u6C49\u5802", "\u4E1C\u5149", "\u836F\u4ED9"],
+  form: ["\u4E38\u5242", "\u8F6F\u818F", "\u6813\u5242", "\u9897\u7C92"],
+  unit: ["\u76D2", "\u74F6", "\u652F"],
+  audience: ["\u6210\u4EBA", "15\u5C81\u53CA\u4EE5\u4E0A", "12\u5C81\u53CA\u4EE5\u4E0A", "11\u5C81\u53CA\u4EE5\u4E0A", "3\u5C81\u53CA\u4EE5\u4E0A"],
+  usage: ["\u5185\u670D", "\u5916\u7528"]
+};
+var productFormats = {
+  number: "\u6570\u5B57",
+  percent: "\u767E\u5206\u6BD4",
+  date: "\u65E5\u671F",
+  month: "\u5E74\u6708",
+  datetime: "\u65E5\u671F\u65F6\u95F4",
+  url: "\u7F51\u9875\u94FE\u63A5",
+  single: "\u5355\u9009",
+  multi: "\u591A\u9009",
+  toggle: "\u662F / \u5426",
+  color: "\u989C\u8272",
+  image: "\u5355\u56FE\u7247",
+  images: "\u591A\u56FE\u7247"
+};
+var PRODUCT_TEXT_FIELDS = [
+  { key: "status", label: "\u72B6\u6001" },
+  { key: "priority", label: "\u4F18\u5148\u7EA7" },
+  { key: "category", label: "\u54C1\u7C7B" },
+  { key: "brand", label: "\u54C1\u724C" },
+  { key: "shelfLife", label: "\u6709\u6548\u671F(\u5929)" },
+  { key: "form", label: "\u5242\u578B" },
+  { key: "unit", label: "\u8BA1\u91CF\u5355\u4F4D" },
+  { key: "audience", label: "\u4EBA\u7FA4" },
+  { key: "usage", label: "\u670D\u7528\u65B9\u5F0F" },
+  { key: "symptom", label: "\u9002\u7528\u75C7\u72B6", wide: true },
+  { key: "effect", label: "\u529F\u6548", wide: true },
+  { key: "ingredient", label: "\u6210\u5206(\u4E2D\u6587)", wide: true },
+  { key: "dosage", label: "\u7528\u6CD5\u7528\u91CF", wide: true }
+];
+var PRODUCT_ATTR_KEYS = [
+  "status",
+  "priority",
+  "category",
+  "brand",
+  "shelfLife",
+  "form",
+  "unit",
+  "audience",
+  "usage",
+  "symptom",
+  "effect",
+  "ingredient",
+  "dosage"
+];
+var VIEW_MODES = ["masonry", "grid", "list", "table"];
+var SCHEMA_VERSION = 7;
+
+// src/domain/fields.ts
+function isCustom(key) {
+  return /^custom_[A-Za-z0-9_-]+$/.test(key);
+}
+function activeFields(fields = PRODUCT_TEXT_FIELDS) {
+  return fields.filter((f) => !f.removed);
+}
+function readFields(raw) {
+  if (raw === void 0) return PRODUCT_TEXT_FIELDS.map((f) => ({ ...f }));
+  if (!Array.isArray(raw)) throw new Error("\u4EA7\u54C1\u5C5E\u6027\u914D\u7F6E\u5FC5\u987B\u662F\u6570\u7EC4");
+  const keys = /* @__PURE__ */ new Set();
+  const names2 = /* @__PURE__ */ new Set(["\u4EA7\u54C1\u540D\u79F0", "\u529F\u6548\u4F7F\u7528\u8BF4\u660E", "\u4EA7\u54C1", "\u63CF\u8FF0", "\u89C6\u9891", "\u516D\u9762\u56FE", "\u9884\u8B66", "\u8D44\u6599\u5F85\u6838\u5BF9"]);
+  const result = [];
+  for (const f of raw) {
+    if (!f || typeof f.key !== "string" || !PRODUCT_ATTR_KEYS.includes(f.key) && !isCustom(f.key) || keys.has(f.key) || f.wide !== void 0 && typeof f.wide !== "boolean" || f.removed !== void 0 && typeof f.removed !== "boolean") {
+      throw new Error("\u5C5E\u6027\u6807\u8BC6\u91CD\u590D\u6216\u914D\u7F6E\u65E0\u6548");
+    }
+    const label = typeof f.label === "string" ? f.label.trim() : "";
+    if (!label || /[\r\n\t]/.test(label)) throw new Error("\u8BF7\u586B\u5199\u5355\u884C\u5C5E\u6027\u540D\u79F0");
+    if (/^[=+@-]/.test(label)) throw new Error("\u540D\u79F0\u4E0D\u80FD\u4EE5 =\u3001+\u3001- \u6216 @ \u5F00\u5934");
+    if (names2.has(label.toLowerCase())) throw new Error("\u540D\u79F0\u5DF2\u5B58\u5728\uFF0C\u8BF7\u6362\u4E2A\u540D\u79F0\u6216\u91CD\u65B0\u542F\u7528\u540C\u540D\u5C5E\u6027");
+    names2.add(label.toLowerCase());
+    keys.add(f.key);
+    result.push({ key: f.key, label, ...readExtras(f, isCustom(f.key)), ...f.removed && { removed: true } });
+  }
+  if (PRODUCT_ATTR_KEYS.some((key) => !keys.has(key))) throw new Error("\u5185\u7F6E\u5C5E\u6027\u914D\u7F6E\u4E0D\u5B8C\u6574");
+  return result;
+}
+function customValues(raw) {
+  const values = {};
+  for (const [key, value2] of Object.entries(raw)) {
+    if (!key.startsWith("custom_")) continue;
+    if (!isCustom(key) || typeof value2 !== "string") throw new Error("\u81EA\u5B9A\u4E49\u5C5E\u6027\u6570\u636E\u65E0\u6548");
+    values[key] = value2;
+  }
+  return values;
+}
+var color = (s) => typeof s === "string" && /^#[0-9a-f]{6}$/i.test(s);
+function readExtras(f, custom) {
+  const { format: format2, options: options2, inactive, optionColors, digits, dateStyle, conditions, thumbnail: thumbnail2, wide } = f;
+  if (wide !== void 0 && typeof wide !== "boolean") throw Error("\u591A\u884C\u6807\u8BB0\u65E0\u6548");
+  if (format2 !== void 0 && (!custom || wide || typeof format2 !== "string" || !Object.prototype.hasOwnProperty.call(productFormats, format2)))
+    throw Error("\u5C5E\u6027\u586B\u5199\u65B9\u5F0F\u65E0\u6548");
+  const result = {};
+  if (wide) result.wide = true;
+  if (format2) result.format = format2;
+  if (format2 === "single" || format2 === "multi") {
+    if (!Array.isArray(options2) || !options2.length || new Set(options2).size !== options2.length || options2.some((x) => typeof x !== "string" || !x.trim() || x.trim() !== x || /[、,，\r\n\t]/.test(x)))
+      throw Error("\u8BF7\u586B\u5199\u4E0D\u91CD\u590D\u7684\u6709\u6548\u9009\u9879");
+    result.options = [...options2];
+    if (inactive !== void 0) {
+      if (!Array.isArray(inactive) || new Set(inactive).size !== inactive.length || inactive.some((x) => !options2.includes(x)))
+        throw Error("\u505C\u7528\u9009\u9879\u65E0\u6548");
+      result.inactive = [...inactive];
+    }
+    if (optionColors !== void 0) {
+      if (!optionColors || typeof optionColors !== "object" || Array.isArray(optionColors) || Object.entries(optionColors).some(([key, value2]) => !options2.includes(key) || !color(value2)))
+        throw Error("\u9009\u9879\u989C\u8272\u65E0\u6548");
+      result.optionColors = { ...optionColors };
+    }
+  } else if (options2 !== void 0 || inactive !== void 0 || optionColors !== void 0)
+    throw Error("\u5F53\u524D\u586B\u5199\u65B9\u5F0F\u4E0D\u9700\u8981\u9009\u9879");
+  for (const key of ["prefix", "suffix", "linkLabel"]) {
+    const text = f[key];
+    if (text !== void 0) {
+      if (typeof text !== "string" || /[\r\n\t]/.test(text)) throw Error("\u663E\u793A\u6587\u5B57\u65E0\u6548");
+      result[key] = text;
+    }
+  }
+  if (digits !== void 0) {
+    if (!Number.isInteger(digits) || digits < 0 || digits > 12) throw Error("\u5C0F\u6570\u4F4D\u5E94\u4E3A 0\uFF5E12 \u7684\u6574\u6570");
+    result.digits = digits;
+  }
+  if (dateStyle !== void 0) {
+    if (!["iso", "cn", "slash"].includes(dateStyle)) throw Error("\u65E5\u671F\u683C\u5F0F\u65E0\u6548");
+    result.dateStyle = dateStyle;
+  }
+  if (conditions !== void 0) {
+    if (!Array.isArray(conditions) || conditions.some(
+      (c) => !c || !["lt", "eq", "gt"].includes(c.op) || !Number.isFinite(c.value) || !color(c.color)
+    ))
+      throw Error("\u989C\u8272\u89C4\u5219\u65E0\u6548");
+    result.conditions = conditions.map(({ op, value: value2, color: color2 }) => ({ op, value: value2, color: color2 }));
+  }
+  if (thumbnail2 !== void 0) {
+    if (typeof thumbnail2 !== "boolean") throw Error("\u56FE\u7247\u6807\u8BB0\u65E0\u6548");
+    result.thumbnail = thumbnail2;
+  }
+  return result;
+}
+function normalizedInput(f, text) {
+  if (f.format !== "percent") return text;
+  const cleaned = text.trim().replace(/[%％]$/, "").trim();
+  return cleaned && !/[%％]/.test(cleaned) ? cleaned : text;
+}
+function formatError(text, f) {
+  var _a, _b;
+  if (!text) return "";
+  switch (f.format) {
+    case "percent":
+    case "number":
+      text = normalizedInput(f, text);
+      return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? "" : "\u8BF7\u586B\u5199\u6570\u5B57";
+    case "month":
+      return /^\d{4}-(?:0[1-9]|1[0-2])$/.test(text) ? "" : "\u8BF7\u586B\u5199\u5E74\u6708 YYYY-MM";
+    case "datetime":
+      return /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(text) && !formatError(text.slice(0, 10), { format: "date" }) ? "" : "\u8BF7\u586B\u5199\u65E5\u671F\u65F6\u95F4 YYYY-MM-DDTHH:mm";
+    case "date": {
+      const d = /* @__PURE__ */ new Date(text + "T00:00:00Z");
+      return /^\d{4}-\d{2}-\d{2}$/.test(text) && Number.isFinite(d.valueOf()) && d.toISOString().startsWith(text + "T") ? "" : "\u8BF7\u586B\u5199\u6709\u6548\u65E5\u671F YYYY-MM-DD";
+    }
+    case "url": {
+      try {
+        if (/^https?:\/\//i.test(text) && new URL(text).hostname) return "";
+      } catch (e) {
+      }
+      return "\u8BF7\u586B\u5199 HTTP \u6216 HTTPS \u7F51\u9875\u5730\u5740";
+    }
+    case "images": {
+      const items = text.split(/\r?\n/);
+      return items.every((item) => item.trim() && !formatError(item, { format: "image" })) ? "" : "\u8BF7\u6BCF\u884C\u586B\u5199\u4E00\u6761\u4ED3\u5E93\u5185\u56FE\u7247\u8DEF\u5F84";
+    }
+    case "image":
+      return !/[\r\n:\\?#]|^\/|(?:^|\/)\.\.?(?:\/|$)/.test(text) && text.includes(".") && IMAGE_EXT.includes(text.split(".").pop().toLowerCase()) ? "" : "\u8BF7\u586B\u5199\u4ED3\u5E93\u5185\u56FE\u7247\u7684\u76F8\u5BF9\u8DEF\u5F84";
+    case "color":
+      return /^#[0-9a-f]{6}$/i.test(text) ? "" : "\u8BF7\u586B\u5199 #RRGGBB \u989C\u8272\u503C";
+    case "toggle":
+      return ["\u662F", "\u5426"].includes(text) ? "" : "\u8BF7\u9009\u62E9\u662F\u6216\u5426";
+    case "single":
+      return ((_a = f.options) == null ? void 0 : _a.includes(text)) && !((_b = f.inactive) == null ? void 0 : _b.includes(text)) ? "" : "\u8BF7\u4ECE\u9009\u9879\u4E2D\u9009\u62E9";
+    case "multi": {
+      const items = text.split("\u3001");
+      return new Set(items).size === items.length && items.every((x) => {
+        var _a2, _b2;
+        return ((_a2 = f.options) == null ? void 0 : _a2.includes(x)) && !((_b2 = f.inactive) == null ? void 0 : _b2.includes(x));
+      }) ? "" : "\u8BF7\u7528\u987F\u53F7\u5206\u9694\u6709\u6548\u9009\u9879\uFF0C\u4E0D\u8981\u91CD\u590D";
+    }
+    default:
+      return "";
+  }
+}
+function fieldColor(f, value2) {
+  var _a, _b;
+  if (value2 == null || !String(value2).trim()) return;
+  const text = String(value2);
+  if (f.optionColors && Object.prototype.hasOwnProperty.call(f.optionColors, text)) return f.optionColors[text];
+  if (f.format === "color" && color(text)) return text;
+  if (!((_a = f.conditions) == null ? void 0 : _a.length)) return;
+  const n = Number(normalizedInput(f, text));
+  if (!Number.isFinite(n)) return;
+  return (_b = f.conditions.find((c) => c.op === "lt" ? n < c.value : c.op === "gt" ? n > c.value : n === c.value)) == null ? void 0 : _b.color;
+}
+function formatted(f, value2) {
+  var _a, _b;
+  if (value2 == null || value2 === "") return "";
+  const text = String(value2);
+  if (f.format === "url" && !formatError(text, f)) return f.linkLabel || new URL(text).hostname;
+  if (f.format === "date" || f.format === "month" || f.format === "datetime") {
+    if (formatError(text, f)) return text;
+    const [date, time] = text.split("T");
+    const [year, month, day] = date.split("-");
+    const label = f.dateStyle === "cn" ? year + "\u5E74" + month + "\u6708" + (day ? day + "\u65E5" : "") : f.dateStyle === "slash" ? date.replace(/-/g, "/") : date;
+    return label + (time ? " " + time : "");
+  }
+  const kind = "kind" in f ? f.kind : void 0;
+  if (f.format !== "percent" && f.format !== "number" && (!kind || kind === "text")) return text;
+  const raw = normalizedInput(f, text);
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return text;
+  const suffix = kind === "discount" ? "\u6298" : f.format === "percent" || kind === "percent" || kind === "rate" ? "%" : "";
+  return ((_a = f.prefix) != null ? _a : "") + (f.digits == null ? raw : n.toFixed(f.digits)) + suffix + ((_b = f.suffix) != null ? _b : "");
+}
+
 // src/domain/sku.ts
 var SKU_FIELDS = [
   { scope: "sku", key: "spec", label: "\u89C4\u683C", kind: "text" },
@@ -67,12 +310,17 @@ function readSkuFields(raw, attrs) {
       throw new Error("SKU \u5B57\u6BB5\u6807\u8BC6\u6216\u7C7B\u578B\u6709\u8BEF\uFF0C\u89C4\u683C\u548C\u4EF6\u6570\u5FC5\u987B\u4FDD\u7559");
     }
     const label = typeof f.label === "string" ? f.label.trim() : "";
-    if (!label || /[\r\n\t]|^[=+@-]/.test(label)) throw new Error("\u8BF7\u586B\u5199\u6709\u6548\u7684\u5355\u884C\u540D\u79F0\uFF0C\u4E0D\u80FD\u4EE5 =\u3001+\u3001- \u6216 @ \u5F00\u5934");
+    if (!label || /[\r\n\t]|^[=+@-]/.test(label))
+      throw new Error("\u8BF7\u586B\u5199\u6709\u6548\u7684\u5355\u884C\u540D\u79F0\uFF0C\u4E0D\u80FD\u4EE5 =\u3001+\u3001- \u6216 @ \u5F00\u5934");
     const name = f.scope + ":" + label.toLowerCase();
-    if (["\u4EA7\u54C1", "\u63CF\u8FF0", "\u89C6\u9891", "\u516D\u9762\u56FE", "\u9884\u8B66", "\u8D44\u6599\u5F85\u6838\u5BF9"].includes(label) || names2.has(name)) throw new Error("\u540D\u79F0\u5DF2\u5B58\u5728\uFF0C\u8BF7\u66F4\u540D\u6216\u91CD\u65B0\u542F\u7528\u540C\u540D\u5B57\u6BB5");
+    if (["\u4EA7\u54C1", "\u63CF\u8FF0", "\u89C6\u9891", "\u516D\u9762\u56FE", "\u9884\u8B66", "\u8D44\u6599\u5F85\u6838\u5BF9"].includes(label) || names2.has(name))
+      throw new Error("\u540D\u79F0\u5DF2\u5B58\u5728\uFF0C\u8BF7\u66F4\u540D\u6216\u91CD\u65B0\u542F\u7528\u540C\u540D\u5B57\u6BB5");
     names2.add(name);
     keys.add(f.key);
-    return { scope: f.scope, key: f.key, label, kind: f.kind, ...f.removed && { removed: true } };
+    const extras2 = readExtras(f, !base);
+    if (f.wide && f.kind !== "text" || extras2.format === "toggle" || extras2.format && ["number", "percent"].includes(extras2.format) !== (f.kind === "number"))
+      throw Error("SKU \u7C7B\u578B\u4E0E\u586B\u5199\u65B9\u5F0F\u4E0D\u5339\u914D");
+    return { scope: f.scope, key: f.key, label, kind: f.kind, ...extras2, ...f.removed && { removed: true } };
   });
   if (SKU_FIELDS.some((f) => !keys.has(f.key))) throw new Error("SKU \u5185\u7F6E\u5B57\u6BB5\u914D\u7F6E\u4E0D\u5B8C\u6574");
   return result;
@@ -87,8 +335,8 @@ function fieldValue(record, field) {
   var _a;
   return (_a = Reflect.get(record, field.key)) != null ? _a : null;
 }
-function unit({ kind }) {
-  return kind === "discount" ? "\u6298" : kind === "percent" || kind === "rate" ? "%" : "";
+function unit({ kind, format: format2 }) {
+  return kind === "discount" ? "\u6298" : kind === "percent" || kind === "rate" || format2 === "percent" ? "%" : "";
 }
 function entryValue(record, field) {
   const v = fieldValue(record, field);
@@ -101,12 +349,17 @@ function displayValue(record, field) {
   return value2 === null ? "" : value2 + unit(field);
 }
 function parseValue(input2, field) {
-  if (field.kind === "text") return input2;
+  if (field.kind === "text") {
+    const issue = formatError(input2, field);
+    if (issue) throw Error(issue);
+    return input2;
+  }
   let s = input2.trim().replace("\uFF05", "%");
   if (!s && field.kind !== "count") return null;
   if (unit(field) && s.endsWith(unit(field))) s = s.slice(0, -1).trim();
   const n = Number(s);
-  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s) || !Number.isFinite(n)) throw new Error("\u8BF7\u8F93\u5165\u6709\u6548\u6570\u5B57");
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s) || !Number.isFinite(n))
+    throw new Error("\u8BF7\u8F93\u5165\u6709\u6548\u6570\u5B57");
   if (field.kind === "count" && (!Number.isSafeInteger(n) || n < 1)) throw new Error("\u4EF6\u6570\u5E94\u4E3A\u6B63\u6574\u6570");
   if (field.kind === "discount" || field.kind === "percent") {
     const scale = field.kind === "discount" ? 10 : 100;
@@ -249,17 +502,18 @@ function numberText(n, digits) {
   return Number(s) === n ? s : String(n);
 }
 function format(n, f, t, p = {}, bare = false) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e;
   const look = (_a = p.styles) == null ? void 0 : _a[f.key], rule = t.rules[f.key], fmt = (_b = look == null ? void 0 : look.format) != null ? _b : "auto";
   const amount = numberText(Math.abs(n), rule == null ? void 0 : rule.digits), sign = n < 0 ? "-" : "";
   if (bare) return sign + amount;
   let prefix = "", suffix = "";
   if (fmt === "auto") {
-    suffix = (rule == null ? void 0 : rule.unit) || unit(f);
+    prefix = (_c = f.prefix) != null ? _c : "";
+    suffix = f.suffix || (rule == null ? void 0 : rule.unit) || unit(f);
     if (!suffix && f.kind === "number" && !f.key.startsWith("extra_")) prefix = "\xA5";
   } else if (fmt === "custom") {
-    prefix = (_c = look == null ? void 0 : look.prefix) != null ? _c : "";
-    suffix = (_d = look == null ? void 0 : look.suffix) != null ? _d : "";
+    prefix = (_d = look == null ? void 0 : look.prefix) != null ? _d : "";
+    suffix = (_e = look == null ? void 0 : look.suffix) != null ? _e : "";
   } else if (fmt === "percent") suffix = "%";
   else prefix = { plain: "", cny: "\xA5", usd: "$", jpy: "JP\xA5" }[fmt];
   return sign + prefix + amount + suffix;
@@ -510,161 +764,6 @@ function filename(t, products, now = /* @__PURE__ */ new Date()) {
     var _a;
     return (_a = vars.get(k)) != null ? _a : all;
   }).replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").trim().replace(/\.csv$/i, "").slice(0, 160) || "\u4EA7\u54C1\u5E93") + ".csv";
-}
-
-// src/types.ts
-var VIEW_TYPE = "product-library-view";
-var IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];
-var VIDEO_EXT = ["mp4", "webm", "mov", "m4v", "ogv"];
-var FACES = [
-  { key: "front", label: "\u6B63\u9762" },
-  { key: "back", label: "\u80CC\u9762" },
-  { key: "left", label: "\u5DE6\u4FA7" },
-  { key: "right", label: "\u53F3\u4FA7" },
-  { key: "top", label: "\u9876\u90E8" },
-  { key: "bottom", label: "\u5E95\u90E8" }
-];
-var FACE_KEYS = FACES.map((f) => f.key);
-var ENUMS = {
-  status: ["\u5728\u552E", "\u4E0B\u67B6"],
-  priority: ["A", "B", "C"],
-  category: ["OTC", "\u4FDD\u5065\u54C1", "\u4E2D\u6210\u836F", "\u7EF4\u751F\u7D20"],
-  brand: ["\u559C\u86D9", "\u7687\u6F22\u5802", "\u7687\u6C49\u5802", "\u4E1C\u5149", "\u836F\u4ED9"],
-  form: ["\u4E38\u5242", "\u8F6F\u818F", "\u6813\u5242", "\u9897\u7C92"],
-  unit: ["\u76D2", "\u74F6", "\u652F"],
-  audience: ["\u6210\u4EBA", "15\u5C81\u53CA\u4EE5\u4E0A", "12\u5C81\u53CA\u4EE5\u4E0A", "11\u5C81\u53CA\u4EE5\u4E0A", "3\u5C81\u53CA\u4EE5\u4E0A"],
-  usage: ["\u5185\u670D", "\u5916\u7528"]
-};
-var productFormats = {
-  number: "\u6570\u5B57",
-  date: "\u65E5\u671F",
-  url: "\u7F51\u9875\u94FE\u63A5",
-  single: "\u5355\u9009",
-  multi: "\u591A\u9009",
-  toggle: "\u662F / \u5426",
-  color: "\u989C\u8272",
-  image: "\u4ED3\u5E93\u56FE\u7247"
-};
-var PRODUCT_TEXT_FIELDS = [
-  { key: "status", label: "\u72B6\u6001" },
-  { key: "priority", label: "\u4F18\u5148\u7EA7" },
-  { key: "category", label: "\u54C1\u7C7B" },
-  { key: "brand", label: "\u54C1\u724C" },
-  { key: "shelfLife", label: "\u6709\u6548\u671F(\u5929)" },
-  { key: "form", label: "\u5242\u578B" },
-  { key: "unit", label: "\u8BA1\u91CF\u5355\u4F4D" },
-  { key: "audience", label: "\u4EBA\u7FA4" },
-  { key: "usage", label: "\u670D\u7528\u65B9\u5F0F" },
-  { key: "symptom", label: "\u9002\u7528\u75C7\u72B6", wide: true },
-  { key: "effect", label: "\u529F\u6548", wide: true },
-  { key: "ingredient", label: "\u6210\u5206(\u4E2D\u6587)", wide: true },
-  { key: "dosage", label: "\u7528\u6CD5\u7528\u91CF", wide: true }
-];
-var PRODUCT_ATTR_KEYS = [
-  "status",
-  "priority",
-  "category",
-  "brand",
-  "shelfLife",
-  "form",
-  "unit",
-  "audience",
-  "usage",
-  "symptom",
-  "effect",
-  "ingredient",
-  "dosage"
-];
-var VIEW_MODES = ["masonry", "grid", "list", "table"];
-var SCHEMA_VERSION = 7;
-
-// src/domain/fields.ts
-function isCustom(key) {
-  return /^custom_[A-Za-z0-9_-]+$/.test(key);
-}
-function activeFields(fields = PRODUCT_TEXT_FIELDS) {
-  return fields.filter((f) => !f.removed);
-}
-function readFields(raw) {
-  if (raw === void 0) return PRODUCT_TEXT_FIELDS.map((f) => ({ ...f }));
-  if (!Array.isArray(raw)) throw new Error("\u4EA7\u54C1\u5C5E\u6027\u914D\u7F6E\u5FC5\u987B\u662F\u6570\u7EC4");
-  const keys = /* @__PURE__ */ new Set();
-  const names2 = /* @__PURE__ */ new Set(["\u4EA7\u54C1\u540D\u79F0", "\u529F\u6548\u4F7F\u7528\u8BF4\u660E", "\u4EA7\u54C1", "\u63CF\u8FF0", "\u89C6\u9891", "\u516D\u9762\u56FE", "\u9884\u8B66", "\u8D44\u6599\u5F85\u6838\u5BF9"]);
-  const result = [];
-  for (const f of raw) {
-    if (!f || typeof f.key !== "string" || !PRODUCT_ATTR_KEYS.includes(f.key) && !isCustom(f.key) || keys.has(f.key) || f.wide !== void 0 && typeof f.wide !== "boolean" || f.removed !== void 0 && typeof f.removed !== "boolean") {
-      throw new Error("\u5C5E\u6027\u6807\u8BC6\u91CD\u590D\u6216\u914D\u7F6E\u65E0\u6548");
-    }
-    const label = typeof f.label === "string" ? f.label.trim() : "";
-    if (!label || /[\r\n\t]/.test(label)) throw new Error("\u8BF7\u586B\u5199\u5355\u884C\u5C5E\u6027\u540D\u79F0");
-    if (/^[=+@-]/.test(label)) throw new Error("\u540D\u79F0\u4E0D\u80FD\u4EE5 =\u3001+\u3001- \u6216 @ \u5F00\u5934");
-    if (names2.has(label.toLowerCase())) throw new Error("\u540D\u79F0\u5DF2\u5B58\u5728\uFF0C\u8BF7\u6362\u4E2A\u540D\u79F0\u6216\u91CD\u65B0\u542F\u7528\u540C\u540D\u5C5E\u6027");
-    names2.add(label.toLowerCase());
-    keys.add(f.key);
-    const format2 = f.format;
-    if (format2 !== void 0 && (!isCustom(f.key) || f.wide || typeof format2 !== "string" || !Object.prototype.hasOwnProperty.call(productFormats, format2)))
-      throw Error("\u5C5E\u6027\u586B\u5199\u65B9\u5F0F\u65E0\u6548");
-    const opts = f.options;
-    if (format2 === "single" || format2 === "multi") {
-      if (!Array.isArray(opts) || !opts.length || new Set(opts).size !== opts.length || opts.some((x) => typeof x !== "string" || !x.trim() || x.trim() !== x || /[、,，\r\n\t]/.test(x)))
-        throw Error("\u8BF7\u586B\u5199\u4E0D\u91CD\u590D\u7684\u6709\u6548\u9009\u9879");
-    } else if (opts !== void 0) throw Error("\u5F53\u524D\u586B\u5199\u65B9\u5F0F\u4E0D\u9700\u8981\u9009\u9879");
-    result.push({
-      key: f.key,
-      label,
-      ...format2 && { format: format2 },
-      ...opts && { options: [...opts] },
-      ...f.wide && { wide: true },
-      ...f.removed && { removed: true }
-    });
-  }
-  if (PRODUCT_ATTR_KEYS.some((key) => !keys.has(key))) throw new Error("\u5185\u7F6E\u5C5E\u6027\u914D\u7F6E\u4E0D\u5B8C\u6574");
-  return result;
-}
-function customValues(raw) {
-  const values = {};
-  for (const [key, value2] of Object.entries(raw)) {
-    if (!key.startsWith("custom_")) continue;
-    if (!isCustom(key) || typeof value2 !== "string") throw new Error("\u81EA\u5B9A\u4E49\u5C5E\u6027\u6570\u636E\u65E0\u6548");
-    values[key] = value2;
-  }
-  return values;
-}
-function formatError(text, f) {
-  var _a;
-  if (!text) return "";
-  switch (f.format) {
-    case "number":
-      return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? "" : "\u8BF7\u586B\u5199\u6570\u5B57";
-    case "date": {
-      const d = /* @__PURE__ */ new Date(text + "T00:00:00Z");
-      return /^\d{4}-\d{2}-\d{2}$/.test(text) && Number.isFinite(d.valueOf()) && d.toISOString().startsWith(text + "T") ? "" : "\u8BF7\u586B\u5199\u6709\u6548\u65E5\u671F YYYY-MM-DD";
-    }
-    case "url": {
-      try {
-        if (/^https?:\/\//i.test(text) && new URL(text).hostname) return "";
-      } catch (e) {
-      }
-      return "\u8BF7\u586B\u5199 HTTP \u6216 HTTPS \u7F51\u9875\u5730\u5740";
-    }
-    case "image":
-      return !/[:\\?#]|^\/|(?:^|\/)\.\.?(?:\/|$)/.test(text) && text.includes(".") && IMAGE_EXT.includes(text.split(".").pop().toLowerCase()) ? "" : "\u8BF7\u586B\u5199\u4ED3\u5E93\u5185\u56FE\u7247\u7684\u76F8\u5BF9\u8DEF\u5F84";
-    case "color":
-      return /^#[0-9a-f]{6}$/i.test(text) ? "" : "\u8BF7\u586B\u5199 #RRGGBB \u989C\u8272\u503C";
-    case "toggle":
-      return ["\u662F", "\u5426"].includes(text) ? "" : "\u8BF7\u9009\u62E9\u662F\u6216\u5426";
-    case "single":
-      return ((_a = f.options) == null ? void 0 : _a.includes(text)) ? "" : "\u8BF7\u4ECE\u9009\u9879\u4E2D\u9009\u62E9";
-    case "multi": {
-      const items = text.split("\u3001");
-      return new Set(items).size === items.length && items.every((x) => {
-        var _a2;
-        return (_a2 = f.options) == null ? void 0 : _a2.includes(x);
-      }) ? "" : "\u8BF7\u7528\u987F\u53F7\u5206\u9694\u6709\u6548\u9009\u9879\uFF0C\u4E0D\u8981\u91CD\u590D";
-    }
-    default:
-      return "";
-  }
 }
 
 // src/domain/product.ts
@@ -1083,7 +1182,7 @@ function applyDefaults(record, fields, t) {
   for (const f of ordered(fields, t)) {
     const value2 = (_a = t.rules[f.key]) == null ? void 0 : _a.initial;
     if (value2 && (Reflect.get(record, f.key) == null || Reflect.get(record, f.key) === "" || f.key === "status" || f.key === "qty"))
-      Reflect.set(record, f.key, "scope" in f ? parseValue(value2, f) : value2);
+      Reflect.set(record, f.key, "scope" in f ? parseValue(value2, f) : normalizedInput(f, value2));
   }
 }
 function batchSkus(names2, counts, existing) {
@@ -1135,10 +1234,10 @@ function valueOf(record, f) {
 }
 function ruleError(v, r, field) {
   if (v == null || String(v).trim() === "") return r.required ? "\u4E0D\u80FD\u4E3A\u7A7A" : "";
-  if (field && !("scope" in field) && field.format) {
+  if ((field == null ? void 0 : field.format) && !(typeof v === "number" && (field.format === "number" || field.format === "percent"))) {
     const error = formatError(String(v).trim(), field);
     if (error) return error;
-    if (field.format === "number") v = Number(v);
+    if (field.format === "number" || field.format === "percent") v = Number(normalizedInput(field, String(v)));
   }
   if (typeof v === "number") {
     if (r.min != null && v < r.min) return "\u6700\u5C0F\u503C\u4E3A " + r.min;
@@ -1224,7 +1323,7 @@ function validateSetup(s) {
       if (r.initial && !("scope" in f)) assert(!ruleError(r.initial, r, f), f.label + "\u9ED8\u8BA4\u503C\u4E0D\u7B26\u5408\u586B\u5199\u89C4\u5219");
       if (r.initial && "scope" in f) {
         const record = { [key]: parseValue(r.initial, f) };
-        assert(!ruleError(valueOf(record, f), r), f.label + "\u9ED8\u8BA4\u503C\u8D85\u51FA\u8303\u56F4");
+        assert(!ruleError(valueOf(record, f), r, f), f.label + "\u9ED8\u8BA4\u503C\u8D85\u51FA\u8303\u56F4");
       }
     }
   }
@@ -1274,16 +1373,33 @@ function validateSetup(s) {
     );
     assert(l.density === void 0 || ["normal", "tight", "loose"].includes(l.density));
   }
+  if (s.changes !== void 0) {
+    assert(Array.isArray(s.changes));
+    for (const change of s.changes) {
+      assert(object(change) && defs.has(change.key), "\u5F85\u5E94\u7528\u7684\u64CD\u4F5C\u5F15\u7528\u4E86\u672A\u77E5\u5B57\u6BB5");
+      if (change.copyFrom !== void 0)
+        assert(
+          defs.has(change.copyFrom) && scope(defs.get(change.key)) === scope(defs.get(change.copyFrom)),
+          "\u53EA\u80FD\u5728\u540C\u4E00\u5C42\u7EA7\u590D\u5236\u5B57\u6BB5\u503C"
+        );
+      if (change.fill !== void 0) assert(typeof change.fill === "string", "\u586B\u5145\u503C\u65E0\u6548");
+      if (change.rename !== void 0)
+        assert(
+          object(change.rename) && Object.values(change.rename).every((x) => typeof x === "string" && x.trim()),
+          "\u9009\u9879\u66FF\u6362\u65E0\u6548"
+        );
+    }
+  }
   validatePricing(c, sku);
   if (c.exports !== void 0) validateExports(c.exports);
-  return { fields, skuFields: sku, config: c };
+  return { fields, skuFields: sku, config: c, ...s.changes && { changes: s.changes } };
 }
 function mergeSetup(local, raw) {
   if (!raw || typeof raw !== "object" || !("format" in raw) || raw.format !== "product-library-settings/1")
     throw Error("\u8BF7\u9009\u62E9\u4EA7\u54C1\u5E93\u8BBE\u7F6E JSON");
   const incoming = raw;
   if (!Array.isArray(incoming.fields) || !Array.isArray(incoming.skuFields)) throw Error("\u7F3A\u5C11\u5B57\u6BB5\u5B9A\u4E49");
-  const next = validateSetup(incoming);
+  const next = validateSetup({ fields: incoming.fields, skuFields: incoming.skuFields, config: incoming.config });
   for (const f of allFields(local)) {
     const other = allFields(next).find((g) => g.key === f.key);
     if (!other) {
@@ -1297,24 +1413,37 @@ function mergeSetup(local, raw) {
 function convertValues(products, before, after, apply = false) {
   const conflicts = /* @__PURE__ */ new Set();
   let changed = 0;
-  for (const old of before.skuFields) {
-    const f = after.skuFields.find((f2) => f2.key === old.key);
-    if (!f || f.scope !== old.scope) throw Error("\u4E0D\u80FD\u5220\u9664\u5B57\u6BB5\u5B9A\u4E49\u6216\u53D8\u66F4\u6240\u5C5E\u5C42\u7EA7");
-    if (f.kind === old.kind) continue;
-    if (!old.key.startsWith("extra_")) throw Error("\u4E0D\u80FD\u53D8\u66F4\u5185\u7F6E\u89C4\u683C\u5B57\u6BB5\u7C7B\u578B");
-    for (const p of products)
-      for (const s of p.skus)
-        for (const obj of f.scope === "sku" ? [s] : s.rows) {
-          const v = Reflect.get(obj, f.key);
-          if (v == null) continue;
-          const next = f.kind === "number" ? v === "" ? null : Number(v) : String(v);
-          if (typeof next === "number" && (!Number.isFinite(next) || String(next) !== v)) {
-            conflicts.add((p.name || p.id) + " / " + (s.spec || s.id) + " / " + f.label + "\uFF1A" + v);
-            continue;
+  const fields = new Map(allFields(after).map((f) => [f.key, f]));
+  for (const old of allFields(before)) {
+    const f = fields.get(old.key);
+    if (!f || scope(f) !== scope(old)) throw Error("\u4E0D\u80FD\u5220\u9664\u5B57\u6BB5\u5B9A\u4E49\u6216\u53D8\u66F4\u6240\u5C5E\u5C42\u7EA7");
+    const changeKind = "kind" in old && "kind" in f && old.kind !== f.kind;
+    if (!changeKind && f.format === old.format) continue;
+    if (changeKind && !old.key.startsWith("extra_")) throw Error("\u4E0D\u80FD\u53D8\u66F4\u5185\u7F6E\u89C4\u683C\u5B57\u6BB5\u7C7B\u578B");
+    for (const p of products) {
+      const records = !("scope" in f) ? [p] : f.scope === "sku" ? p.skus : p.skus.flatMap((s) => s.rows);
+      for (const obj of records) {
+        const v = Reflect.get(obj, f.key);
+        if (v == null) continue;
+        if (v === "") {
+          if (changeKind && "kind" in f && f.kind === "number") {
+            changed++;
+            if (apply) Reflect.set(obj, f.key, null);
           }
-          changed++;
-          if (apply) Reflect.set(obj, f.key, next);
+          continue;
         }
+        const text = String(v);
+        const next = changeKind ? "kind" in f && f.kind === "number" ? Number(v) : text : v;
+        const numeric2 = f.format === "number" || f.format === "percent" || typeof next === "number";
+        if (numeric2 && (!Number.isFinite(Number(v)) || String(Number(v)) !== text) || formatError(text, f)) {
+          const sku = p.skus.find((s) => s === obj || s.rows.includes(obj));
+          conflicts.add([p.name || p.id, (sku == null ? void 0 : sku.spec) || (sku == null ? void 0 : sku.id), f.label + "\uFF1A" + text].filter(Boolean).join(" / "));
+          continue;
+        }
+        changed++;
+        if (apply && next !== v) Reflect.set(obj, f.key, next);
+      }
+    }
   }
   if (conflicts.size) throw Error("\u65E0\u6CD5\u65E0\u635F\u8F6C\u6362\uFF0C\u8BF7\u5148\u6838\u5BF9\u4EE5\u4E0B\u4EA7\u54C1\uFF1A\n" + [...conflicts].join("\n"));
   return changed;
@@ -1662,6 +1791,121 @@ function openTiers(c, source, items, anchor, title) {
   near(m, anchor);
 }
 
+// src/ui/field-manager.ts
+var import_obsidian3 = require("obsidian");
+
+// src/domain/filter.ts
+var ATTRIBUTE_FILTER_KEYS = ["status", "priority", "category", "brand", "form", "audience"];
+function filterFields(fields) {
+  return fields.filter(
+    (f) => !f.removed && (isCustom(f.key) ? !f.wide : ATTRIBUTE_FILTER_KEYS.some((k) => k === f.key))
+  );
+}
+function emptyFilter() {
+  return { status: "", priority: "", category: "", brand: "", form: "", audience: "", skuQuery: "" };
+}
+function compareKey(v) {
+  if (typeof v !== "string") return "";
+  return v.trim().toLowerCase();
+}
+function isFilterActive(f) {
+  var _a;
+  return !!((_a = f.conditions) == null ? void 0 : _a.length) || !!f.incomplete || Object.values(f).some((v) => compareKey(v) !== "");
+}
+function collectFilterOptions(products, key) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  const add = (raw) => {
+    if (typeof raw !== "string") return;
+    const display = raw.trim();
+    if (!display) return;
+    const k = compareKey(display);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(display);
+  };
+  products.forEach((p) => add(p[key]));
+  return out;
+}
+function currentFilters(products, fields, previous) {
+  const filter = emptyFilter();
+  filter.skuQuery = previous.skuQuery;
+  if (previous.conditions) filter.conditions = previous.conditions;
+  if (previous.incomplete) filter.incomplete = true;
+  const groups = filterFields(fields).map((field) => {
+    var _a;
+    const options2 = collectFilterOptions(products, field.key);
+    const active = compareKey(previous[field.key]);
+    if (active) filter[field.key] = (_a = options2.find((v) => compareKey(v) === active)) != null ? _a : "";
+    return { ...field, options: options2 };
+  });
+  return { filter, groups };
+}
+function productMatchesAttributes(product, filter, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
+  var _a;
+  for (const { key, removed } of fields) {
+    if (removed || !(key in filter)) continue;
+    const wanted = compareKey(filter[key]);
+    if (!wanted) continue;
+    const actual = compareKey(product[key]);
+    if (actual !== wanted) return false;
+  }
+  if (((_a = filter.conditions) == null ? void 0 : _a.length) && !matchesConditions(product, filter.conditions, skuFields)) return false;
+  if (filter.incomplete && !missingFields(product, fields, skuFields).length) return false;
+  if (filter.skuQuery) {
+    const q = compareKey(filter.skuQuery);
+    if (!q) return true;
+    if (!skuSearch(product, skuFields).includes(q)) return false;
+  }
+  return true;
+}
+function skuSearch(product, fields) {
+  const searchable = fields.filter((f) => !f.removed && (f.kind === "text" || f.key.startsWith("extra_")));
+  return product.skus.flatMap(
+    (s) => searchable.flatMap((f) => f.scope === "sku" ? [fieldValue(s, f)] : s.rows.map((r) => fieldValue(r, f)))
+  ).join(" ").toLowerCase();
+}
+function productMatchesText(product, query, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
+  const q = compareKey(query);
+  if (!q) return true;
+  const skuText = skuSearch(product, skuFields);
+  const attrs = fields.filter((f) => !f.removed && (f.key === "brand" || f.key === "category" || isCustom(f.key)));
+  const hay = [product.name, product.description, ...attrs.map((f) => product[f.key]), skuText].join(" ").toLowerCase();
+  return hay.includes(q);
+}
+function filterProducts(products, filter, query = "", fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
+  return products.filter(
+    (p) => productMatchesText(p, query, fields, skuFields) && productMatchesAttributes(p, filter, fields, skuFields)
+  );
+}
+function matchesConditions(p, conditions, fields = SKU_FIELDS) {
+  const tests = conditions.map((c) => ({ c, f: fields.find((f) => f.key === c.key) }));
+  const match = (v, c) => {
+    const text = String(v != null ? v : "").trim().toLowerCase(), wanted = compareKey(c.value);
+    if (c.op === "\u672A\u586B\u5199") return !text;
+    if (c.op === "\u5DF2\u586B\u5199") return !!text;
+    if (!wanted) return true;
+    if (c.op === "\u5305\u542B") return text.includes(wanted);
+    if (c.op === "\u4E0D\u5305\u542B") return !text.includes(wanted);
+    if (typeof v !== "number") return text === wanted;
+    return c.op === "\u5927\u4E8E" ? v > Number(wanted) : c.op === "\u5C0F\u4E8E" ? v < Number(wanted) : c.op === "\u533A\u95F4" ? v >= Number(wanted) && (!c.end || v <= Number(c.end)) : v === Number(wanted);
+  };
+  if (!tests.every(({ f, c }) => f || match(Reflect.get(p, c.key), c))) return false;
+  const sku = tests.filter((t) => {
+    var _a;
+    return ((_a = t.f) == null ? void 0 : _a.scope) === "sku";
+  }), row = tests.filter((t) => {
+    var _a;
+    return ((_a = t.f) == null ? void 0 : _a.scope) === "row";
+  });
+  if (!sku.length && !row.length) return true;
+  return (p.skus.length ? p.skus : [void 0]).some(
+    (s) => sku.every(({ f, c }) => match(s ? entryValue(s, f) : null, c)) && (!row.length || ((s == null ? void 0 : s.rows.length) ? s.rows : [void 0]).some(
+      (r) => row.every(({ f, c }) => match(r ? entryValue(r, f) : null, c))
+    ))
+  );
+}
+
 // src/ui/controls.ts
 var flex = (el) => el.createEl("div", { cls: "pl-flex" });
 var group = (el, title) => {
@@ -1709,6 +1953,28 @@ function reorder(el, items, key, apply) {
   };
   const pos = items.indexOf(key);
   el.draggable = true;
+  if (el.classList.contains("pl-fm-row")) {
+    el.dataset.orderKey = key;
+    const grip = el.createEl("span", { cls: "pl-touch-sort", text: "\u2261", attr: { title: "\u62D6\u52A8\u6392\u5E8F" } });
+    grip.onpointerdown = (e) => {
+      if (e.pointerType === "mouse") return;
+      grip.setPointerCapture(e.pointerId);
+      let over = null;
+      grip.onpointermove = (ev) => {
+        var _a, _b;
+        over == null ? void 0 : over.classList.remove("pl-drop");
+        over = (_b = (_a = el.ownerDocument.elementFromPoint(ev.clientX, ev.clientY)) == null ? void 0 : _a.closest("[data-order-key]")) != null ? _b : null;
+        over == null ? void 0 : over.classList.add("pl-drop");
+      };
+      grip.onlostpointercapture = () => {
+        over == null ? void 0 : over.classList.remove("pl-drop");
+        grip.onpointermove = null;
+      };
+      grip.onpointerup = () => {
+        if (over) move(key, items.indexOf(over.dataset.orderKey));
+      };
+    };
+  }
   el.ondragstart = (e) => {
     var _a;
     e.stopPropagation();
@@ -1730,22 +1996,27 @@ function reorder(el, items, key, apply) {
     b.title = d === 1 ? "\u4E0B\u79FB" : "\u4E0A\u79FB";
   }
 }
-function attributeInput(host, input2, f, grid = false) {
+function attributeInput(host, input2, f, grid = false, optionAdded) {
+  var _a, _b, _c;
   if (!f.format || input2.tagName !== "INPUT") return;
   const el = input2;
   if (f.format === "number") el.inputMode = "decimal";
   if (f.format === "url") el.inputMode = "url";
-  const choices = f.format === "toggle" ? ["\u662F", "\u5426"] : f.options;
+  const choices = f.format === "toggle" ? ["\u662F", "\u5426"] : (_a = f.options) == null ? void 0 : _a.filter((v) => {
+    var _a2;
+    return !((_a2 = f.inactive) == null ? void 0 : _a2.includes(v));
+  });
   if (choices && f.format !== "multi") {
     const list = host.createEl("datalist");
     list.id = "pl-" + crypto.randomUUID();
     for (const v of choices) list.createEl("option").value = v;
     el.setAttribute("list", list.id);
   }
-  if (f.format === "multi" && !grid) {
+  if (f.format === "multi") {
     const tags = host.createEl("span", { cls: "pl-choices" });
+    if (grid) tags.onmousedown = (e) => e.preventDefault();
     const sync = () => {
-      for (const b of tags.querySelectorAll("button"))
+      for (const b of tags.querySelectorAll("button:not(.mod-cta)"))
         b.setAttribute("aria-pressed", String(el.value.split("\u3001").includes(b.textContent)));
     };
     for (const v of choices != null ? choices : [])
@@ -1756,11 +2027,15 @@ function attributeInput(host, input2, f, grid = false) {
         el.value = [...set].join("\u3001");
         el.dispatchEvent(new Event("input", { bubbles: true }));
       });
+    for (const b of tags.querySelectorAll("button")) b.style.color = (_c = (_b = f.optionColors) == null ? void 0 : _b[b.textContent]) != null ? _c : "";
     el.addEventListener("input", sync);
     sync();
   }
-  if (!grid && (f.format === "color" || f.format === "date")) {
-    const picker = host.createEl("input", { type: f.format, attr: { "aria-label": "\u9009\u62E9" + f.label } });
+  if (!grid && ["color", "date", "month", "datetime"].includes(f.format)) {
+    const picker = host.createEl("input", {
+      type: f.format === "datetime" ? "datetime-local" : f.format,
+      attr: { "aria-label": "\u9009\u62E9" + f.label }
+    });
     const sync = () => {
       picker.value = el.value || (f.format === "color" ? "#000000" : "");
     };
@@ -1771,8 +2046,55 @@ function attributeInput(host, input2, f, grid = false) {
       el.dispatchEvent(new Event("input", { bubbles: true }));
     };
   }
+  if (optionAdded && f.options && (f.format === "multi" || f.format === "single")) {
+    const add = button(
+      host,
+      "\uFF0B \u65B0\u9009\u9879",
+      () => {
+        add.hidden = true;
+        const box = host.createEl("div", { cls: "pl-choices" });
+        const name = box.createEl("input", { type: "text", attr: { placeholder: "\u65B0\u9009\u9879\u540D\u79F0" } });
+        const cancel = () => {
+          box.remove();
+          add.hidden = false;
+        };
+        const submit = () => {
+          const value2 = name.value.trim();
+          if (!value2 || /[,，、\r\n]/.test(value2) || f.options.includes(value2)) {
+            name.setCustomValidity("\u8BF7\u8F93\u5165\u4E0D\u91CD\u590D\u7684\u6709\u6548\u9009\u9879");
+            name.reportValidity();
+            return;
+          }
+          f.options.push(value2);
+          optionAdded();
+          const current = f.format === "multi" ? el.value.split("\u3001").filter(Boolean) : [];
+          el.value = [.../* @__PURE__ */ new Set([...current, value2])].join("\u3001");
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          cancel();
+          el.focus();
+        };
+        name.oninput = () => name.setCustomValidity("");
+        name.onkeydown = (e) => {
+          if (!e.isComposing && ["Enter", "Escape"].includes(e.key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === "Enter") submit();
+            else cancel();
+          }
+        };
+        button(box, "\u521B\u5EFA\u5E76\u9009\u4E2D", submit);
+        button(box, "\u53D6\u6D88", cancel);
+        name.focus();
+      },
+      "pl-field-more"
+    );
+  }
   const hint = {
     image: "\u4ED3\u5E93\u5185\u56FE\u7247\u8DEF\u5F84",
+    images: "\u6BCF\u884C\u4E00\u5F20\u4ED3\u5E93\u56FE\u7247",
+    month: "YYYY-MM",
+    datetime: "YYYY-MM-DDTHH:mm",
+    percent: "\u8F93\u5165 15 \u6216 15%",
     multi: "\u7528\u987F\u53F7\u5206\u9694 \xB7 " + (choices == null ? void 0 : choices.join("\u3001")),
     date: "YYYY-MM-DD",
     color: "#RRGGBB",
@@ -1785,8 +2107,696 @@ function attributeInput(host, input2, f, grid = false) {
   el.title = hint;
 }
 
+// src/ui/field-manager.ts
+var levels2 = { product: "\u4EA7\u54C1\u5C5E\u6027", sku: "\u89C4\u683C\u8D44\u6599", row: "\u4EF7\u683C\u6863" };
+var types = { short: "\u5355\u884C\u6587\u672C", long: "\u591A\u884C\u6587\u672C", ...productFormats };
+delete types.toggle;
+function kindOf(f) {
+  var _a;
+  return (_a = f.format) != null ? _a : f.wide ? "long" : "kind" in f && f.kind !== "text" ? f.kind === "rate" || f.kind === "percent" ? "percent" : "number" : "short";
+}
+function fieldKind(f) {
+  var _a;
+  if ("kind" in f && f.kind === "count") return "\u6B63\u6574\u6570";
+  if ("kind" in f && f.kind === "discount") return "\u6298";
+  return (_a = types[kindOf(f)]) != null ? _a : "\u662F / \u5426";
+}
+function visible(l, key, show) {
+  var _a;
+  l.hidden = ((_a = l.hidden) != null ? _a : []).filter((x) => x !== key);
+  if (!show) l.hidden.push(key);
+}
+function makeField(level, label, kind) {
+  const options2 = {
+    label: label.trim(),
+    wide: kind === "long",
+    ...["short", "long"].includes(kind) ? {} : { format: kind }
+  };
+  return level === "product" ? { ...options2, key: "custom_" + uid() } : {
+    ...options2,
+    key: "extra_" + uid(),
+    scope: level,
+    kind: kind === "number" || kind === "percent" ? "number" : "text"
+  };
+}
+function insert(s, id, field, rule, every, show) {
+  var _a, _b;
+  const { key } = field;
+  const allowed = filterFields(s.fields).map((f) => String(f.key));
+  for (const view of ["grid", "list", "masonry", "table", "detail", "filter"]) {
+    if ("scope" in field && !["table", "detail"].includes(view)) continue;
+    const layout = (_b = (_a = s.config.layouts)[view]) != null ? _b : _a[view] = {};
+    if (!layout.hidden) {
+      layout.hidden = s.fields.filter(
+        (f) => ["grid", "list", "masonry"].includes(view) ? !allowed.includes(f.key) : view === "table" && !f.key.startsWith("custom_") && !["brand", "status", "category"].includes(f.key)
+      ).map((f) => f.key);
+    }
+    visible(layout, key, show.has(view));
+  }
+  if ("scope" in field) s.skuFields.push(field);
+  else s.fields.push(field);
+  for (const t of s.config.templates) {
+    if (!every && t.id !== id) {
+      visible(t, key, false);
+      continue;
+    }
+    const copy = clone(rule);
+    if (copy.group && !t.groups.includes(copy.group)) t.groups.push(copy.group);
+    t.rules[key] = copy;
+  }
+}
+function retire(s, key, replacement) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+  const c = s.config;
+  const field = allFields(s).find((f) => f.key === key);
+  if (structural(key)) throw Error("\u89C4\u683C\u548C\u4EF6\u6570\u5FC5\u987B\u4FDD\u7559");
+  const p = (_a = c.pricing) != null ? _a : c.pricing = {};
+  const need = () => {
+    if (!replacement) throw Error("\u8BF7\u5148\u9009\u62E9\u66FF\u4EE3\u4EF7\u683C\u5B57\u6BB5");
+    return replacement;
+  };
+  if (((_b = p.external) != null ? _b : "tmallPrice") === key) p.external = need();
+  if (p.dimension === key) delete p.dimension;
+  for (const view of ["grid", "list", "masonry"]) {
+    if (((_d = (_c = c.layouts[view]) == null ? void 0 : _c.source) != null ? _d : "tmallPrice") === key) ((_f = (_e = c.layouts)[view]) != null ? _f : _e[view] = {}).source = need();
+  }
+  for (const l of Object.values(c.layouts)) {
+    if (l.source === key) l.source = need();
+    if (((_g = l.appearance) == null ? void 0 : _g.description) === key) delete l.appearance.description;
+  }
+  for (const v of (_h = c.savedViews) != null ? _h : []) {
+    if (v.prices.source === key) v.prices.source = need();
+    if (((_i = v.sort) == null ? void 0 : _i.key) === key) delete v.sort;
+    if (v.filter.conditions) v.filter.conditions = v.filter.conditions.filter((x) => x.key !== key);
+    if (Reflect.get(v.filter, key)) Reflect.set(v.filter, key, "");
+  }
+  field.removed = true;
+}
+function manageFields(app, setup2, templateId, level, products, apply, action2 = "manage", draftOnly = false) {
+  const modal = new import_obsidian3.Modal(app);
+  const root = modal.contentEl;
+  let dirty = false;
+  const close = modal.close.bind(modal);
+  modal.close = () => {
+    if (!busy && (!dirty || confirm("\u653E\u5F03\u672C\u6B21\u672A\u5B8C\u6210\u7684\u5B57\u6BB5\u4FEE\u6539\uFF1F"))) close();
+  };
+  root.addEventListener("input", (e) => {
+    if (e.target.placeholder !== "\u540D\u79F0\u3001\u7C7B\u578B\u3001\u5206\u7EC4") dirty = true;
+  });
+  const grip = modal.titleEl;
+  grip.onpointerdown = (e) => {
+    if (e.pointerType !== "touch") return;
+    const start = e.clientY;
+    grip.setPointerCapture(e.pointerId);
+    grip.onpointerup = (ev) => {
+      if (ev.clientY > start + 80) modal.close();
+    };
+  };
+  root.addClass("pl-field-form");
+  root.addClass("pl-field-manager");
+  let draft = clone(setup2);
+  const template = () => {
+    var _a;
+    return (_a = draft.config.templates.find((t) => t.id === templateId)) != null ? _a : draft.config.templates[0];
+  };
+  const id = template().id;
+  let listMode = action2 === "manage";
+  const done = draftOnly ? "\u5E94\u7528\u5230\u8349\u7A3F" : "\u5B8C\u6210";
+  const folded = /* @__PURE__ */ new Set();
+  let filter = "", status = "active", busy = false;
+  function page(title) {
+    modal.titleEl.setText(title);
+    root.empty();
+    root.scrollTop = 0;
+  }
+  function error(e) {
+    var _a;
+    const msg = (_a = root.querySelector("pre")) != null ? _a : root.createEl("pre", { cls: "pl-alert", attr: { role: "alert" } });
+    msg.setText(e instanceof Error ? e.message : String(e));
+    msg.scrollIntoView({ block: "nearest" });
+  }
+  async function finish(next, stay = false) {
+    if (busy) return;
+    try {
+      const valid = validateSetup(next);
+      convertValues(products, setup2, valid);
+      if (stay) {
+        dirty = true;
+        draft = valid;
+        listMode = true;
+        return true;
+      }
+      busy = true;
+      root.inert = true;
+      if (await apply(valid)) {
+        close();
+        return true;
+      }
+      throw Error("\u672A\u4FDD\u5B58\u3002\u5F53\u524D\u4FEE\u6539\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u8BD5\u3002");
+    } catch (e) {
+      error(e);
+      return false;
+    } finally {
+      busy = false;
+      root.inert = false;
+    }
+  }
+  function back() {
+    if (listMode) list();
+    else modal.close();
+  }
+  async function commit(next) {
+    if (await finish(next, listMode) && listMode) list();
+  }
+  function lookup(key) {
+    return allFields(draft).find((f) => f.key === key);
+  }
+  function usage(field) {
+    const n = fieldUsage(products, field);
+    return n.products + " \u4EF6\u4EA7\u54C1" + ("scope" in field ? " \xB7 " + n.skus + " \u4E2A SKU" + (field.scope === "row" ? " \xB7 " + n.rows + " \u4E2A\u4EF7\u683C\u6863" : "") : "");
+  }
+  function remove(f) {
+    var _a, _b, _c, _d;
+    page("\u79FB\u9664\u300C" + f.label + "\u300D");
+    const refs = dependencies(draft, f.key);
+    root.createEl("p", { text: "\u5DF2\u586B\u5199 \xB7 " + usage(f) + "\u3002\u79FB\u9664\u540E\u4FDD\u7559\u539F\u503C\u3002" });
+    if (refs.length) root.createEl("p", { cls: "pl-hint", text: "\u6D89\u53CA " + refs.join("\u3001") });
+    const key = f.key;
+    const t = template();
+    if (!((_a = t.hidden) == null ? void 0 : _a.includes(key)))
+      button(root, "\u4ECE\u5F53\u524D\u6A21\u677F\u79FB\u9664", () => {
+        const next = clone(draft);
+        visible(next.config.templates.find((x) => x.id === id), key, false);
+        void commit(next);
+      });
+    const c = draft.config;
+    const needs = ((_c = (_b = c.pricing) == null ? void 0 : _b.external) != null ? _c : "tmallPrice") === key || ["grid", "masonry", "list"].some((v) => {
+      var _a2, _b2;
+      return ((_b2 = (_a2 = c.layouts[v]) == null ? void 0 : _a2.source) != null ? _b2 : "tmallPrice") === key;
+    }) || ((_d = c.savedViews) == null ? void 0 : _d.some((v) => v.prices.source === key));
+    let replacement = "";
+    if (needs)
+      select(
+        root,
+        "\u5168\u5E93\u505C\u7528\u65F6\u66FF\u4EE3\u4E3B\u4EF7\u683C",
+        {
+          "": "\u8BF7\u9009\u62E9",
+          ...Object.fromEntries(
+            draft.skuFields.filter((x) => !x.removed && x.scope === "row" && x.kind === "number" && x.key !== key).map((x) => [x.key, x.label])
+          )
+        },
+        "",
+        (v) => replacement = v
+      );
+    button(
+      root,
+      "\u5168\u5E93\u505C\u7528",
+      () => {
+        try {
+          const next = clone(draft);
+          retire(next, key, replacement);
+          if (confirm("\u6240\u6709\u6A21\u677F\u5C06\u9690\u85CF\u300C" + f.label + "\u300D\uFF0C\u53D6\u6D88\u76F8\u5173\u7B5B\u9009\u4E0E\u6392\u5E8F\uFF0C\u4FDD\u7559\u6570\u636E\u3002\u7EE7\u7EED\uFF1F"))
+            void commit(next);
+        } catch (e) {
+          error(e);
+        }
+      },
+      "pl-btn-danger"
+    );
+    button(root, "\u53D6\u6D88", back);
+  }
+  function list() {
+    listMode = true;
+    page(levels2[level] + "\u7BA1\u7406");
+    const tools = flex(root);
+    button(tools, "\uFF0B \u6DFB\u52A0\u5B57\u6BB5", () => edit(), "mod-cta");
+    button(tools, "\u6279\u91CF\u6DFB\u52A0", batch);
+    const search = input(root, "\u641C\u7D22\u5B57\u6BB5", filter, (x) => {
+      filter = x;
+      draw();
+    });
+    search.placeholder = "\u540D\u79F0\u3001\u7C7B\u578B\u3001\u5206\u7EC4";
+    select(root, "\u663E\u793A\u8303\u56F4", { active: "\u5DF2\u542F\u7528", off: "\u5DF2\u505C\u7528", all: "\u5168\u90E8" }, status, (x) => {
+      status = x;
+      draw();
+    });
+    const data = root.createEl("div");
+    const foot = flex(root);
+    foot.addClass("pl-fm-foot");
+    button(foot, "\u53D6\u6D88", () => modal.close());
+    button(foot, done, () => void finish(draft), "mod-cta");
+    function draw() {
+      var _a, _b;
+      data.empty();
+      const t = template();
+      const fields = allFields(draft).filter((f) => scope(f) === level);
+      const active = ordered(fields, t, true);
+      for (const name of [...t.groups, "", null]) {
+        const items = name === null ? fields.filter((f) => f.removed) : active.filter((f) => {
+          var _a2, _b2;
+          return ((_b2 = (_a2 = t.rules[f.key]) == null ? void 0 : _a2.group) != null ? _b2 : "") === name;
+        });
+        const label = name === null ? "\u5DF2\u505C\u7528\u5B57\u6BB5" : name || "\u672A\u5206\u7EC4";
+        const rows = items.filter(
+          (f) => (status === "all" || status === "off" === !!f.removed) && (f.label + " " + fieldKind(f) + " " + label).toLowerCase().includes(filter.trim().toLowerCase())
+        );
+        if (!rows.length) continue;
+        const box = data.createEl("details", { cls: "pl-settings-group" });
+        box.open = !folded.has(label) || !!filter;
+        box.ontoggle = () => {
+          if (!filter) box.open ? folded.delete(label) : folded.add(label);
+        };
+        box.createEl("summary", { text: label + " \xB7 " + rows.length });
+        for (const f of rows) {
+          const row = flex(box);
+          row.addEventListener("click", () => {
+            dirty = true;
+          });
+          row.addClass("pl-fm-row");
+          const key = f.key;
+          if (!f.removed && !structural(key)) {
+            const b = button(row, "\u2296", () => remove(f), "pl-btn-danger");
+            b.setAttribute("aria-label", "\u79FB\u9664" + f.label);
+          }
+          const title = row.createEl("span", { text: f.label });
+          title.createEl("small", { text: fieldKind(f) + (((_a = t.hidden) == null ? void 0 : _a.includes(key)) ? " \xB7 \u5F53\u524D\u6A21\u677F\u9690\u85CF" : "") });
+          if (f.removed) {
+            button(row, "\u6062\u590D", () => {
+              delete f.removed;
+              status = "active";
+              draw();
+            });
+            continue;
+          }
+          if ((_b = t.hidden) == null ? void 0 : _b.includes(key))
+            button(row, "\u663E\u793A", () => {
+              visible(t, key, true);
+              draw();
+            });
+          button(row, "\u7F16\u8F91", () => edit(f));
+          button(row, "\u590D\u5236", () => edit(void 0, f));
+          reorder(
+            row,
+            items.map((x) => x.key),
+            key,
+            (next) => {
+              var _a2;
+              t.order = [...next, ...((_a2 = t.order) != null ? _a2 : []).filter((k) => !next.includes(k))];
+              draw();
+            }
+          );
+        }
+      }
+      if (!data.childElementCount) data.createEl("p", { text: "\u6CA1\u6709\u5339\u914D\u7684\u5B57\u6BB5" });
+    }
+    draw();
+  }
+  function batch() {
+    page("\u6279\u91CF\u6DFB\u52A0 \xB7 " + levels2[level]);
+    const box = root.createEl("div");
+    function add() {
+      const r = box.createEl("div", { cls: "pl-fm-batch" });
+      input(r, "\u5B57\u6BB5\u540D\u79F0", "", () => {
+      });
+      select(r, "\u7C7B\u578B", types, "short", (v) => {
+        extra.placeholder = ["single", "multi"].includes(v) ? "\u9009\u9879\u7528\u9017\u53F7\u5206\u9694" : "\u5355\u4F4D\uFF08\u4EC5\u6570\u5B57\uFF09";
+      });
+      const extra = input(r, "\u9009\u9879 / \u5355\u4F4D", "", () => {
+      });
+      button(r, "\u79FB\u9664", () => r.remove());
+    }
+    add();
+    add();
+    button(root, "\uFF0B \u6DFB\u52A0\u4E00\u884C", add);
+    const every = check(root, "\u5168\u90E8\u6A21\u677F\uFF08\u9ED8\u8BA4\u4EC5\u5F53\u524D\u6A21\u677F\uFF09", false, () => {
+    });
+    const foot = flex(root);
+    button(foot, "\u53D6\u6D88", back);
+    button(
+      foot,
+      "\u7EDF\u4E00\u521B\u5EFA",
+      () => {
+        const next = clone(draft);
+        let count = 0;
+        for (const row of box.children) {
+          const [name, extra] = row.querySelectorAll("input");
+          const kind = row.querySelector("select").value;
+          if (!name.value.trim()) continue;
+          const field = makeField(level, name.value, kind);
+          if (kind === "single" || kind === "multi") field.options = parseOptions(extra.value);
+          else if (kind === "number" && extra.value) field.suffix = extra.value;
+          insert(next, id, field, {}, every.checked, /* @__PURE__ */ new Set(["table", "detail"]));
+          count++;
+        }
+        if (!count) return error("\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u884C\u540D\u79F0");
+        void commit(next);
+      },
+      "mod-cta"
+    );
+  }
+  function parseOptions(text) {
+    return text.split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+  }
+  let lastGroup = "", lastType = "short";
+  function edit(original, source) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+    const f = original != null ? original : source;
+    const t = template();
+    const rule = f ? clone((_a = t.rules[f.key]) != null ? _a : {}) : { group: lastGroup };
+    let dest = level;
+    let kind = f ? kindOf(f) : lastType;
+    if (kind === "toggle" && source) kind = "single";
+    const custom = !original || /^(custom_|extra_)/.test(original.key);
+    page((original ? "\u7F16\u8F91" : source ? "\u590D\u5236" : "\u6DFB\u52A0") + levels2[level]);
+    if (f) root.createEl("small", { text: "\u5168\u5E93\u5DF2\u586B\u5199 \xB7 " + usage(f) });
+    const name = input(root, "\u5168\u5E93\u5B57\u6BB5\u540D", f ? f.label + (source ? "\uFF08\u526F\u672C\uFF09" : "") : "", () => {
+    });
+    const kinds = custom ? types : "scope" in original || kind === "toggle" ? { [kind]: fieldKind(original) } : { short: "\u5355\u884C\u6587\u672C", long: "\u591A\u884C\u6587\u672C" };
+    const type = select(root, "\u586B\u5199\u65B9\u5F0F", kinds, kind, (v) => {
+      kind = v;
+      refresh();
+    });
+    type.disabled = Object.keys(kinds).length === 1;
+    const options2 = root.createEl("div");
+    const opts = input(
+      options2,
+      "\u9009\u9879\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+      (_c = (_b = f == null ? void 0 : f.options) == null ? void 0 : _b.join("\uFF0C")) != null ? _c : (f == null ? void 0 : f.format) === "toggle" ? "\u662F\uFF0C\u5426" : "",
+      () => drawOptions()
+    );
+    const more = root.createEl("details");
+    more.open = !!original;
+    more.createEl("summary", { text: "\u66F4\u591A\u8BBE\u7F6E" });
+    const basic = more.createEl("div");
+    const required = check(basic, "\u5FC5\u586B", !!rule.required, (v) => rule.required = v);
+    required.disabled = !!original && structural(original.key);
+    check(basic, "\u91CD\u590D\u503C\u63D0\u9192", !!rule.duplicate, (v) => rule.duplicate = v);
+    select(
+      basic,
+      "\u5206\u7EC4",
+      Object.fromEntries(["", ...t.groups].map((x) => [x, x || "\u672A\u5206\u7EC4"])),
+      (_d = rule.group) != null ? _d : "",
+      (v) => rule.group = v
+    );
+    input(basic, "\u8F93\u5165\u63D0\u793A", rule.hint, (v) => rule.hint = v);
+    input(basic, "\u586B\u5199\u8BF4\u660E", rule.help, (v) => rule.help = v);
+    const initial = input(basic, "\u9ED8\u8BA4\u503C", rule.initial, (v) => rule.initial = v);
+    const fill = check(basic, "\u540C\u65F6\u586B\u5145\u5DF2\u6709\u8BB0\u5F55\u7684\u7A7A\u767D\u503C", false, () => {
+    });
+    if (original && structural(original.key)) fill.disabled = true;
+    const copy = source ? check(basic, "\u540C\u65F6\u590D\u5236\u539F\u5B57\u6BB5\u5DF2\u6709\u6570\u636E", false, () => {
+    }) : void 0;
+    if (source)
+      select(basic, "\u590D\u5236\u5230", levels2, level, (v) => {
+        dest = v;
+        copy.checked = false;
+        copy.disabled = dest !== level;
+        refresh();
+      });
+    const every = !original ? check(basic, "\u5168\u90E8\u6A21\u677F\uFF08\u9ED8\u8BA4\u4EC5\u5F53\u524D\u6A21\u677F\uFF09", false, () => {
+    }) : void 0;
+    const shown = /* @__PURE__ */ new Set(["detail", "table"]);
+    const views2 = more.createEl("div");
+    const groups = [
+      ["\u4EA7\u54C1\u8BE6\u60C5", ["detail"]],
+      ["\u8868\u683C\u89C6\u56FE", ["table"]],
+      ["\u4EA7\u54C1\u5361\u7247", ["masonry", "grid", "list"]],
+      ["\u7B5B\u9009\u9762\u677F", ["filter"]]
+    ];
+    function drawViews() {
+      views2.empty();
+      if (original) return;
+      views2.createEl("h4", { text: "\u663E\u793A\u4F4D\u7F6E" });
+      for (const [title, keys] of groups) {
+        if (dest !== "product" && !["detail", "table"].includes(keys[0])) continue;
+        if (kind === "long" && keys[0] === "filter") continue;
+        check(
+          views2,
+          title,
+          shown.has(keys[0]),
+          (on) => keys.forEach((k) => on ? shown.add(k) : shown.delete(k))
+        );
+      }
+    }
+    const numeric2 = more.createEl("div");
+    for (const key of ["min", "max", "digits"])
+      input(
+        numeric2,
+        { min: "\u6700\u5C0F\u503C", max: "\u6700\u5927\u503C", digits: "\u5C0F\u6570\u4F4D\u6570" }[key],
+        key === "digits" ? (_e = rule.digits) != null ? _e : f == null ? void 0 : f.digits : rule[key],
+        (v) => rule[key] = v === "" ? void 0 : Number(v),
+        true
+      );
+    const prefix = input(numeric2, "\u663E\u793A\u524D\u7F00", f == null ? void 0 : f.prefix, () => {
+    });
+    const suffix = input(numeric2, "\u663E\u793A\u540E\u7F00", f == null ? void 0 : f.suffix, () => {
+    });
+    if (f && "kind" in f) input(numeric2, "\u56FA\u5B9A\u663E\u793A\u5355\u4F4D", rule.unit, (v) => rule.unit = v);
+    const conditions = clone((_f = f == null ? void 0 : f.conditions) != null ? _f : []);
+    const colors = numeric2.createEl("div");
+    function renderColors() {
+      colors.empty();
+      for (const c of conditions) {
+        const row = flex(colors);
+        select(row, "\u6761\u4EF6", { lt: "\u5C0F\u4E8E", eq: "\u7B49\u4E8E", gt: "\u5927\u4E8E" }, c.op, (v) => c.op = v);
+        input(row, "\u503C", c.value, (v) => c.value = Number(v), true);
+        const color2 = input(row, "\u989C\u8272", c.color, (v) => c.color = v);
+        color2.type = "color";
+        button(row, "\u79FB\u9664", () => {
+          conditions.splice(conditions.indexOf(c), 1);
+          renderColors();
+        });
+      }
+      button(colors, "\uFF0B \u6DFB\u52A0\u989C\u8272\u6761\u4EF6", () => {
+        conditions.push({ op: "lt", value: 0, color: "#e5484d" });
+        renderColors();
+      });
+    }
+    renderColors();
+    const date = select(
+      more,
+      "\u65E5\u671F\u683C\u5F0F",
+      { iso: "2026-12-18", cn: "2026\u5E7412\u670818\u65E5", slash: "2026/12/18" },
+      (_g = f == null ? void 0 : f.dateStyle) != null ? _g : "iso",
+      () => {
+      }
+    );
+    const link = input(more, "\u94FE\u63A5\u663E\u793A\u540D", f == null ? void 0 : f.linkLabel, () => {
+    });
+    const thumb = check(more, "\u7528\u4F5C\u89C4\u683C\u56FE\u7247", !!(f == null ? void 0 : f.thumbnail), () => {
+    });
+    const optSettings = more.createEl("details");
+    optSettings.createEl("summary", { text: "\u9009\u9879\u7BA1\u7406" });
+    const search = input(optSettings, "\u67E5\u627E\u9009\u9879", "", drawOptions);
+    const rows = optSettings.createEl("div");
+    const optionColors = Object.assign(/* @__PURE__ */ Object.create(null), (_h = f == null ? void 0 : f.optionColors) != null ? _h : {});
+    const inactive = new Set((_i = f == null ? void 0 : f.inactive) != null ? _i : []);
+    const rename = /* @__PURE__ */ new Map();
+    const originalCount = () => f ? usage(f) : "\u65E0\u5DF2\u6709\u8BB0\u5F55";
+    function drawOptions() {
+      var _a2;
+      rows.empty();
+      const values = parseOptions(opts.value);
+      for (const old of values) {
+        if (!old.includes(search.value.trim())) continue;
+        const row = flex(rows);
+        row.addClass("pl-fm-row");
+        const color2 = input(row, "\u989C\u8272", (_a2 = optionColors[old]) != null ? _a2 : "#007aff", (v) => optionColors[old] = v);
+        color2.type = "color";
+        const title = input(row, "\u540D\u79F0", old, () => {
+        });
+        title.onchange = () => {
+          var _a3, _b2, _c2;
+          const next = title.value.trim();
+          if (!next || next === old || values.includes(next) || /[,，、]/.test(next)) {
+            title.value = old;
+            return;
+          }
+          if (((_a3 = f == null ? void 0 : f.options) == null ? void 0 : _a3.includes(old)) && !confirm("\u4FDD\u5B58\u540E\u540C\u6B65\u66F4\u65B0\u300C" + old + "\u300D\u7684\u5DF2\u6709\u8BB0\u5F55\uFF0C\u7EE7\u7EED\uFF1F")) {
+            title.value = old;
+            return;
+          }
+          for (const origin of (_b2 = f == null ? void 0 : f.options) != null ? _b2 : [])
+            if (((_c2 = rename.get(origin)) != null ? _c2 : origin) === old) rename.set(origin, next);
+          if (optionColors[old]) {
+            optionColors[next] = optionColors[old];
+            delete optionColors[old];
+          }
+          if (inactive.delete(old)) inactive.add(next);
+          opts.value = values.map((v) => v === old ? next : v).join("\uFF0C");
+          drawOptions();
+        };
+        const replacements = values.filter((x) => x !== old && !inactive.has(x));
+        if (replacements.length) {
+          const replace = select(
+            row,
+            "\u79FB\u9664\u5E76\u66FF\u6362",
+            Object.fromEntries([["", "\u9009\u62E9\u66FF\u4EE3\u9879"], ...replacements.map((x) => [x, x])]),
+            "",
+            (target2) => {
+              var _a3, _b2;
+              if (!target2) return;
+              if (!confirm(
+                "\u5B57\u6BB5\u5DF2\u586B\u5199 \xB7 " + originalCount() + "\u3002\u5C06\u5DF2\u6709\u300C" + old + "\u300D\u66FF\u6362\u4E3A\u300C" + target2 + "\u300D\u5E76\u79FB\u9664\u539F\u9009\u9879\u3002\u786E\u8BA4\uFF1F"
+              )) {
+                replace.value = "";
+                return;
+              }
+              for (const origin of (_a3 = f == null ? void 0 : f.options) != null ? _a3 : [])
+                if (((_b2 = rename.get(origin)) != null ? _b2 : origin) === old) rename.set(origin, target2);
+              inactive.delete(old);
+              opts.value = values.filter((v) => v !== old).join("\uFF0C");
+              drawOptions();
+            }
+          );
+        }
+        button(row, inactive.has(old) ? "\u6062\u590D" : "\u505C\u7528", () => {
+          if (!inactive.delete(old)) inactive.add(old);
+          drawOptions();
+        });
+        reorder(row, values, old, (next) => {
+          opts.value = next.join("\uFF0C");
+          drawOptions();
+        });
+      }
+    }
+    function refresh() {
+      options2.hidden = optSettings.hidden = !["single", "multi"].includes(kind);
+      numeric2.hidden = !["number", "percent"].includes(kind);
+      link.parentElement.hidden = kind !== "url";
+      date.parentElement.hidden = kind !== "date";
+      thumb.parentElement.hidden = dest !== "sku" || !["image", "images"].includes(kind);
+      drawViews();
+      drawOptions();
+    }
+    refresh();
+    const foot = flex(root);
+    foot.addClass("pl-fm-foot");
+    button(foot, "\u53D6\u6D88", back);
+    if (original) {
+      if (!structural(original.key)) button(foot, "\u79FB\u9664", () => remove(original), "pl-btn-danger");
+      button(foot, "\u590D\u5236", () => edit(void 0, original));
+    }
+    const save = async (again = false) => {
+      var _a2, _b2, _c2, _d2;
+      try {
+        const next = clone(draft);
+        const base = makeField(dest, name.value, kind);
+        const field = original ? allFields(next).find((x) => x.key === original.key) : base;
+        field.label = name.value.trim();
+        if (!field.label) throw Error("\u8BF7\u8F93\u5165\u5B57\u6BB5\u540D\u79F0");
+        if (!original && allFields(next).some(
+          (x) => scope(x) === dest && x.label.toLowerCase() === field.label.toLowerCase() && x.removed
+        ))
+          throw Error("\u540D\u79F0\u5DF2\u505C\u7528\uFF0C\u8BF7\u5728\u7BA1\u7406\u4E2D\u6062\u590D");
+        if (original) {
+          if (custom) {
+            field.format = base.format;
+            if ("kind" in field && "kind" in base) field.kind = base.kind;
+          }
+          if (custom || !("kind" in field)) field.wide = kind === "long";
+        }
+        const key = field.key;
+        for (const k of [
+          "options",
+          "inactive",
+          "optionColors",
+          "conditions",
+          "digits",
+          "prefix",
+          "suffix",
+          "linkLabel",
+          "dateStyle",
+          "thumbnail"
+        ])
+          delete field[k];
+        if (!options2.hidden) {
+          const values = parseOptions(opts.value);
+          field.options = values;
+          field.inactive = values.filter((x) => inactive.has(x));
+          field.optionColors = Object.fromEntries(
+            values.filter((x) => Object.prototype.hasOwnProperty.call(optionColors, x)).map((x) => [x, optionColors[x]])
+          );
+          if (original == null ? void 0 : original.options) {
+            const removed = original.options.filter((x) => {
+              var _a3;
+              return !values.includes((_a3 = rename.get(x)) != null ? _a3 : x);
+            });
+            if (removed.length && !confirm(
+              "\u5B57\u6BB5\u5DF2\u586B\u5199 \xB7 " + originalCount() + "\u3002\u9009\u9879\u300C" + removed.join("\u3001") + "\u300D\u5DF2\u79FB\u9664\uFF0C\u4FDD\u7559\u5DF2\u6709\u503C\u5E76\u63D0\u793A\u6838\u5BF9\u3002\u7EE7\u7EED\uFF1F"
+            ))
+              return;
+            if (rename.size) {
+              if ([...rename.values()].some((v) => !values.includes(v))) throw Error("\u8BF7\u4FDD\u7559\u65B0\u9009\u9879\u540D\u79F0");
+              ((_a2 = next.changes) != null ? _a2 : next.changes = []).push({ key, rename: Object.fromEntries(rename) });
+              if (rule.initial)
+                rule.initial = rule.initial.split("\u3001").map((x) => {
+                  var _a3;
+                  return (_a3 = rename.get(x)) != null ? _a3 : x;
+                }).join("\u3001");
+            }
+          }
+        }
+        if (!numeric2.hidden) {
+          if (rule.digits != null) field.digits = rule.digits;
+          if (prefix.value) field.prefix = prefix.value;
+          if (suffix.value) field.suffix = suffix.value;
+          if (conditions.length) field.conditions = conditions;
+        } else {
+          delete rule.min;
+          delete rule.max;
+          delete rule.digits;
+          delete rule.unit;
+        }
+        if (kind === "url" && link.value) field.linkLabel = link.value;
+        if (kind === "date") field.dateStyle = date.value;
+        if (!thumb.parentElement.hidden && thumb.checked) {
+          for (const x of next.skuFields) delete x.thumbnail;
+          field.thumbnail = true;
+        }
+        if ((copy == null ? void 0 : copy.checked) && source) ((_b2 = next.changes) != null ? _b2 : next.changes = []).push({ key, copyFrom: source.key });
+        if (fill.checked) {
+          if (!initial.value.trim()) throw Error("\u8BF7\u5148\u586B\u5199\u9ED8\u8BA4\u503C");
+          if (!confirm("\u53EA\u586B\u5145\u7A7A\u767D\u9879\uFF0C\u4FDD\u7559\u5DF2\u6709\u5185\u5BB9\u3002\u7EE7\u7EED\uFF1F")) return;
+          ((_c2 = next.changes) != null ? _c2 : next.changes = []).push({ key, fill: initial.value });
+        }
+        if (original) next.config.templates.find((x) => x.id === id).rules[key] = rule;
+        else insert(next, id, field, rule, !!(every == null ? void 0 : every.checked), shown);
+        if (again) {
+          if (await finish(next, true)) {
+            lastGroup = (_d2 = rule.group) != null ? _d2 : "";
+            lastType = kind;
+            edit();
+          }
+        } else await commit(next);
+      } catch (e) {
+        error(e);
+      }
+    };
+    if (!original) button(foot, "\u6DFB\u52A0\u5E76\u7EE7\u7EED", () => void save(true));
+    button(foot, listMode ? "\u5E94\u7528\u5230\u8349\u7A3F" : done, () => void save(), "mod-cta");
+    name.focus();
+  }
+  modal.open();
+  if (action2 === "manage") list();
+  else if (action2 === "batch") batch();
+  else if (action2 === "add") edit();
+  else {
+    const [mode2, target2] = action2.split(":");
+    const f = lookup(target2 != null ? target2 : mode2);
+    if (!f || scope(f) !== level) {
+      modal.close();
+      new import_obsidian3.Notice("\u5B57\u6BB5\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u5237\u65B0");
+      return;
+    }
+    if (mode2 === "copy") edit(void 0, f);
+    else if (mode2 === "remove") remove(f);
+    else edit(f);
+  }
+}
+
 // src/ui/export-settings.ts
-var import_obsidian3 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 function options(root, t, products, update, custom = false) {
   const bar = flex(root);
   for (const [name, flag] of [
@@ -1972,7 +2982,7 @@ function exportSettings(root, s, products) {
       });
     const fav = cfg.favorites.includes(current);
     button(bar, fav ? "\u53D6\u6D88\u6536\u85CF" : "\u6536\u85CF\u6A21\u677F", () => {
-      if (!fav && cfg.favorites.length >= 3) return void new import_obsidian3.Notice("\u6700\u591A\u6536\u85CF\u4E09\u4E2A\u6A21\u677F");
+      if (!fav && cfg.favorites.length >= 3) return void new import_obsidian4.Notice("\u6700\u591A\u6536\u85CF\u4E09\u4E2A\u6A21\u677F");
       cfg.favorites = fav ? cfg.favorites.filter((id) => id !== current) : [...cfg.favorites, current];
       draw();
     });
@@ -2000,133 +3010,21 @@ function exportSettings(root, s, products) {
 }
 
 // src/ui/settings.ts
-var import_obsidian7 = require("obsidian");
-
-// src/domain/filter.ts
-var ATTRIBUTE_FILTER_KEYS = ["status", "priority", "category", "brand", "form", "audience"];
-function filterFields(fields) {
-  return fields.filter(
-    (f) => !f.removed && (isCustom(f.key) ? !f.wide : ATTRIBUTE_FILTER_KEYS.some((k) => k === f.key))
-  );
-}
-function emptyFilter() {
-  return { status: "", priority: "", category: "", brand: "", form: "", audience: "", skuQuery: "" };
-}
-function compareKey(v) {
-  if (typeof v !== "string") return "";
-  return v.trim().toLowerCase();
-}
-function isFilterActive(f) {
-  var _a;
-  return !!((_a = f.conditions) == null ? void 0 : _a.length) || !!f.incomplete || Object.values(f).some((v) => compareKey(v) !== "");
-}
-function collectFilterOptions(products, key) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  const add = (raw) => {
-    if (typeof raw !== "string") return;
-    const display = raw.trim();
-    if (!display) return;
-    const k = compareKey(display);
-    if (seen.has(k)) return;
-    seen.add(k);
-    out.push(display);
-  };
-  products.forEach((p) => add(p[key]));
-  return out;
-}
-function currentFilters(products, fields, previous) {
-  const filter = emptyFilter();
-  filter.skuQuery = previous.skuQuery;
-  if (previous.conditions) filter.conditions = previous.conditions;
-  if (previous.incomplete) filter.incomplete = true;
-  const groups = filterFields(fields).map((field) => {
-    var _a;
-    const options2 = collectFilterOptions(products, field.key);
-    const active = compareKey(previous[field.key]);
-    if (active) filter[field.key] = (_a = options2.find((v) => compareKey(v) === active)) != null ? _a : "";
-    return { ...field, options: options2 };
-  });
-  return { filter, groups };
-}
-function productMatchesAttributes(product, filter, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
-  var _a;
-  for (const { key, removed } of fields) {
-    if (removed || !(key in filter)) continue;
-    const wanted = compareKey(filter[key]);
-    if (!wanted) continue;
-    const actual = compareKey(product[key]);
-    if (actual !== wanted) return false;
-  }
-  if (((_a = filter.conditions) == null ? void 0 : _a.length) && !matchesConditions(product, filter.conditions, skuFields)) return false;
-  if (filter.incomplete && !missingFields(product, fields, skuFields).length) return false;
-  if (filter.skuQuery) {
-    const q = compareKey(filter.skuQuery);
-    if (!q) return true;
-    if (!skuSearch(product, skuFields).includes(q)) return false;
-  }
-  return true;
-}
-function skuSearch(product, fields) {
-  const searchable = fields.filter((f) => !f.removed && (f.kind === "text" || f.key.startsWith("extra_")));
-  return product.skus.flatMap(
-    (s) => searchable.flatMap((f) => f.scope === "sku" ? [fieldValue(s, f)] : s.rows.map((r) => fieldValue(r, f)))
-  ).join(" ").toLowerCase();
-}
-function productMatchesText(product, query, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
-  const q = compareKey(query);
-  if (!q) return true;
-  const skuText = skuSearch(product, skuFields);
-  const attrs = fields.filter((f) => !f.removed && (f.key === "brand" || f.key === "category" || isCustom(f.key)));
-  const hay = [product.name, product.description, ...attrs.map((f) => product[f.key]), skuText].join(" ").toLowerCase();
-  return hay.includes(q);
-}
-function filterProducts(products, filter, query = "", fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS) {
-  return products.filter(
-    (p) => productMatchesText(p, query, fields, skuFields) && productMatchesAttributes(p, filter, fields, skuFields)
-  );
-}
-function matchesConditions(p, conditions, fields = SKU_FIELDS) {
-  const tests = conditions.map((c) => ({ c, f: fields.find((f) => f.key === c.key) }));
-  const match = (v, c) => {
-    const text = String(v != null ? v : "").trim().toLowerCase(), wanted = compareKey(c.value);
-    if (c.op === "\u672A\u586B\u5199") return !text;
-    if (c.op === "\u5DF2\u586B\u5199") return !!text;
-    if (!wanted) return true;
-    if (c.op === "\u5305\u542B") return text.includes(wanted);
-    if (c.op === "\u4E0D\u5305\u542B") return !text.includes(wanted);
-    if (typeof v !== "number") return text === wanted;
-    return c.op === "\u5927\u4E8E" ? v > Number(wanted) : c.op === "\u5C0F\u4E8E" ? v < Number(wanted) : c.op === "\u533A\u95F4" ? v >= Number(wanted) && (!c.end || v <= Number(c.end)) : v === Number(wanted);
-  };
-  if (!tests.every(({ f, c }) => f || match(Reflect.get(p, c.key), c))) return false;
-  const sku = tests.filter((t) => {
-    var _a;
-    return ((_a = t.f) == null ? void 0 : _a.scope) === "sku";
-  }), row = tests.filter((t) => {
-    var _a;
-    return ((_a = t.f) == null ? void 0 : _a.scope) === "row";
-  });
-  if (!sku.length && !row.length) return true;
-  return (p.skus.length ? p.skus : [void 0]).some(
-    (s) => sku.every(({ f, c }) => match(s ? entryValue(s, f) : null, c)) && (!row.length || ((s == null ? void 0 : s.rows.length) ? s.rows : [void 0]).some(
-      (r) => row.every(({ f, c }) => match(r ? entryValue(r, f) : null, c))
-    ))
-  );
-}
+var import_obsidian9 = require("obsidian");
 
 // src/ui/card.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 
 // src/ui/media.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 function resolveSrc(app, src) {
   if (!src || typeof src !== "string") return "";
   const s = src.trim();
   if (!s) return "";
   if (/^(https?:\/\/|data:|blob:|file:\/\/|app:\/\/)/i.test(s)) return s;
   try {
-    const file = app.vault.getAbstractFileByPath((0, import_obsidian4.normalizePath)(s));
-    if (file instanceof import_obsidian4.TFile) return app.vault.adapter.getResourcePath(file.path);
+    const file = app.vault.getAbstractFileByPath((0, import_obsidian5.normalizePath)(s));
+    if (file instanceof import_obsidian5.TFile) return app.vault.adapter.getResourcePath(file.path);
   } catch (e) {
   }
   return s;
@@ -2148,7 +3046,7 @@ function getUploadFolder(app) {
   return cfg || "attachments";
 }
 async function ensureVaultFolder(app, folder) {
-  const path = (0, import_obsidian4.normalizePath)(folder);
+  const path = (0, import_obsidian5.normalizePath)(folder);
   if (app.vault.getAbstractFileByPath(path)) return path;
   try {
     const exists = await app.vault.adapter.exists(path);
@@ -2165,11 +3063,11 @@ async function saveLocalFileToVault(app, file, folder) {
   const dot = original.lastIndexOf(".");
   const rawBase = (dot > 0 ? original.slice(0, dot) : original).slice(0, 80) || "file";
   const ext = dot > 0 ? original.slice(dot).toLowerCase() : "";
-  let path = (0, import_obsidian4.normalizePath)(`${dir}/${rawBase}${ext}`);
+  let path = (0, import_obsidian5.normalizePath)(`${dir}/${rawBase}${ext}`);
   let attempt = 0;
   while (app.vault.getAbstractFileByPath(path) || await app.vault.adapter.exists(path).catch(() => false)) {
     const suffix = uid().slice(-5);
-    path = (0, import_obsidian4.normalizePath)(`${dir}/${rawBase}-${suffix}${ext}`);
+    path = (0, import_obsidian5.normalizePath)(`${dir}/${rawBase}-${suffix}${ext}`);
     if (++attempt > 20) throw new Error("\u65E0\u6CD5\u751F\u6210\u552F\u4E00\u6587\u4EF6\u540D");
   }
   const data = await file.arrayBuffer();
@@ -2180,7 +3078,7 @@ function createVaultAttachmentFs(app) {
   return {
     saveFile: async (file, folder) => saveLocalFileToVault(app, file, folder),
     removeFile: async (path) => {
-      const normalized = (0, import_obsidian4.normalizePath)(path);
+      const normalized = (0, import_obsidian5.normalizePath)(path);
       const file = app.vault.getAbstractFileByPath(normalized);
       if (file) {
         await app.vault.delete(file);
@@ -2202,7 +3100,7 @@ function isSupportedVideoFile(file) {
   const ext = ((_a = (file.name || "").split(".").pop()) == null ? void 0 : _a.toLowerCase()) || "";
   return VIDEO_EXT.includes(ext) || /^video\//i.test(file.type || "");
 }
-var MediaPickerModal = class extends import_obsidian4.FuzzySuggestModal {
+var MediaPickerModal = class extends import_obsidian5.FuzzySuggestModal {
   constructor(app, extensions, onPick) {
     super(app);
     this.extensions = extensions.map((e) => e.toLowerCase());
@@ -2221,6 +3119,7 @@ var MediaPickerModal = class extends import_obsidian4.FuzzySuggestModal {
 };
 
 // src/ui/card-price.ts
+var import_obsidian6 = require("obsidian");
 function pan(el) {
   let last = 0, start = 0, moved = false;
   el.onpointerdown = (e) => {
@@ -2374,13 +3273,13 @@ function renderPrices(root, c) {
       if (summaryOnly) return;
     }
     const count = (_a2 = l.skuLimit) != null ? _a2 : 3;
-    const visible = count ? entries.slice(0, count) : entries;
+    const visible2 = count ? entries.slice(0, count) : entries;
     const box = footer.createEl("div", { cls: matrix2 ? "pl-matrix-wrap" : "pl-rate-list" });
     if (matrix2) pan(box);
     const dimension = (_b2 = fields.find((f) => !f.removed && f.key === prefs.dimension)) == null ? void 0 : _b2.key;
     const axis = matrix2 && dimension ? tierAxis(p.skus, dimension) : void 0;
     function draw(expanded = false) {
-      var _a3, _b3, _c2, _d2, _e2;
+      var _a3, _b3, _c2, _d2, _e2, _f2, _g2, _h2;
       box.empty();
       const cols = matrix2 ? look.maxQty && !expanded ? qs.slice(0, look.maxQty) : qs : [q];
       const bands = (_a3 = axis == null ? void 0 : axis.filter((x) => cols.includes(x.q))) != null ? _a3 : cols.map((q2) => ({ q: q2, suffix: "", indices: void 0 }));
@@ -2390,7 +3289,7 @@ function renderPrices(root, c) {
         for (const label of ["\u89C4\u683C", ...bands.map((x) => x.q + " \u4EF6" + x.suffix)])
           grid.createEl("span", { cls: "pl-col-title", text: label });
       }
-      for (const { s, n, g, rows } of visible) {
+      for (const { s, n, g, rows } of visible2) {
         const line3 = matrix2 ? grid : grid.createEl("div", { cls: "pl-rate-line" });
         const name = s.spec || "SKU " + (n + 1);
         const spec = action(
@@ -2405,6 +3304,16 @@ function renderPrices(root, c) {
           ),
           "pl-spec-name"
         );
+        const photo = fields.find((f) => f.scope === "sku" && f.thumbnail);
+        if (photo) {
+          const path = String((_b3 = Reflect.get(s, photo.key)) != null ? _b3 : "").split("\n")[0];
+          const file = path && ((_d2 = (_c2 = app.vault).getAbstractFileByPath) == null ? void 0 : _d2.call(_c2, path));
+          if (file instanceof import_obsidian6.TFile && IMAGE_EXT.includes(file.extension.toLowerCase()))
+            spec.createEl("img", {
+              cls: "pl-spec-photo",
+              attr: { alt: name, src: app.vault.adapter.getResourcePath(file.path), loading: "lazy" }
+            });
+        }
         tint(spec.createEl("strong", { text: name }), prefs, "spec");
         const codes = [
           l.code !== false && fields.some((f) => f.key === "code") && s.code,
@@ -2414,7 +3323,7 @@ function renderPrices(root, c) {
           tint(spec.createEl("small", { text: codes.join(" \xB7 ") }), prefs, "code", "var(--text-muted)");
         for (const band of bands) {
           const num = band.q;
-          const indices = (_d2 = (_c2 = (_b3 = band.indices) == null ? void 0 : _b3.call(band, s)) != null ? _c2 : g.get(num)) != null ? _d2 : [];
+          const indices = (_g2 = (_f2 = (_e2 = band.indices) == null ? void 0 : _e2.call(band, s)) != null ? _f2 : g.get(num)) != null ? _g2 : [];
           const cell2 = line3.createEl("div", { cls: "pl-rate-cell" });
           if (!indices.length) {
             cell2.createEl("span", { text: "\u2014", attr: { title: "\u65E0\u5BF9\u5E94\u6863\u4F4D" } });
@@ -2440,7 +3349,7 @@ function renderPrices(root, c) {
               return ((_a4 = s.rows[i].AF) != null ? _a4 : 0) > 0;
             });
             const warning = f.key === "tmallPrice" ? warnings.join("") : "";
-            const tone = loss ? "loss" : warning.includes("\u5F85\u5B9A\u4EF7") ? "missing" : warning.includes("\u4F4E\u4E8E") ? "low" : positive && ((_e2 = prefs.styles) == null ? void 0 : _e2.positive) ? "positive" : f.key;
+            const tone = loss ? "loss" : warning.includes("\u5F85\u5B9A\u4EF7") ? "missing" : warning.includes("\u4F4E\u4E8E") ? "low" : positive && ((_h2 = prefs.styles) == null ? void 0 : _h2.positive) ? "positive" : f.key;
             tint(
               b,
               prefs,
@@ -2481,7 +3390,7 @@ function renderPrices(root, c) {
       if (cols.length < qs.length && matrix2) action(box, "\u5C55\u5F00\u5168\u90E8\u4EF6\u6570", () => draw(true), "pl-rate-count");
     }
     draw();
-    if (visible.length < entries.length)
+    if (visible2.length < entries.length)
       action(
         footer,
         "\u67E5\u770B\u5168\u90E8 " + entries.length + " \u4E2A SKU \u203A",
@@ -2501,7 +3410,7 @@ function renderPrices(root, c) {
 }
 
 // src/ui/gallery.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 function gestures(el, slide, move) {
   let x = 0, y = 0, start = 0, top = 0, drag = false;
   el.onpointerdown = (e) => {
@@ -2538,7 +3447,7 @@ function gestures(el, slide, move) {
 }
 function galleryModal(app, name, items, idx, change) {
   var _a;
-  const m = new import_obsidian5.Modal(app);
+  const m = new import_obsidian7.Modal(app);
   m.modalEl.addClass("pl-gallery-dialog");
   const el = m.contentEl;
   const frame = el.createEl("div", { cls: "pl-photo-frame" });
@@ -2617,7 +3526,7 @@ function limitItems(parent, items, max = 0) {
   toggle2(false);
 }
 function renderCard(root, app, product, settings, mode2, handlers) {
-  var _a, _b, _c, _d, _e, _f;
+  var _a, _b, _c, _d, _e, _f, _g;
   const t = templateFor(settings.config, product), base = (_a = settings.config.layouts[mode2]) != null ? _a : {}, active = handlers == null ? void 0 : handlers.active, l = active ? { ...base, density: (_b = active.density) != null ? _b : base.density, image: (_c = active.image) != null ? _c : base.image } : base;
   const fields = selected(settings.fields, t, l);
   const sku = selected(settings.skuFields, t);
@@ -2700,7 +3609,7 @@ function renderCard(root, app, product, settings, mode2, handlers) {
     show();
   } else {
     const ph = media.createEl("div", { cls: "pl-card-ph", attr: { title: "\u6682\u65E0\u56FE\u7247" } });
-    (0, import_obsidian6.setIcon)(ph.createEl("span"), "package");
+    (0, import_obsidian8.setIcon)(ph.createEl("span"), "package");
   }
   const skuCount = product.skus.length;
   const rowCount = product.skus.reduce((n, s) => n + s.rows.length, 0);
@@ -2732,22 +3641,24 @@ function renderCard(root, app, product, settings, mode2, handlers) {
       cls: danger ? "pl-tools-btn pl-tools-del" : "pl-tools-btn",
       attr: { title: title != null ? title : label + "\u4EA7\u54C1", "aria-label": label + "\u300C" + name + "\u300D" }
     });
-    (0, import_obsidian6.setIcon)(button2.createEl("span"), icon);
+    (0, import_obsidian8.setIcon)(button2.createEl("span"), icon);
     button2.onclick = (event) => {
       event.stopPropagation();
       run();
     };
   }
   const meta = body.createEl("div", { cls: "pl-card-meta" });
-  for (const { key, label } of l.tags === false ? [] : l.hidden ? fields : filterFields(fields)) {
+  for (const field of l.tags === false ? [] : l.hidden ? fields : filterFields(fields)) {
+    const { key, label } = field;
     const value2 = product[key];
     if (value2) {
       const active2 = handlers == null ? void 0 : handlers.filterable.has(key);
       const chip = meta.createEl(active2 ? "button" : "span", {
         cls: "pl-meta-chip" + (key === "status" ? " is-status" : ""),
-        text: isCustom(key) ? label + " \xB7 " + value2 : value2,
+        text: isCustom(key) ? label + " \xB7 " + formatted(field, value2) : value2,
         attr: { title: active2 ? "\u7B5B\u9009 \xB7 " + label : label }
       });
+      if (field.conditions || field.optionColors) chip.style.color = (_g = fieldColor(field, value2)) != null ? _g : "";
       if (active2)
         chip.onclick = (e) => {
           e.stopPropagation();
@@ -2773,7 +3684,7 @@ function renderCard(root, app, product, settings, mode2, handlers) {
   card.addEventListener("click", () => handlers == null ? void 0 : handlers.detail(product));
   card.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    const menu = new import_obsidian6.Menu();
+    const menu = new import_obsidian8.Menu();
     menu.addItem(
       (item) => item.setTitle("\u67E5\u770B\u8BE6\u60C5").setIcon("info").onClick(() => handlers == null ? void 0 : handlers.detail(product))
     );
@@ -2795,13 +3706,12 @@ function renderCard(root, app, product, settings, mode2, handlers) {
 
 // src/ui/settings.ts
 var scopes = { product: "\u4EA7\u54C1\u5C5E\u6027", sku: "\u89C4\u683C\u8D44\u6599", row: "\u4EF7\u683C\u6863" };
-var kinds = { text: "\u6587\u672C", number: "\u6570\u5B57", count: "\u6B63\u6574\u6570", rate: "\u767E\u5206\u6BD4", percent: "\u767E\u5206\u6BD4", discount: "\u6298" };
 function toggle(layout, key, show) {
   var _a;
   layout.hidden = ((_a = layout.hidden) != null ? _a : []).filter((k) => k !== key);
   if (!show) layout.hidden.push(key);
 }
-var ProductSettings = class extends import_obsidian7.PluginSettingTab {
+var ProductSettings = class extends import_obsidian9.PluginSettingTab {
   constructor(library) {
     super(library.app, library);
     this.library = library;
@@ -2854,7 +3764,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
     try {
       const valid = validateSetup(this.draft);
       if (JSON.stringify(valid) === this.original) {
-        new import_obsidian7.Notice("\u8BBE\u7F6E\u6CA1\u6709\u53D8\u5316");
+        new import_obsidian9.Notice("\u8BBE\u7F6E\u6CA1\u6709\u53D8\u5316");
         return;
       }
       const previous = setup(this.repo.data);
@@ -2866,7 +3776,10 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           var _a;
           return formatError(((_a = p[f.key]) != null ? _a : "").trim(), f);
         }).length;
-        if (n && !confirm("\u300C" + f.label + "\u300D\u6709 " + n + " \u4EF6\u4EA7\u54C1\u7684\u539F\u503C\u4E0D\u7B26\u5408\u65B0\u683C\u5F0F\uFF0C\u5C06\u4FDD\u7559\u539F\u503C\u3002\u4FDD\u5B58\u540E\u53EF\u901A\u8FC7\u5168\u5E93\u89C4\u5219\u6838\u5BF9\u5B9A\u4F4D\u3002\u7EE7\u7EED\uFF1F")) return;
+        if (n && !confirm(
+          "\u300C" + f.label + "\u300D\u6709 " + n + " \u4EF6\u4EA7\u54C1\u7684\u539F\u503C\u4E0D\u7B26\u5408\u65B0\u683C\u5F0F\uFF0C\u5C06\u4FDD\u7559\u539F\u503C\u3002\u4FDD\u5B58\u540E\u53EF\u901A\u8FC7\u5168\u5E93\u89C4\u5219\u6838\u5BF9\u5B9A\u4F4D\u3002\u7EE7\u7EED\uFF1F"
+        ))
+          return;
       }
       const changes = convertValues(this.repo.data.products, previous, valid);
       if (changes && !confirm("\u5C06\u8F6C\u6362 " + changes + " \u4E2A\u5B57\u6BB5\u503C\uFF0C\u4FDD\u5B58\u524D\u4F1A\u81EA\u52A8\u5907\u4EFD\u3002\u7EE7\u7EED\uFF1F")) return;
@@ -2875,9 +3788,9 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
       if (!await this.repo.saveSetup(clone(valid), this.original)) throw this.repo.lastError;
       this.reset();
       this.draw();
-      new import_obsidian7.Notice("\u8BBE\u7F6E\u5DF2\u4FDD\u5B58\uFF0C\u5DF2\u540C\u6B65\u4EA7\u54C1\u5E93");
+      new import_obsidian9.Notice("\u8BBE\u7F6E\u5DF2\u4FDD\u5B58\uFF0C\u5DF2\u540C\u6B65\u4EA7\u54C1\u5E93");
     } catch (e) {
-      new import_obsidian7.Notice(String(e));
+      new import_obsidian9.Notice(String(e));
     } finally {
       this.saving = false;
       this.containerEl.inert = false;
@@ -3036,7 +3949,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
     }
   }
   modal(title) {
-    const m = new import_obsidian7.Modal(this.app);
+    const m = new import_obsidian9.Modal(this.app);
     m.titleEl.setText(title);
     m.contentEl.addClass("pl-field-form");
     return m;
@@ -3052,7 +3965,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
         m.close();
         this.draw();
       } catch (e) {
-        new import_obsidian7.Notice(String(e));
+        new import_obsidian9.Notice(String(e));
       }
     };
     button(m.contentEl, "\u786E\u5B9A", submit, "mod-cta");
@@ -3068,6 +3981,8 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
     const fields = this.fields.filter((f) => scope(f) === k);
     const tools = flex(el);
     button(tools, "\uFF0B \u6DFB\u52A0\u5B57\u6BB5", () => this.edit(k), "mod-cta");
+    button(tools, "\u7BA1\u7406\u5B57\u6BB5", () => this.edit(k, "manage"));
+    button(tools, "\u6279\u91CF\u6DFB\u52A0", () => this.edit(k, "batch"));
     button(
       tools,
       "\uFF0B \u6DFB\u52A0\u5206\u7EC4",
@@ -3131,7 +4046,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           }
         );
         b.disabled = structural(f.key);
-        row.createEl("small", { text: "kind" in f ? kinds[f.kind] : f.format ? productFormats[f.format] : f.wide ? "\u591A\u884C" : "\u5355\u884C" });
+        row.createEl("small", { text: fieldKind(f) });
         reorder(
           row,
           items.map((f2) => f2.key),
@@ -3142,7 +4057,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
             this.draw();
           }
         );
-        button(row, "\u7F16\u8F91", () => this.edit(k, f));
+        button(row, "\u7F16\u8F91", () => this.edit(k, f.key));
       }
     }
     const inactive = fields.filter((f) => f.removed);
@@ -3155,126 +4070,21 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
         });
     }
   }
-  edit(k, f) {
-    var _a, _b, _c, _d, _e;
-    const m = this.modal((f ? "\u7F16\u8F91" : "\u6DFB\u52A0") + scopes[k]), el = m.contentEl;
-    const t = this.t;
-    const r = clone(f ? (_a = t.rules[f.key]) != null ? _a : {} : {});
-    let label = (_b = f == null ? void 0 : f.label) != null ? _b : "", kind = f ? "kind" in f ? f.kind : (_c = f.format) != null ? _c : f.wide ? "long" : "short" : k === "product" ? "short" : k === "sku" ? "text" : "number";
-    const usage = (field) => {
-      const n = fieldUsage(this.repo.data.products, field);
-      return n.products + " \u4EF6\u4EA7\u54C1" + (k === "product" ? "" : " \xB7 " + n.skus + " \u4E2A SKU") + (k === "row" ? " \xB7 " + n.rows + " \u4E2A\u4EF7\u683C\u6863" : "");
-    };
-    if (f) el.createEl("small", { text: "\u5168\u5E93\u5DF2\u586B\u5199 \xB7 " + usage(f) });
-    input(el, "\u5168\u5E93\u5B57\u6BB5\u540D", label, (v) => label = v);
-    const choice = select(
-      el,
-      "\u586B\u5199\u65B9\u5F0F",
-      k === "product" ? { short: "\u5355\u884C\u6587\u672C", long: "\u591A\u884C\u6587\u672C", ...!f || isCustom(f.key) ? productFormats : {} } : f && "kind" in f && !f.key.startsWith("extra_") ? { [kind]: kinds[f.kind] } : { text: "\u6587\u672C", number: "\u6570\u5B57" },
-      kind,
-      (v) => {
-        kind = v;
-        numeric2.hidden = k === "product" ? v !== "number" : v === "text";
-        options2.hidden = !["single", "multi"].includes(v);
-      }
-    );
-    const options2 = el.createEl("div");
-    options2.hidden = !["single", "multi"].includes(kind);
-    const items = input(options2, "\u9009\u9879\uFF08\u9017\u53F7\u5206\u9694\uFF09", f && "options" in f ? (_d = f.options) == null ? void 0 : _d.join("\uFF0C") : "", () => {
-    });
-    choice.disabled = !!f && k !== "product" && !f.key.startsWith("extra_");
-    const box = group(el, "\u6A21\u677F \xB7 " + t.name);
-    select(
-      box,
-      "\u5206\u7EC4",
-      Object.fromEntries(["", ...t.groups].map((n) => [n, n || "\u672A\u5206\u7EC4"])),
-      (_e = r.group) != null ? _e : "",
-      (v) => r.group = v
-    );
-    input(box, "\u9ED8\u8BA4\u503C", r.initial, (v) => r.initial = v);
-    input(box, "\u8F93\u5165\u63D0\u793A", r.hint, (v) => r.hint = v);
-    input(box, "\u586B\u5199\u8BF4\u660E", r.help, (v) => r.help = v);
-    check(box, "\u5FC5\u586B", !!r.required, (v) => r.required = v);
-    check(box, "\u91CD\u590D\u503C\u63D0\u9192", !!r.duplicate, (v) => r.duplicate = v);
-    const numeric2 = el.createEl("div");
-    numeric2.hidden = k === "product" ? kind !== "number" : kind === "text";
-    for (const key of ["min", "max", "digits"])
-      if (k !== "product" || key !== "digits") input(
-        numeric2,
-        { min: "\u6700\u5C0F\u503C", max: "\u6700\u5927\u503C", digits: "\u5C0F\u6570\u4F4D\u6570" }[key],
-        r[key],
-        (v) => r[key] = v === "" ? void 0 : Number(v),
-        true
-      );
-    if (k !== "product" && (!f || kind === "number" || f.key.startsWith("extra_")))
-      input(numeric2, "\u56FA\u5B9A\u663E\u793A\u5355\u4F4D", r.unit, (v) => r.unit = v);
-    const bar = flex(el);
-    if (f && !structural(f.key))
-      button(
-        bar,
-        "\u5168\u5E93\u505C\u7528",
-        () => {
-          const refs = dependencies(this.draft, f.key);
-          if (!confirm(
-            (refs.length ? "\u6D89\u53CA\u4EE5\u4E0B\u914D\u7F6E\n" + refs.join("\n") + "\n\n" : "") + "\u5DF2\u6709 " + usage(f) + " \u586B\u5199\u300C" + f.label + "\u300D\u3002\u6240\u6709\u6A21\u677F\u90FD\u5C06\u9690\u85CF\uFF0C\u4FDD\u7559\u6570\u636E\uFF0C\u7EE7\u7EED\uFF1F"
-          ))
-            return;
-          f.removed = true;
-          m.close();
-          this.draw();
-        },
-        "pl-btn-danger"
-      );
-    button(bar, "\u53D6\u6D88", () => m.close());
-    button(
-      bar,
-      "\u5E94\u7528\u5230\u8349\u7A3F",
-      () => {
-        var _a2, _b2, _c2, _d2;
-        try {
-          const next = clone(this.draft), key = (_a2 = f == null ? void 0 : f.key) != null ? _a2 : (k === "product" ? "custom_" : "extra_") + uid();
-          const field = allFields(next).find((x) => x.key === key);
-          if (field) {
-            field.label = label;
-            if (!("scope" in field)) field.wide = kind === "long";
-            else if (key.startsWith("extra_")) field.kind = kind === "number" ? "number" : "text";
-          } else if (k === "product")
-            next.fields.push({ key, label, wide: kind === "long" });
-          else next.skuFields.push({ key, label, kind: kind === "text" ? "text" : "number", scope: k });
-          if (k === "product") {
-            const attr = next.fields.find((x) => x.key === key);
-            delete attr.options;
-            delete attr.format;
-            if (Object.prototype.hasOwnProperty.call(productFormats, kind)) attr.format = kind;
-            if (!options2.hidden) attr.options = items.value.split(/[,，、]/).map((x) => x.trim());
-          }
-          if (numeric2.hidden) {
-            delete r.min;
-            delete r.max;
-            delete r.digits;
-            delete r.unit;
-          }
-          next.config.templates.find((x) => x.id === t.id).rules[key] = r;
-          if (f && "kind" in f && kind !== f.kind) {
-            for (const l of Object.values(next.config.layouts)) {
-              if (l.source === key) delete l.source;
-              if (((_b2 = l.appearance) == null ? void 0 : _b2.description) === key) delete l.appearance.description;
-            }
-            if (((_c2 = next.config.pricing) == null ? void 0 : _c2.external) === key) delete next.config.pricing.external;
-            convertValues(this.repo.data.products, setup(this.repo.data), next);
-          }
-          this.draft = validateSetup(next);
-          m.close();
-          this.draw();
-        } catch (e) {
-          let msg = (_d2 = el.querySelector("pre")) != null ? _d2 : el.createEl("pre", { cls: "pl-alert" });
-          msg.setText(String(e));
-          msg.scrollIntoView({ block: "nearest" });
-        }
+  edit(level, action2 = "add") {
+    manageFields(
+      this.app,
+      this.draft,
+      this.t.id,
+      level,
+      this.repo.data.products,
+      async (next) => {
+        this.draft = next;
+        this.draw();
+        return true;
       },
-      "mod-cta"
+      action2,
+      true
     );
-    m.open();
   }
   templates(el) {
     const t = this.t, box = group(el, "\u6A21\u677F\u4E0E\u54C1\u7C7B");
@@ -3340,7 +4150,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
       } catch (e) {
-        new import_obsidian7.Notice(String(e));
+        new import_obsidian9.Notice(String(e));
       }
     });
     button(files, "\u5BFC\u5165\u8BBE\u7F6E JSON", () => {
@@ -3364,7 +4174,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           this.current = "base";
           this.draw();
         } catch (e) {
-          new import_obsidian7.Notice(String(e));
+          new import_obsidian9.Notice(String(e));
         }
       };
       file.click();
@@ -3571,7 +4381,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           this.draw();
         });
         const swatches = flex(box);
-        for (const color of [
+        for (const color2 of [
           "#007aff",
           "#5856d6",
           "#af52de",
@@ -3582,10 +4392,10 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
           "#202124",
           "#ffffff"
         ]) {
-          const b = button(swatches, "", () => set(color), "pl-swatch");
-          b.style.background = color;
-          b.title = color;
-          b.setAttribute("aria-label", color);
+          const b = button(swatches, "", () => set(color2), "pl-swatch");
+          b.style.background = color2;
+          b.title = color2;
+          b.setAttribute("aria-label", color2);
         }
       }
       if (entries[key]) {
@@ -3809,7 +4619,7 @@ var ProductSettings = class extends import_obsidian7.PluginSettingTab {
 };
 
 // src/main.ts
-var import_obsidian15 = require("obsidian");
+var import_obsidian18 = require("obsidian");
 
 // src/domain/batch.ts
 function batchFields(s) {
@@ -3827,7 +4637,7 @@ function planBatch(s, products, edit, all) {
   if (/[\r\n]/.test(text)) throw Error("\u8BF7\u8F93\u5165\u5355\u884C\u5185\u5BB9");
   if (mode2 !== "clear" && !text) throw Error("\u8BF7\u8F93\u5165\u65B0\u503C");
   if (key === "status" && !text) throw Error("\u72B6\u6001\u4E0D\u80FD\u4E3A\u7A7A");
-  const value2 = "scope" in field ? parseValue(text, field) : text;
+  const value2 = "scope" in field ? parseValue(text, field) : normalizedInput(field, text);
   const after = valueOf({ [key]: value2 }, field);
   const changes = [];
   const affected = /* @__PURE__ */ new Set();
@@ -3979,6 +4789,9 @@ async function loadAndMigrate(io, dataPath, backupsDir, options2 = {}) {
     await io.write(backupPath, raw);
     const back = await io.read(backupPath);
     if (back !== raw) throw new Error("\u5907\u4EFD\u56DE\u8BFB\u5185\u5BB9\u4E0E\u539F\u6587\u4EF6\u4E0D\u4E00\u81F4");
+    const latest = joinPath(backupsDir, "before-upgrade.json");
+    await io.write(latest, raw);
+    if (await io.read(latest) !== raw) throw new Error("\u5347\u7EA7\u524D\u5907\u4EFD\u56DE\u8BFB\u6821\u9A8C\u5931\u8D25");
   } catch (e) {
     if (backupPath) {
       try {
@@ -4106,12 +4919,45 @@ function checkProductData(parsed) {
 }
 
 // src/storage/repository.ts
-function cloneData(data) {
-  try {
-    return JSON.parse(JSON.stringify(data));
-  } catch (e) {
-    return { ...data, products: [...data.products] };
+function applySetupChanges(products, previous, next) {
+  var _a, _b, _c;
+  convertValues(products, previous, next, true);
+  if (!((_a = next.changes) == null ? void 0 : _a.length)) return;
+  const fields = new Map(allFields(next).map((f) => [f.key, f]));
+  for (const { key, copyFrom, fill, rename } of next.changes) {
+    const f = fields.get(key);
+    if (!f) throw Error("\u64CD\u4F5C\u5F15\u7528\u672A\u77E5\u5B57\u6BB5");
+    const source = copyFrom && fields.get(copyFrom);
+    if (copyFrom && (!source || scope(source) !== scope(f))) throw Error("\u53EA\u80FD\u5728\u540C\u4E00\u5C42\u7EA7\u590D\u5236\u5B57\u6BB5\u503C");
+    const level = scope(f);
+    for (const p of products) {
+      const template = templateFor(next.config, p);
+      const visible2 = !f.removed && !((_b = template.hidden) == null ? void 0 : _b.includes(key));
+      const records = level === "product" ? [p] : level === "sku" ? p.skus : p.skus.flatMap((s) => s.rows);
+      for (const record of records) {
+        const old = valueOf(record, f);
+        let value2;
+        if (old == null || !String(old).trim()) {
+          if (!visible2) continue;
+          if (source) value2 = valueOf(record, source);
+          if (value2 == null || !String(value2).trim()) value2 = fill;
+          if (value2 == null || !String(value2).trim()) continue;
+        } else if (rename && typeof old === "string") {
+          const replace = (s) => Object.prototype.hasOwnProperty.call(rename, s) ? rename[s] : s;
+          value2 = f.format === "multi" ? [...new Set(old.split("\u3001").map(replace))].join("\u3001") : replace(old);
+          if (value2 === old) continue;
+        } else continue;
+        const text = String(value2);
+        const parsed = "scope" in f ? parseValue(text, f) : normalizedInput(f, text);
+        const issue = rename ? "" : ruleError(valueOf({ [key]: parsed }, f), (_c = template.rules[key]) != null ? _c : {}, f);
+        if (issue) throw Error([p.name, f.label, issue].join(" \xB7 "));
+        Reflect.set(record, key, parsed);
+      }
+    }
   }
+}
+function cloneData(data) {
+  return clone(data);
 }
 var Repository = class {
   constructor(initial, writer, backup2) {
@@ -4272,21 +5118,66 @@ var Repository = class {
     });
   }
   saveSetup(next, expected) {
-    return this.mutate((d) => {
-      if (this.drafts.size) throw Error("\u8BF7\u5148\u5173\u95ED\u4EA7\u54C1\u7F16\u8F91\u7A97\u53E3");
-      if (JSON.stringify(setup(d)) !== expected) throw Error("\u8BBE\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u53D6\u6D88\u5E76\u91CD\u65B0\u6253\u5F00\u8BBE\u7F6E");
-      const checked = validateSetup(next);
-      const previous = setup(d);
-      const changes = convertValues(d.products, previous, checked, true);
-      if (changes && !this.backup) throw Error("\u65E0\u6CD5\u5907\u4EFD\uFF0C\u5DF2\u505C\u6B62\u8F6C\u6362");
-      for (const p of d.products) {
-        const prior = templateFor(previous.config, p);
-        if (prior.id !== "base" && !checked.config.templates.some((t) => t.id === prior.id)) p.templateId = "base";
-      }
-      Object.assign(d, checked);
-      for (const p of d.products)
-        if (p.templateId && !checked.config.templates.some((t) => t.id === p.templateId)) p.templateId = "base";
-    }, this.backup);
+    return this.commitSetup(next, expected);
+  }
+  saveProductWithSetup(product, original, next, expected) {
+    return this.commitSetup(next, JSON.stringify(expected), { product: clone(product), original });
+  }
+  commitSetup(next, expected, editing) {
+    const incoming = clone(next);
+    let optionsChanged = false;
+    return this.mutate(
+      (draft) => {
+        var _a;
+        const previous = setup(draft);
+        if (JSON.stringify(previous) !== expected) {
+          if (!editing) throw Error("\u8BBE\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u53D6\u6D88\u5E76\u91CD\u65B0\u6253\u5F00\u8BBE\u7F6E");
+          const base = JSON.parse(expected);
+          const layouts = previous.config.layouts;
+          if (JSON.stringify({ ...previous, config: { ...previous.config, layouts: base.config.layouts } }) !== expected)
+            throw Error("\u5B57\u6BB5\u914D\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9");
+          for (const key of Object.keys(layouts)) {
+            const old = JSON.stringify(base.config.layouts[key]);
+            if (old === JSON.stringify(layouts[key])) continue;
+            if (old !== JSON.stringify(incoming.config.layouts[key])) throw Error("\u5217\u5E03\u5C40\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9");
+            incoming.config.layouts[key] = layouts[key];
+          }
+        }
+        if (!editing && this.drafts.size && incoming.config.compact !== previous.config.compact)
+          throw Error("\u8BF7\u5148\u5173\u95ED\u4EA7\u54C1\u7F16\u8F91\u7A97\u53E3\u518D\u5207\u6362\u7D27\u51D1\u6A21\u5F0F");
+        if (!this.backup) throw Error("\u65E0\u6CD5\u5907\u4EFD\uFF0C\u5DF2\u505C\u6B62\u4FEE\u6539\u5B57\u6BB5");
+        const checked = validateSetup(incoming);
+        const before = new Map(allFields(previous).map((f) => [f.key, f]));
+        optionsChanged = !!((_a = checked.changes) == null ? void 0 : _a.some((x) => x.rename)) || allFields(checked).some((f) => {
+          const old = before.get(f.key);
+          return old && (JSON.stringify(f.options) !== JSON.stringify(old.options) || JSON.stringify(f.inactive) !== JSON.stringify(old.inactive));
+        });
+        if (editing) {
+          const { product, original } = editing;
+          const i = draft.products.findIndex((p) => p.id === product.id);
+          if (JSON.stringify(draft.products[i]) !== JSON.stringify(original))
+            throw Error("\u6B64\u4EA7\u54C1\u5DF2\u53D8\u66F4\u6216\u5220\u9664\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9");
+          const verified = checkProductData({ ...draft, ...checked, products: [product] });
+          if (verified.status === "error") throw Error(verified.error);
+          applySetupChanges(
+            draft.products.filter((p) => p.id !== product.id),
+            previous,
+            checked
+          );
+          if (i < 0) draft.products.unshift(product);
+          else draft.products[i] = product;
+        } else applySetupChanges(draft.products, previous, checked);
+        for (const p of draft.products) {
+          const prior = templateFor(previous.config, p);
+          const id = p.templateId || prior.id;
+          if (!checked.config.templates.some((t) => t.id === id)) p.templateId = "base";
+        }
+        draft.fields = checked.fields;
+        draft.skuFields = checked.skuFields;
+        draft.config = checked.config;
+      },
+      (data) => this.backup(data, optionsChanged ? "option" : "field")
+    );
   }
   saveLayout(view, layout, compact, simple) {
     return this.enqueue(async () => {
@@ -4339,11 +5230,11 @@ function normalizeCandidate(result) {
 }
 
 // src/ui/library.ts
-var import_obsidian14 = require("obsidian");
+var import_obsidian17 = require("obsidian");
 
 // src/ui/filter-panel.ts
-var import_obsidian8 = require("obsidian");
-var FilterPanel = class extends import_obsidian8.Modal {
+var import_obsidian10 = require("obsidian");
+var FilterPanel = class extends import_obsidian10.Modal {
   constructor(app, groups, filter, matched, apply, dismissed, available) {
     super(app);
     this.groups = groups;
@@ -4561,9 +5452,9 @@ function createGridEditor(table, repo, s, status, turnPage) {
     status.dataset.state = state;
     status.setText(message);
   }
-  const visible = (el) => (el == null ? void 0 : el.isConnected) && !el.closest("[hidden]");
+  const visible2 = (el) => (el == null ? void 0 : el.isConnected) && !el.closest("[hidden]");
   function select2(cell2, focus = true) {
-    if (!visible(cell2)) return;
+    if (!visible2(cell2)) return;
     if (active !== cell2) {
       if (active) {
         active.tabIndex = -1;
@@ -4625,7 +5516,7 @@ function createGridEditor(table, repo, s, status, turnPage) {
     const key = (_a = f == null ? void 0 : f.key) != null ? _a : "name", record = target(line3, f);
     const initial = String((_b = f ? valueOf(record, f) : p.name) != null ? _b : "");
     const level = f ? scope(f) : "product";
-    const wide = f && "wide" in f && f.wide;
+    const wide = (f == null ? void 0 : f.wide) || (f == null ? void 0 : f.format) === "images";
     const label = (_c = f == null ? void 0 : f.label) != null ? _c : "\u4EA7\u54C1\u540D\u79F0";
     const count = (spec) => Math.max(1, spec.rows.length);
     const description = level === "product" ? "\u6574\u4E2A\u4EA7\u54C1 \xB7 " + (p.skus.reduce((n, x) => n + count(x), 0) || 1) + " \u884C" : level === "sku" ? (sku.spec || "\u8BE5\u89C4\u683C") + " \xB7 " + count(sku) + " \u884C" : (sku.spec || "\u5F53\u524D\u89C4\u683C") + " \xB7 " + (row == null ? void 0 : row.qty) + " \u4EF6 \xB7 \u7B2C " + (sku.rows.indexOf(row) + 1) + " \u6863";
@@ -4674,8 +5565,15 @@ function createGridEditor(table, repo, s, status, turnPage) {
     }
     if (f && "kind" in f && f.kind !== "text") input2.inputMode = f.kind === "count" ? "numeric" : "decimal";
     host.append(input2);
-    if (f && !("scope" in f)) attributeInput(host, input2, f, true);
     input2.value = clear ? "" : seed != null ? seed : initial;
+    if (f) attributeInput(host, input2, f, true);
+    if ((f == null ? void 0 : f.format) === "multi") {
+      const tags = host.querySelector(".pl-choices");
+      if (tags) {
+        const done = tags.createEl("button", { text: "\u5B8C\u6210", cls: "mod-cta" });
+        done.onclick = () => commit();
+      }
+    }
     if (key === "status" && seed && !input2.value && !clear) input2.value = initial;
     report(hint);
     if (dlg) dlg.createEl("small", { text: hint });
@@ -4685,7 +5583,7 @@ function createGridEditor(table, repo, s, status, turnPage) {
     function position() {
       const rect = cell2.getBoundingClientRect();
       const width = doc.documentElement.clientWidth, height = doc.documentElement.clientHeight;
-      if (!visible(cell2)) return;
+      if (!visible2(cell2)) return;
       if (!dlg) {
         error.style.left = rect.left + 185 < width ? "0" : "auto";
         error.style.right = rect.left + 185 < width ? "auto" : "0";
@@ -4729,7 +5627,7 @@ function createGridEditor(table, repo, s, status, turnPage) {
           const tier = row && (spec == null ? void 0 : spec.rows.find((x) => x.id === row.id));
           const dest = target({ product: draft, sku: spec, row: tier }, f);
           if (!dest) throw Error("\u539F\u8BB0\u5F55\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00");
-          const v = f && "scope" in f ? parseValue(input2.value, f) : input2.value.trim();
+          const v = f && "scope" in f ? parseValue(input2.value, f) : f ? normalizedInput(f, input2.value.trim()) : input2.value.trim();
           if ((key === "name" || key === "status") && !String(v != null ? v : "").trim()) throw Error(label + "\u4E0D\u80FD\u4E3A\u7A7A");
           Reflect.set(dest, key, v);
           const t = templateFor(s.config, draft);
@@ -4752,10 +5650,10 @@ function createGridEditor(table, repo, s, status, turnPage) {
           report(label + (v == null || v === "" ? "\u5DF2\u6E05\u7A7A" : "\u5DF2\u4FDD\u5B58"), "saved");
         } else report("\u672A\u4FEE\u6539");
         close();
-        if (!blur && active === cell2 && visible(cell2)) {
+        if (!blur && active === cell2 && visible2(cell2)) {
           const next = navigation ? move(cell2, navigation, shift) : void 0;
           select2(next != null ? next : cell2);
-        } else if (!visible(cell2)) report("\u5F53\u524D\u8BB0\u5F55\u5DF2\u79FB\u51FA\u7ED3\u679C");
+        } else if (!visible2(cell2)) report("\u5F53\u524D\u8BB0\u5F55\u5DF2\u79FB\u51FA\u7ED3\u679C");
       } catch (e) {
         if (disposed) return;
         busy = false;
@@ -4879,7 +5777,7 @@ function createGridEditor(table, repo, s, status, turnPage) {
       cell2.title = "\u53CC\u51FB\u4FEE\u6539" + ((_a = f == null ? void 0 : f.label) != null ? _a : "\u4EA7\u54C1\u540D\u79F0");
     },
     sync() {
-      if (!visible(active)) {
+      if (!visible2(active)) {
         const first = table.querySelector("tbody tr:not([hidden]) .pl-editable");
         if (first) select2(first, false);
       }
@@ -5011,7 +5909,7 @@ function bindColumns(table, keys, layout, save) {
 }
 
 // src/ui/table.ts
-var import_obsidian9 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 function sheetLayout(fields, skuFields = SKU_FIELDS) {
   const status = fields.filter((f) => f.key === "status");
   const tail = [
@@ -5081,6 +5979,11 @@ function renderTable(root, products, app, repo, actions) {
   });
   const copy = bar.createEl("button", { cls: "pl-btn" });
   const batch = bar.createEl("button", { cls: "pl-btn", text: "\u6279\u91CF\u4FEE\u6539" });
+  const addField = bar.createEl("button", {
+    text: "\uFF0B \u5B57\u6BB5",
+    cls: "pl-btn",
+    attr: { "aria-label": "\u6DFB\u52A0\u6216\u7BA1\u7406\u8868\u683C\u5B57\u6BB5" }
+  });
   const pager = bar.createEl("div", { cls: "pl-sheet-page pl-flex" });
   const prev = pager.createEl("button", { text: "\u4E0A\u4E00\u9875", cls: "pl-btn" });
   const pageText = pager.createEl("span", { attr: { "aria-live": "polite" } });
@@ -5097,7 +6000,7 @@ function renderTable(root, products, app, repo, actions) {
   const editor = createGridEditor(table, repo, s, status, turnPage);
   const keys = ["name", ...visibleFields2.map((f) => f.key), "warning", "missing"];
   const selected2 = /* @__PURE__ */ new Set();
-  let visible = /* @__PURE__ */ new Set(), matches = [];
+  let visible2 = /* @__PURE__ */ new Set(), matches = [];
   let page = (_d = (_c = actions.position) == null ? void 0 : _c.page) != null ? _d : 0, sorted = keys.indexOf((_f = (_e = actions.sort) == null ? void 0 : _e.key) != null ? _f : ""), direction = ((_g = actions.sort) == null ? void 0 : _g.desc) ? -1 : 1;
   const pageSize = 200;
   const cache = /* @__PURE__ */ new WeakMap();
@@ -5130,7 +6033,7 @@ function renderTable(root, products, app, repo, actions) {
   let lines = [], result = [];
   const mounted = /* @__PURE__ */ new Map();
   function sync() {
-    master.checked = !!visible.size && selected2.size === visible.size;
+    master.checked = !!visible2.size && selected2.size === visible2.size;
     master.indeterminate = !!selected2.size && !master.checked;
     batch.disabled = !selected2.size || !editable.length;
     count.setText(result.length + " \u884C" + (selected2.size ? " \xB7 \u5DF2\u9009 " + selected2.size + " \u4EF6\u4EA7\u54C1" : ""));
@@ -5153,9 +6056,9 @@ function renderTable(root, products, app, repo, actions) {
     const rows = selected2.size ? result.filter((l) => selected2.has(l.product.id)) : result;
     try {
       await navigator.clipboard.writeText(copyText(rows, columns));
-      new import_obsidian9.Notice("\u5DF2\u590D\u5236 " + rows.length + " \u884C\uFF0C\u53EF\u7C98\u8D34\u5230 Excel");
+      new import_obsidian11.Notice("\u5DF2\u590D\u5236 " + rows.length + " \u884C\uFF0C\u53EF\u7C98\u8D34\u5230 Excel");
     } catch (e) {
-      new import_obsidian9.Notice("\u526A\u8D34\u677F\u4E0D\u53EF\u7528\uFF0C\u8BF7\u6539\u7528\u5BFC\u51FA\u8868\u683C");
+      new import_obsidian11.Notice("\u526A\u8D34\u677F\u4E0D\u53EF\u7528\uFF0C\u8BF7\u6539\u7528\u5BFC\u51FA\u8868\u683C");
     }
   };
   batch.onclick = async () => {
@@ -5169,13 +6072,16 @@ function renderTable(root, products, app, repo, actions) {
     );
   };
   function updateCell(td, i, value2) {
+    var _a2, _b2;
     if (i === 0) {
       const [name, detail, edit] = Array.from(td.children);
       name.textContent = String(value2 || "\u672A\u547D\u540D\u4EA7\u54C1");
       detail.setAttribute("aria-label", "\u67E5\u770B " + value2);
       edit.setAttribute("aria-label", "\u7F16\u8F91 " + value2);
     } else {
-      td.setText(String(value2 != null ? value2 : "") || "\u2014");
+      const field = visibleFields2[i - 1];
+      td.setText(((field == null ? void 0 : field.format) ? formatted(field, value2) : String(value2 != null ? value2 : "")) || "\u2014");
+      if (((_a2 = field == null ? void 0 : field.conditions) == null ? void 0 : _a2.length) || (field == null ? void 0 : field.optionColors)) td.style.color = (_b2 = fieldColor(field, value2)) != null ? _b2 : "";
       td.title = [
         td.classList.contains("pl-editable") ? "\u53CC\u51FB\u4FEE\u6539" + columns[i] : "",
         typeof value2 === "string" ? value2 : ""
@@ -5259,7 +6165,7 @@ function renderTable(root, products, app, repo, actions) {
           });
         }
       }
-      tr.hidden = !visible.has(data.product.id);
+      tr.hidden = !visible2.has(data.product.id);
       tr.classList.toggle("pl-product-start", i > 0 && slice[i - 1].product !== data.product);
       if (body.rows[i] !== tr) body.insertBefore(tr, (_a2 = body.rows[i]) != null ? _a2 : null);
     });
@@ -5280,9 +6186,76 @@ function renderTable(root, products, app, repo, actions) {
     });
     (_a2 = actions.sorted) == null ? void 0 : _a2.call(actions, [...new Set(lines.map((l) => l.product.id))], { key: keys[sorted], desc: direction < 0 });
   }
+  const open = (level, action2) => {
+    const template = matches.length ? templateFor(s.config, matches[0]) : s.config.templates[0];
+    const id = matches.every((p) => templateFor(s.config, p) === template) ? template.id : s.config.templates[0].id;
+    manageFields(
+      app,
+      s,
+      id,
+      level,
+      repo.data.products,
+      async (next2) => {
+        const ok = await repo.saveSetup(next2, JSON.stringify(s));
+        if (!ok) new import_obsidian11.Notice(String(repo.lastError));
+        return ok;
+      },
+      action2
+    );
+  };
+  const options2 = async (evt, f) => {
+    var _a2;
+    evt.preventDefault();
+    if (editor.editing && !await editor.ready()) return;
+    const menu = new import_obsidian11.Menu();
+    const item = (label, run) => menu.addItem((i) => i.setTitle(label).onClick(run));
+    const visibility = async (key, show) => {
+      const hidden = new Set(layout.hidden);
+      if (show) hidden.delete(key);
+      else hidden.add(key);
+      if (!await repo.saveLayout("table", { ...layout, hidden: [...hidden] })) new import_obsidian11.Notice("\u4FDD\u5B58\u5217\u5E03\u5C40\u5931\u8D25");
+    };
+    if (f) {
+      item("\u7F16\u8F91\u5B57\u6BB5\u4E0E\u989C\u8272", () => open(scope(f), f.key));
+      item(
+        "\u9002\u5E94\u5185\u5BB9\u5BBD\u5EA6",
+        () => {
+          var _a3, _b2;
+          return (_b2 = (_a3 = header.cells[keys.indexOf(f.key) + 1]) == null ? void 0 : _a3.querySelector(".pl-grip")) == null ? void 0 : _b2.dispatchEvent(new MouseEvent("dblclick"));
+        }
+      );
+      item("\u590D\u5236\u5B57\u6BB5", () => open(scope(f), "copy:" + f.key));
+      if (!["spec", "qty"].includes(f.key)) {
+        item("\u9690\u85CF\u5F53\u524D\u5217", () => void visibility(f.key, false));
+        item("\u79FB\u9664\u5B57\u6BB5", () => open(scope(f), "remove:" + f.key));
+      }
+    } else {
+      for (const level of ["product", "sku", "row"]) {
+        const title = { product: "\u4EA7\u54C1\u5C5E\u6027", sku: "\u89C4\u683C\u5B57\u6BB5", row: "\u4EF7\u683C\u6863\u5B57\u6BB5" }[level];
+        item("\u6DFB\u52A0" + title, () => open(level, "add"));
+        item("\u7BA1\u7406" + title, () => open(level, "manage"));
+      }
+      for (const x of [...s.fields, ...s.skuFields])
+        if (!x.removed && ((_a2 = layout.hidden) == null ? void 0 : _a2.includes(x.key)))
+          item("\u663E\u793A\u5217 \xB7 " + x.label, () => void visibility(x.key, true));
+    }
+    menu.showAtMouseEvent(evt);
+  };
+  addField.onclick = (e) => void options2(e);
   columns.forEach((label, i) => {
     const th = header.createEl("th");
     th.dataset.field = keys[i];
+    const field = visibleFields2[i - 1];
+    if (field) {
+      th.oncontextmenu = (e) => void options2(e, field);
+      th.onkeydown = (e) => {
+        if (e.key === "ContextMenu" || e.shiftKey && e.key === "F10") {
+          e.preventDefault();
+          const r = th.getBoundingClientRect();
+          void options2(new MouseEvent("contextmenu", { clientX: r.left, clientY: r.bottom }), field);
+        }
+      };
+    }
     if (sorted === i) th.setAttribute("aria-sort", direction === 1 ? "ascending" : "descending");
     th.createEl("button", { text: label }).onclick = async () => {
       var _a2;
@@ -5292,18 +6265,20 @@ function renderTable(root, products, app, repo, actions) {
       (_a2 = header.querySelector("[aria-sort]")) == null ? void 0 : _a2.removeAttribute("aria-sort");
       th.setAttribute("aria-sort", direction === 1 ? "ascending" : "descending");
       sortRows();
-      result = lines.filter((l) => visible.has(l.product.id));
+      result = lines.filter((l) => visible2.has(l.product.id));
       page = 0;
       paint();
       wrap.scrollTop = 0;
     };
   });
+  const plus = header.lastElementChild.createEl("button", { text: "\uFF0B", attr: { "aria-label": "\u6DFB\u52A0\u5B57\u6BB5" } });
+  plus.onclick = (e) => void options2(e);
   const arrangeColumns = bindColumns(
     table,
     ["", "name", ...visibleFields2.map((f) => f.key), "", ""],
     layout,
     async () => {
-      if (!await repo.saveLayout("table", layout)) new import_obsidian9.Notice("\u8868\u683C\u5E03\u5C40\u4FDD\u5B58\u5931\u8D25");
+      if (!await repo.saveLayout("table", layout)) new import_obsidian11.Notice("\u8868\u683C\u5E03\u5C40\u4FDD\u5B58\u5931\u8D25");
     }
   );
   function turnPage(delta) {
@@ -5335,14 +6310,14 @@ function renderTable(root, products, app, repo, actions) {
       sortRows();
     }
     matches = filtered;
-    visible = new Set(matches.map((p) => p.id));
-    result = lines.filter((l) => visible.has(l.product.id));
+    visible2 = new Set(matches.map((p) => p.id));
+    result = lines.filter((l) => visible2.has(l.product.id));
     const ids = (_a2 = actions.selection) == null ? void 0 : _a2.call(actions);
     if (!changed || ids) selected2.clear();
     if (ids) {
-      for (const id of visible) if (ids.has(id)) selected2.add(id);
+      for (const id of visible2) if (ids.has(id)) selected2.add(id);
     }
-    for (const id of selected2) if (!visible.has(id)) selected2.delete(id);
+    for (const id of selected2) if (!visible2.has(id)) selected2.delete(id);
     if (changed && sorted >= 0) {
       const key = (_b2 = body.querySelector('tr:has(.pl-editable[tabindex="0"])')) == null ? void 0 : _b2.getAttribute("data-row-key");
       const at = key ? result.findIndex((l) => l.key === key) : -1;
@@ -5441,7 +6416,8 @@ function editSelected(app, repo, products, fields, s) {
     input2 = host.createEl("input", { type: "text", attr: { "aria-label": "\u65B0\u503C" } });
     if ("scope" in f) {
       if (f.kind !== "text") input2.inputMode = "decimal";
-    } else attributeInput(host, input2, f);
+    }
+    attributeInput(host, input2, f);
     input2.placeholder || (input2.placeholder = "\u8F93\u5165" + f.label);
     input2.oninput = update;
     update();
@@ -5460,9 +6436,9 @@ function editSelected(app, repo, products, fields, s) {
     box.inert = false;
     if (ok) {
       modal.close();
-      new import_obsidian9.Notice("\u6279\u91CF\u4FEE\u6539\u5DF2\u4FDD\u5B58");
+      new import_obsidian11.Notice("\u6279\u91CF\u4FEE\u6539\u5DF2\u4FDD\u5B58");
     } else
-      new import_obsidian9.Notice(
+      new import_obsidian11.Notice(
         repo.lastError instanceof Error ? repo.lastError.message : "\u6279\u91CF\u4FEE\u6539\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u5907\u4EFD\u6743\u9650\u53CA\u6570\u636E\u662F\u5426\u5DF2\u53D8\u66F4"
       );
   };
@@ -5470,7 +6446,7 @@ function editSelected(app, repo, products, fields, s) {
 }
 
 // src/ui/export-panel.ts
-var import_obsidian10 = require("obsidian");
+var import_obsidian12 = require("obsidian");
 function download(blob, name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -5482,7 +6458,7 @@ function download(blob, name) {
   }
 }
 function backup(app, repo) {
-  const m = new import_obsidian10.Modal(app);
+  const m = new import_obsidian12.Modal(app);
   m.titleEl.setText("\u5B8C\u6574\u6570\u636E\u5907\u4EFD");
   m.contentEl.createEl("p", {
     text: "\u5BFC\u51FA\u5168\u90E8\u4EA7\u54C1\u3001\u624B\u586B\u4EF7\u683C\u3001\u5DF2\u505C\u7528\u5B57\u6BB5\u7684\u5386\u53F2\u503C\u3001\u914D\u7F6E\u548C\u5A92\u4F53\u8DEF\u5F84\u3002\u4E0D\u5305\u542B\u9644\u4EF6\u6587\u4EF6\u3002\u8BF7\u59A5\u5584\u4FDD\u7BA1\uFF0C\u52FF\u7528\u4F5C\u5BF9\u5916\u62A5\u4EF7\u3002"
@@ -5501,7 +6477,7 @@ function backup(app, repo) {
         );
         m.close();
       } catch (e) {
-        new import_obsidian10.Notice("\u5907\u4EFD\u751F\u6210\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
+        new import_obsidian12.Notice("\u5907\u4EFD\u751F\u6210\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
       }
     },
     "mod-cta"
@@ -5510,7 +6486,7 @@ function backup(app, repo) {
 }
 function exportPanel(app, repo, filtered, picked, order, single) {
   var _a, _b, _c, _d, _e;
-  const modal = new import_obsidian10.Modal(app), root = modal.contentEl;
+  const modal = new import_obsidian12.Modal(app), root = modal.contentEl;
   modal.modalEl.addClass("pl-x-modal");
   root.addClass("pl-x");
   let data = repo.data, s = setup(data), cfg = (_a = s.config.exports) != null ? _a : defaults(s);
@@ -5766,7 +6742,7 @@ function exportPanel(app, repo, filtered, picked, order, single) {
       if (!blob || stopped) {
         if (root.isConnected) {
           draw();
-          new import_obsidian10.Notice("\u5DF2\u53D6\u6D88\u5BFC\u51FA");
+          new import_obsidian12.Notice("\u5DF2\u53D6\u6D88\u5BFC\u51FA");
         }
         return;
       }
@@ -5788,10 +6764,10 @@ function exportPanel(app, repo, filtered, picked, order, single) {
           );
       } catch (e) {
       }
-      new import_obsidian10.Notice("CSV \u5DF2\u751F\u6210 \xB7 " + file + "\n" + summary(m, n));
+      new import_obsidian12.Notice("CSV \u5DF2\u751F\u6210 \xB7 " + file + "\n" + summary(m, n));
       modal.close();
     } catch (e) {
-      new import_obsidian10.Notice("\u5BFC\u51FA\u5931\u8D25 " + String(e));
+      new import_obsidian12.Notice("\u5BFC\u51FA\u5931\u8D25 " + String(e));
       if (!stale) draw();
     }
   }
@@ -5799,8 +6775,107 @@ function exportPanel(app, repo, filtered, picked, order, single) {
   modal.open();
 }
 
+// src/ui/field-media.ts
+var import_obsidian13 = require("obsidian");
+function thumbnail(app, host, path, label) {
+  var _a, _b;
+  const file = (_b = (_a = app.vault).getAbstractFileByPath) == null ? void 0 : _b.call(_a, path);
+  if (!(file instanceof import_obsidian13.TFile) || !IMAGE_EXT.includes(file.extension.toLowerCase())) return;
+  const src = app.vault.adapter.getResourcePath(file.path);
+  const b = button(
+    host,
+    "",
+    () => {
+      const m = new import_obsidian13.Modal(app);
+      m.titleEl.setText(label);
+      m.contentEl.createEl("img", { attr: { src, alt: label } });
+      m.open();
+    },
+    "pl-attr-thumb"
+  );
+  b.createEl("img", { attr: { src, alt: label, loading: "lazy" } });
+}
+function fieldMedia(app, host, input2, f, upload) {
+  if (f.format !== "image" && f.format !== "images") return;
+  const multi = f.format === "images";
+  const list = host.createEl("div", { cls: "pl-choices" });
+  const paths = () => input2.value.split("\n").filter(Boolean);
+  const set = (values) => {
+    input2.value = values.join("\n");
+    input2.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const add = (path) => set(multi ? [.../* @__PURE__ */ new Set([...paths(), path])] : [path]);
+  const draw = () => {
+    list.empty();
+    paths().forEach((path, i, arr) => {
+      const tile = list.createEl("div");
+      thumbnail(app, tile, path, f.label);
+      if (i)
+        button(tile, "\u2190", () => {
+          [arr[i], arr[i - 1]] = [arr[i - 1], arr[i]];
+          set(arr);
+        }).setAttribute("aria-label", "\u56FE\u7247\u524D\u79FB");
+      button(tile, "\xD7", () => set(arr.filter((_, n) => n !== i))).setAttribute("aria-label", "\u79FB\u9664\u56FE\u7247\u5F15\u7528");
+    });
+  };
+  input2.addEventListener("input", draw);
+  draw();
+  const tools = host.createEl("div", { cls: "pl-choices" });
+  button(tools, "\u4ED3\u5E93\u56FE\u7247", () => new MediaPickerModal(app, IMAGE_EXT, add).open());
+  if (!upload) return;
+  const file = tools.createEl("input", { type: "file", attr: { accept: "image/*" } });
+  file.hidden = true;
+  file.multiple = multi;
+  const local = button(tools, "\u672C\u673A\u5BFC\u5165", () => file.click());
+  const take = (files) => {
+    const images = Array.from(files != null ? files : []).filter(isSupportedImageFile);
+    if (images.length) void upload(multi ? images : images.slice(0, 1), local, add);
+  };
+  file.onchange = () => {
+    take(file.files);
+    file.value = "";
+  };
+  host.ondragover = (e) => e.preventDefault();
+  host.ondrop = (e) => {
+    var _a, _b;
+    e.preventDefault();
+    e.stopPropagation();
+    take((_b = (_a = e.dataTransfer) == null ? void 0 : _a.files) != null ? _b : null);
+  };
+  host.onpaste = (e) => {
+    var _a;
+    if ((_a = e.clipboardData) == null ? void 0 : _a.files.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      take(e.clipboardData.files);
+    }
+  };
+}
+function fieldLink(host, url, label) {
+  if (!/^https?:\/\//i.test(url)) return;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch (e) {
+    return;
+  }
+  host.empty();
+  host.createEl("a", {
+    text: label || parsed.hostname,
+    attr: { href: parsed.href, target: "_blank", rel: "noopener noreferrer" }
+  });
+  button(host, "\u590D\u5236", async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      new import_obsidian13.Notice("\u94FE\u63A5\u5DF2\u590D\u5236");
+    } catch (e) {
+      new import_obsidian13.Notice("\u526A\u8D34\u677F\u4E0D\u53EF\u7528");
+    }
+  });
+}
+
 // src/ui/detail.ts
-var import_obsidian11 = require("obsidian");
+var import_obsidian14 = require("obsidian");
 
 // src/ui/price.ts
 function renderPriceSummary(head, skus, layout, fields = SKU_FIELDS) {
@@ -5822,7 +6897,7 @@ function renderPriceSummary(head, skus, layout, fields = SKU_FIELDS) {
 }
 
 // src/ui/detail.ts
-var ProductDetailModal = class extends import_obsidian11.Modal {
+var ProductDetailModal = class extends import_obsidian14.Modal {
   constructor(app, product, onEdit, fields = PRODUCT_TEXT_FIELDS, skuFields = SKU_FIELDS, config = fresh(), template, exportCsv) {
     super(app);
     this.fields = fields;
@@ -5844,7 +6919,7 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
     });
     if (this.exportCsv) top.createEl("button", { cls: "pl-btn", text: "\u5BFC\u51FA CSV" }).onclick = this.exportCsv;
     const editBtn = top.createEl("button", { cls: "pl-btn pl-btn-primary" });
-    (0, import_obsidian11.setIcon)(editBtn.createEl("span"), "pencil");
+    (0, import_obsidian14.setIcon)(editBtn.createEl("span"), "pencil");
     editBtn.createEl("span", { text: "\u7F16\u8F91\u4EA7\u54C1" });
     editBtn.addEventListener("click", () => {
       var _a;
@@ -5874,8 +6949,9 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
         }
         const table = body.createEl("table", { cls: "pl-detail-table" });
         let group2 = "";
-        rows.forEach(({ key, label, format: format2 }) => {
+        rows.forEach((field) => {
           var _a, _b, _c;
+          const { key, label } = field;
           const next = (_c = (_b = (_a = this.template) == null ? void 0 : _a.rules[key]) == null ? void 0 : _b.group) != null ? _c : "";
           if (next !== group2) {
             table.createEl("tr").createEl("th", { text: next || "\u672A\u5206\u7EC4", attr: { colspan: "2" } });
@@ -5883,15 +6959,7 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
           }
           const tr = table.createEl("tr");
           tr.createEl("td", { cls: "pl-detail-key", text: label });
-          const val = tr.createEl("td", { cls: "pl-detail-val", text: p[key] });
-          if (format2 === "image" && p[key]) {
-            const file = this.app.vault.getAbstractFileByPath(p[key]);
-            if (file instanceof import_obsidian11.TFile && IMAGE_EXT.includes(file.extension.toLowerCase()))
-              val.createEl("img", {
-                cls: "pl-attr-image",
-                attr: { src: this.app.vault.adapter.getResourcePath(file.path), alt: label, loading: "lazy" }
-              });
-          }
+          this.renderValue(tr.createEl("td", { cls: "pl-detail-val" }), p, field);
         });
       });
     this.section("\u56FE\u7247\u4E0E\u89C6\u9891", (body) => {
@@ -5915,7 +6983,7 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
             attr: { "aria-label": "\u653E\u5927" + it.label }
           });
           preview.onclick = () => {
-            const viewer = new import_obsidian11.Modal(this.app);
+            const viewer = new import_obsidian14.Modal(this.app);
             viewer.titleEl.setText(p.name + " \xB7 " + it.label);
             viewer.modalEl.addClass("pl-image-viewer");
             viewer.contentEl.createEl("img", { attr: { src: img.src, alt: it.label } });
@@ -5964,7 +7032,10 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
         const info = sku.createEl("div", { cls: "pl-detail-sku-info" });
         for (const field of visibleFields("sku", this.skuFields)) {
           const value2 = this.format(s, field);
-          if (value2) info.createEl("span", { cls: "pl-meta-chip", text: field.label + " " + value2 });
+          if (value2) {
+            const chip = info.createEl("span", { cls: "pl-meta-chip", text: field.label + " " });
+            this.renderValue(chip.createEl("span"), s, field);
+          }
         }
         const columns = visibleFields("row", this.skuFields);
         const simple = simpleLayout(this.skuFields, this.config);
@@ -5977,7 +7048,7 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
         const tbody = table.createEl("tbody");
         for (const row of s.rows) {
           const tr = tbody.createEl("tr");
-          for (const f of columns) tr.createEl("td", { text: this.format(row, f) || "\u2014" });
+          for (const f of columns) this.renderValue(tr.createEl("td"), row, f);
           tr.createEl("td", { text: priceWarning(row, this.skuFields) });
         }
         let full = false;
@@ -6003,6 +7074,18 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
       select2(0);
     });
   }
+  renderValue(el, record, field) {
+    var _a, _b;
+    const val = valueOf(record, field);
+    el.setText(
+      ("scope" in field && !field.format ? this.format(record, field) : formatted(field, val)) || "\u2014"
+    );
+    el.style.color = (_a = fieldColor(field, val)) != null ? _a : "";
+    if (!val) return;
+    if (field.format === "url") fieldLink(el, String(val), (_b = field.linkLabel) != null ? _b : "");
+    if (field.format === "images" || field.format === "image")
+      for (const path of String(val).split("\n")) thumbnail(this.app, el, path, field.label);
+  }
   format(record, f) {
     var _a, _b;
     const value2 = displayValue(record, f);
@@ -6022,23 +7105,54 @@ var ProductDetailModal = class extends import_obsidian11.Modal {
   }
 };
 
+// src/ui/field-actions.ts
+function holdField(el, open) {
+  let timer;
+  const cancel = () => {
+    window.clearTimeout(timer);
+    timer = void 0;
+  };
+  el.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") return;
+    cancel();
+    timer = window.setTimeout(() => {
+      timer = void 0;
+      open();
+    }, 550);
+  });
+  for (const evt of ["pointerup", "pointercancel", "pointermove", "pointerleave"])
+    el.addEventListener(evt, cancel);
+}
+function fieldActions(parent, level, manage) {
+  const name = { product: "\u4EA7\u54C1\u5C5E\u6027", sku: "\u89C4\u683C\u5B57\u6BB5", row: "\u4EF7\u683C\u6863\u5B57\u6BB5" }[level];
+  const tools = parent.createEl("div", { cls: "pl-field-actions" });
+  tools.createEl("strong", { text: level === "row" ? "\u4EF7\u683C\u6863" : level === "sku" ? "\u89C4\u683C\u8D44\u6599" : "\u4EA7\u54C1\u5C5E\u6027" });
+  button(tools, "\u7BA1\u7406", () => manage(level, "manage")).setAttribute("aria-label", "\u7BA1\u7406" + name);
+  const add = button(tools, "\uFF0B", () => manage(level, "add"));
+  add.title = "\u6DFB\u52A0" + name;
+  add.setAttribute("aria-label", add.title);
+}
+
 // src/ui/editor.ts
-var import_obsidian13 = require("obsidian");
+var import_obsidian16 = require("obsidian");
 
 // src/ui/sku-editor.ts
-var import_obsidian12 = require("obsidian");
+var import_obsidian15 = require("obsidian");
 var SkuEditor = class {
-  constructor(app, root, skus, fields = SKU_FIELDS, config = fresh(), template = config.templates[0], repo) {
+  constructor(app, root, skus, fields = SKU_FIELDS, config = fresh(), template = config.templates[0], repo, manage, state, upload, optionAdded) {
     this.app = app;
     this.skus = skus;
     this.fields = fields;
     this.config = config;
     this.template = template;
     this.repo = repo;
+    this.manage = manage;
+    this.upload = upload;
+    this.optionAdded = optionAdded;
     this.panels = /* @__PURE__ */ new Map();
     this.links = /* @__PURE__ */ new Map();
     this.showAll = false;
-    var _a, _b;
+    var _a, _b, _c, _d, _e;
     root.addClass("pl-sku-editor");
     const bar = root.createEl("div", { cls: "pl-sku-bar" });
     bar.createEl("span", { cls: "pl-hint", text: "\u5404\u6863\u72EC\u7ACB\u624B\u586B\uFF0C\u7559\u7A7A\u8868\u793A\u672A\u586B\u5199\u3002\u53EF\u5728\u8BBE\u7F6E\u7684 SKU \u6807\u7B7E\u7BA1\u7406\u5B57\u6BB5\u3002" });
@@ -6057,14 +7171,21 @@ var SkuEditor = class {
     const layout = this.section.createEl("div", { cls: "pl-sku-layout" });
     this.nav = layout.createEl("nav", { cls: "pl-sku-nav", attr: { "aria-label": "\u9009\u62E9 SKU" } });
     this.main = layout.createEl("div", { cls: "pl-sku-main" });
-    this.refresh(skus[0]);
+    this.showAll = (_c = state == null ? void 0 : state.all) != null ? _c : false;
+    this.refresh((_d = skus.find((x) => x.id === (state == null ? void 0 : state.id))) != null ? _d : skus[0]);
+    this.section.open = (_e = state == null ? void 0 : state.open) != null ? _e : true;
+    if (manage) {
+      const empty = root.createEl("div", { cls: "pl-empty-fields" });
+      fieldActions(empty, "sku", manage);
+      fieldActions(empty, "row", manage);
+    }
   }
   defaults(s) {
     applyDefaults(s, visibleFields("sku", this.fields), this.template);
     for (const r of s.rows) applyDefaults(r, visibleFields("row", this.fields), this.template);
   }
   batch() {
-    const m = new import_obsidian12.Modal(this.app);
+    const m = new import_obsidian15.Modal(this.app);
     m.titleEl.setText("\u6279\u91CF\u521B\u5EFA\u89C4\u683C\u4E0E\u4EF6\u6570");
     const el = m.contentEl;
     el.addClass("pl-field-form");
@@ -6099,6 +7220,10 @@ var SkuEditor = class {
     this.main.empty();
     this.refresh(this.active);
   }
+  state() {
+    var _a;
+    return { id: (_a = this.active) == null ? void 0 : _a.id, open: this.section.open, all: this.showAll };
+  }
   focusField(record, key) {
     const s = this.skus.find((s2) => s2 === record || s2.rows.some((r) => r === record));
     if (!s) return;
@@ -6120,11 +7245,11 @@ var SkuEditor = class {
       this.config.compact,
       this.config.layouts.simple ? clone(this.config.layouts.simple) : void 0
     ))
-      new import_obsidian12.Notice("\u4EF7\u683C\u6863\u5E03\u5C40\u4FDD\u5B58\u5931\u8D25");
+      new import_obsidian15.Notice("\u4EF7\u683C\u6863\u5E03\u5C40\u4FDD\u5B58\u5931\u8D25");
   }
   validate() {
     for (const [sku, panel] of this.panels) {
-      if (panel.querySelector("input:invalid")) {
+      if (panel.querySelector("input:invalid,textarea:invalid")) {
         this.select(sku);
         return this.check(panel);
       }
@@ -6132,7 +7257,7 @@ var SkuEditor = class {
     return true;
   }
   check(parent) {
-    const invalid = parent.querySelector("input:invalid");
+    const invalid = parent.querySelector("input:invalid,textarea:invalid");
     if (!invalid) return true;
     this.section.open = true;
     const group2 = invalid.closest("details");
@@ -6208,9 +7333,9 @@ var SkuEditor = class {
       const missing = missingQuantities(source, target2);
       if (missing.length) additions.set(target2, missing);
       total += missing.length;
-      if (total > 2e3) return void new import_obsidian12.Notice("\u4E00\u6B21\u6700\u591A\u8865\u9F50 2000 \u6863");
+      if (total > 2e3) return void new import_obsidian15.Notice("\u4E00\u6B21\u6700\u591A\u8865\u9F50 2000 \u6863");
     }
-    if (!total) return void new import_obsidian12.Notice("\u5176\u4ED6 SKU \u5DF2\u5305\u542B\u8FD9\u4E9B\u4EF6\u6570\u548C\u6863\u6570");
+    if (!total) return void new import_obsidian15.Notice("\u5176\u4ED6 SKU \u5DF2\u5305\u542B\u8FD9\u4E9B\u4EF6\u6570\u548C\u6863\u6570");
     if (!confirm(
       "\u4E3A " + additions.size + " \u4E2A SKU \u8865\u9F50 " + total + " \u6863\uFF1F\u4EC5\u6309\u4EF6\u6570\u548C\u91CD\u590D\u6B21\u6570\u8FFD\u52A0\uFF0C\u4EF7\u683C\u548C\u5176\u4ED6\u5B57\u6BB5\u7559\u7A7A\uFF0C\u5DF2\u6709\u6863\u4F4D\u4FDD\u7559\u3002\u4FDD\u5B58\u4EA7\u54C1\u540E\u751F\u6548\u3002"
     ))
@@ -6235,7 +7360,7 @@ var SkuEditor = class {
       if (this.check(panel)) this.insert(copyQuantities(sku), this.skus.indexOf(sku) + 1);
     };
     bar.createEl("button", { cls: "pl-btn-danger", text: "\u5220\u9664 SKU" }).onclick = () => {
-      const modal = new import_obsidian12.Modal(this.app);
+      const modal = new import_obsidian15.Modal(this.app);
       modal.titleEl.setText("\u5220\u9664 SKU \u548C\u5168\u90E8\u4EF7\u683C\u6863\uFF1F");
       modal.contentEl.createEl("p", {
         text: "\u5C06\u79FB\u9664\u300C" + (sku.spec || "SKU " + (this.skus.indexOf(sku) + 1)) + "\u300D\u53CA\u5176 " + sku.rows.length + " \u4E2A\u4EF7\u683C\u6863\u3002\u4FDD\u5B58\u4EA7\u54C1\u540E\u751F\u6548\u3002"
@@ -6255,6 +7380,7 @@ var SkuEditor = class {
       };
       modal.open();
     };
+    if (this.manage) fieldActions(panel, "sku", this.manage);
     for (const g of grouped(visibleFields("sku", this.fields), this.template)) {
       const section = g.name ? panel.createEl("details") : panel;
       if (section instanceof HTMLDetailsElement) {
@@ -6265,7 +7391,10 @@ var SkuEditor = class {
       for (const f of g.items) this.input(info, sku, f, () => this.label(sku));
     }
     const tools = panel.createEl("div", { cls: "pl-sku-bar" });
-    tools.createEl("strong", { text: "\u4EF7\u683C\u6863" });
+    if (this.manage) {
+      button(panel, "\uFF0B \u6DFB\u52A0\u89C4\u683C\u5B57\u6BB5", () => this.manage("sku", "add"), "pl-field-more").after(tools);
+      fieldActions(tools, "row", this.manage);
+    } else tools.createEl("strong", { text: "\u4EF7\u683C\u6863" });
     tools.createEl("button", { text: "\u8865\u9F50\u5176\u4ED6 SKU \u4EF6\u6570" }).onclick = () => this.fillOtherSkus(sku);
     tools.createEl("button", { text: this.config.compact ? "\u5B8C\u6574\u6A21\u5F0F" : "\u7B80\u6D01\u6A21\u5F0F" }).onclick = () => {
       if (!this.validate()) return;
@@ -6304,12 +7433,15 @@ var SkuEditor = class {
     }
     let arrange;
     for (const f of columns) {
-      header.createEl("th", {
+      const heading = header.createEl("th", {
         text: f.label + (((_a = this.template.rules[f.key]) == null ? void 0 : _a.required) ? " *" : "") + (unit(f) ? " (" + unit(f) + ")" : ""),
         attr: { scope: "col" }
       });
+      if (this.manage) holdField(heading, () => this.manage("row", f.key));
     }
-    header.createEl("th", { text: "\u64CD\u4F5C", attr: { scope: "col" } });
+    const actionsHeader = header.createEl("th", { text: "\u64CD\u4F5C", attr: { scope: "col" } });
+    if (this.manage)
+      button(actionsHeader, "\uFF0B", () => this.manage("row", "add")).setAttribute("aria-label", "\u6DFB\u52A0\u4EF7\u683C\u6863\u5B57\u6BB5");
     const body = table.createEl("tbody");
     const update = () => {
       var _a2;
@@ -6387,22 +7519,28 @@ var SkuEditor = class {
     update();
   }
   input(parent, record, f, change) {
-    var _a;
-    const label = parent.createEl("label");
-    label.createEl("span", { text: f.label });
-    const input2 = label.createEl("input", { type: "text", attr: { "aria-label": f.label, "data-field": f.key } });
+    var _a, _b;
+    const label = parent.createEl(f.format ? "div" : "label", { cls: "pl-field-body" });
+    const title = label.createEl("span", { text: f.label });
+    if (this.manage) holdField(title, () => this.manage(f.scope, f.key));
+    const input2 = f.wide || f.format === "images" ? label.createEl("textarea", { attr: { "aria-label": f.label, "data-field": f.key } }) : label.createEl("input", { type: "text", attr: { "aria-label": f.label, "data-field": f.key } });
     const rule = this.template.rules[f.key];
     const format2 = () => {
       const v = valueOf(record, f);
+      if (f.format === "number" || f.format === "percent") return formatted(f, v);
       return typeof v === "number" && (rule == null ? void 0 : rule.digits) != null ? v.toFixed(rule.digits) + unit(f) : displayValue(record, f);
     };
     input2.value = format2();
+    attributeInput(label, input2, f, false, this.optionAdded);
+    fieldMedia(this.app, label, input2, f, this.upload);
+    if (f.conditions || f.optionColors) input2.style.color = (_a = fieldColor(f, valueOf(record, f))) != null ? _a : "";
     input2.onfocus = () => {
-      if ((rule == null ? void 0 : rule.digits) != null && input2.validity.valid) input2.value = displayValue(record, f);
+      if (((rule == null ? void 0 : rule.digits) != null || f.format === "number" || f.format === "percent") && input2.validity.valid)
+        input2.value = displayValue(record, f);
     };
     if (rule == null ? void 0 : rule.help) input2.title = rule.help;
     if (rule == null ? void 0 : rule.unit) label.createEl("small", { text: rule.unit });
-    if (rule == null ? void 0 : rule.required) (_a = label.firstElementChild) == null ? void 0 : _a.append(" *");
+    if (rule == null ? void 0 : rule.required) (_b = label.firstElementChild) == null ? void 0 : _b.append(" *");
     if (rule == null ? void 0 : rule.required) input2.setAttribute("aria-required", "true");
     input2.placeholder = f.kind === "discount" ? "\u5982 8\u6298" : f.kind === "percent" ? "\u5982 5%" : unit(f) || "\u2014";
     if (rule == null ? void 0 : rule.hint) input2.placeholder = rule.hint;
@@ -6421,8 +7559,9 @@ var SkuEditor = class {
     };
     input2.onblur = () => {
       if (input2.validity.valid) input2.value = format2();
-      else new import_obsidian12.Notice(f.label + " \xB7 " + input2.validationMessage);
+      else new import_obsidian15.Notice(f.label + " \xB7 " + input2.validationMessage);
     };
+    if (input2.tagName === "TEXTAREA") return;
     input2.onkeydown = (e) => {
       var _a2;
       if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.isComposing) return;
@@ -6530,6 +7669,8 @@ var ProductEditorModal = class extends DraftModal {
   constructor(app, product, options2) {
     var _a, _b, _c, _d, _e;
     super(app, options2.repository);
+    this.fieldsChanged = false;
+    this.collapsed = /* @__PURE__ */ new Set();
     this.uploadErrors = [];
     this.saving = false;
     this.saved = false;
@@ -6538,12 +7679,62 @@ var ProductEditorModal = class extends DraftModal {
     this.closedByUser = false;
     this.cancelBtn = null;
     this.nameInput = null;
+    this.manage = (level, action2) => {
+      if (!this.repo || this.skuEditor && !this.skuEditor.validate()) return;
+      manageFields(
+        this.app,
+        this.settings,
+        this.template.id,
+        level,
+        this.repo.data.products,
+        async (next) => {
+          var _a, _b, _c, _d;
+          const old = this.settings;
+          const keys = new Set([...old.fields, ...old.skuFields].map((f) => f.key));
+          const added = [...next.fields, ...next.skuFields].find((f) => !keys.has(f.key));
+          const scroll = this.contentEl.scrollTop;
+          const state = (_a = this.skuEditor) == null ? void 0 : _a.state();
+          const candidate = deepClone(this.draft);
+          try {
+            applySetupChanges([candidate], old, { ...next, changes: (_d = next.changes) == null ? void 0 : _d.slice((_c = (_b = old.changes) == null ? void 0 : _b.length) != null ? _c : 0) });
+          } catch (error) {
+            new import_obsidian16.Notice(String(error));
+            return false;
+          }
+          if (JSON.stringify(candidate) !== JSON.stringify(this.draft)) {
+            Object.assign(this.draft, candidate);
+          }
+          this.settings = next;
+          this.fieldsChanged = true;
+          this.template = templateFor(next.config, this.draft, this.isNew);
+          if (added && this.isNew && !("scope" in added)) applyDefaults(this.draft, [added], this.template);
+          if (level === "product" || JSON.stringify(old.fields) !== JSON.stringify(next.fields)) this.buildFields();
+          if (level !== "product" || this.draft.skus === candidate.skus || JSON.stringify(old.skuFields) !== JSON.stringify(next.skuFields))
+            this.buildTiers(state);
+          this.contentEl.scrollTop = scroll;
+          if (added)
+            requestAnimationFrame(() => {
+              var _a2;
+              if (!("scope" in added)) this.focusIssue(added.key);
+              else if (this.draft.skus.length)
+                this.focusIssue(
+                  added.key,
+                  (_a2 = state == null ? void 0 : state.id) != null ? _a2 : this.draft.skus[0].id,
+                  added.scope === "row" ? 0 : void 0
+                );
+            });
+          return true;
+        },
+        action2
+      );
+    };
     this.skuFields = options2.skuFields;
     this.fields = (_a = options2.fields) != null ? _a : PRODUCT_TEXT_FIELDS;
     this.isNew = (_b = options2.isNew) != null ? _b : !product;
     this.draft = product ? deepClone(normalizeCurrentProduct(product)) : emptyProduct();
     this.repo = options2.repository;
     this.settings = setup((_d = (_c = options2.repository) == null ? void 0 : _c.data) != null ? _d : {});
+    this.expected = deepClone(this.settings);
     if (!options2.repository) {
       this.settings.fields = this.fields;
       this.settings.skuFields = (_e = this.skuFields) != null ? _e : this.settings.skuFields;
@@ -6580,6 +7771,11 @@ var ProductEditorModal = class extends DraftModal {
       });
     });
     this.section("\u4EA7\u54C1\u5C5E\u6027", (body) => {
+      if (this.repo) {
+        const title = body.previousElementSibling;
+        title.empty();
+        fieldActions(title, "product", this.manage);
+      }
       this.attrs = body;
       this.buildFields();
     });
@@ -6643,11 +7839,11 @@ var ProductEditorModal = class extends DraftModal {
           };
           const upload = (files) => {
             if (this.saving || localBtn.disabled) {
-              new import_obsidian13.Notice("\u8BF7\u7B49\u672C\u6B21\u4E0A\u4F20\u6216\u4FDD\u5B58\u5B8C\u6210\u540E\u91CD\u8BD5");
+              new import_obsidian16.Notice("\u8BF7\u7B49\u672C\u6B21\u4E0A\u4F20\u6216\u4FDD\u5B58\u5B8C\u6210\u540E\u91CD\u8BD5");
               return;
             }
             const valid = files.filter(isSupportedImageFile);
-            if (valid.length < files.length) new import_obsidian13.Notice("\u5DF2\u8DF3\u8FC7\u975E\u56FE\u7247\u6587\u4EF6");
+            if (valid.length < files.length) new import_obsidian16.Notice("\u5DF2\u8DF3\u8FC7\u975E\u56FE\u7247\u6587\u4EF6");
             if (valid.length) void this.uploadLocalFiles(valid, localBtn, addImage);
           };
           fileInput.addEventListener("change", () => {
@@ -6742,7 +7938,7 @@ var ProductEditorModal = class extends DraftModal {
           fileInput.value = "";
           if (!file) return;
           if (!isSupportedVideoFile(file)) {
-            new import_obsidian13.Notice("\u8BF7\u9009\u62E9\u89C6\u9891\u6587\u4EF6\uFF08" + VIDEO_EXT.join(" / ") + "\uFF09");
+            new import_obsidian16.Notice("\u8BF7\u9009\u62E9\u89C6\u9891\u6587\u4EF6\uFF08" + VIDEO_EXT.join(" / ") + "\uFF09");
             return;
           }
           void this.uploadLocalFiles([file], localBtn, (path) => {
@@ -6763,7 +7959,7 @@ var ProductEditorModal = class extends DraftModal {
     this.cancelBtn = cancel;
     cancel.addEventListener("click", () => {
       if (this.saving) {
-        new import_obsidian13.Notice("\u6B63\u5728\u4FDD\u5B58\uFF0C\u8BF7\u7B49\u5F85\u4FDD\u5B58\u7ED3\u679C");
+        new import_obsidian16.Notice("\u6B63\u5728\u4FDD\u5B58\uFF0C\u8BF7\u7B49\u5F85\u4FDD\u5B58\u7ED3\u679C");
         return;
       }
       this.close();
@@ -6802,16 +7998,37 @@ var ProductEditorModal = class extends DraftModal {
     if (sku == null ? void 0 : sku.rows[index]) (_a = this.skuEditor) == null ? void 0 : _a.focusField(sku.rows[index], key);
   }
   async handleSave(saveBtn) {
-    var _a;
+    var _a, _b;
     if (this.saving || this.closedByUser) return;
     if (!this.draft.name.trim()) {
-      new import_obsidian13.Notice("\u8BF7\u586B\u5199\u4EA7\u54C1\u540D\u79F0");
+      new import_obsidian16.Notice("\u8BF7\u586B\u5199\u4EA7\u54C1\u540D\u79F0");
       if (this.nameInput) this.nameInput.focus();
       return;
     }
     if (this.skuEditor && !this.skuEditor.validate()) return;
     if (this.settings && templateFor(this.settings.config, this.draft, this.isNew) !== this.template)
       this.switchTemplate();
+    if (this.repo && !this.fieldsChanged) {
+      const latest = setup(this.repo.data);
+      const spec = (s) => JSON.stringify([s.fields, s.skuFields, s.config.templates]);
+      if (spec(latest) !== spec(this.expected)) {
+        const fields = new Map([...latest.fields, ...latest.skuFields].map((f) => [String(f.key), f]));
+        for (const old of [...this.expected.fields, ...this.expected.skuFields]) {
+          const current = fields.get(old.key);
+          if (!current || current.removed !== old.removed || current.format !== old.format || "kind" in current && "kind" in old && current.kind !== old.kind) {
+            new import_obsidian16.Notice("\u5B57\u6BB5\u5DF2\u79FB\u9664\u6216\u7C7B\u578B\u5DF2\u53D8\u5316\u3002\u5DF2\u4FDD\u7559\u8F93\u5165\uFF0C\u8BF7\u5148\u6838\u5BF9\u5B57\u6BB5\u914D\u7F6E\u3002");
+            return;
+          }
+        }
+        this.expected = deepClone(latest);
+        this.settings = latest;
+        this.template = templateFor(latest.config, this.draft, this.isNew);
+        this.buildFields();
+        this.buildTiers((_a = this.skuEditor) == null ? void 0 : _a.state());
+        new import_obsidian16.Notice("\u5DF2\u540C\u6B65\u5B57\u6BB5\u914D\u7F6E\uFF0C\u8BF7\u6838\u5BF9\u540E\u518D\u6B21\u4FDD\u5B58\u3002");
+        return;
+      }
+    }
     if (!this.checkRules()) return;
     this.saving = true;
     this.contentEl.inert = true;
@@ -6824,26 +8041,37 @@ var ProductEditorModal = class extends DraftModal {
       if (this.uploadErrors.length) {
         const list = this.uploadErrors.map((e) => `${e.name}\uFF08${e.message}\uFF09`).join("\u3001");
         this.uploadErrors = [];
-        new import_obsidian13.Notice("\u4EE5\u4E0B\u6587\u4EF6\u4E0A\u4F20\u5931\u8D25\uFF0C\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u5904\u7406\u540E\u91CD\u8BD5\uFF1A" + list);
+        new import_obsidian16.Notice("\u4EE5\u4E0B\u6587\u4EF6\u4E0A\u4F20\u5931\u8D25\uFF0C\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u5904\u7406\u540E\u91CD\u8BD5\uFF1A" + list);
         return;
       }
       const candidate = normalizeCurrentProduct({
         ...deepClone(this.draft),
-        templateId: (_a = this.draft.templateId) != null ? _a : this.isNew && this.template && !this.template.categories.includes(this.draft.category.trim()) && this.template.id !== "base" ? this.template.id : void 0,
+        templateId: (_b = this.draft.templateId) != null ? _b : this.isNew && this.template && !this.template.categories.includes(this.draft.category.trim()) && this.template.id !== "base" ? this.template.id : void 0,
         updatedAt: Date.now()
       });
-      const ok = await this.onSave(candidate);
+      let ok;
+      if (this.repo && this.fieldsChanged) {
+        ok = await this.repo.saveProductWithSetup(candidate, this.original, this.settings, this.expected);
+        if (!ok && this.repo.lastError instanceof Error) throw this.repo.lastError;
+      } else {
+        if (this.repo) {
+          const now = setup(this.repo.data);
+          const schema = (s) => JSON.stringify([s.fields, s.skuFields, s.config.templates]);
+          if (schema(now) !== schema(this.expected)) throw Error("\u5B57\u6BB5\u914D\u7F6E\u5DF2\u53D1\u751F\u53D8\u5316\uFF0C\u8BF7\u4FDD\u7559\u8349\u7A3F\u5E76\u6838\u5BF9\u6700\u65B0\u8BBE\u7F6E");
+        }
+        ok = await this.onSave(candidate);
+      }
       if (!ok) {
-        new import_obsidian13.Notice("\u4FDD\u5B58\u5931\u8D25\uFF0C\u8349\u7A3F\u4E0E\u9644\u4EF6\u5DF2\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5");
+        new import_obsidian16.Notice("\u4FDD\u5B58\u5931\u8D25\uFF0C\u8349\u7A3F\u4E0E\u9644\u4EF6\u5DF2\u4FDD\u7559\uFF0C\u53EF\u91CD\u8BD5");
         return;
       }
       this.session.commit();
       this.saved = true;
       this.draft = deepClone(candidate);
-      new import_obsidian13.Notice(this.isNew ? "\u4EA7\u54C1\u5DF2\u6DFB\u52A0" : "\u4EA7\u54C1\u5DF2\u66F4\u65B0");
+      new import_obsidian16.Notice(this.isNew ? "\u4EA7\u54C1\u5DF2\u6DFB\u52A0" : "\u4EA7\u54C1\u5DF2\u66F4\u65B0");
       if (!this.closedByUser) this.close();
     } catch (e) {
-      new import_obsidian13.Notice("\u4FDD\u5B58\u5931\u8D25\uFF1A" + (e instanceof Error ? e.message : String(e)));
+      new import_obsidian16.Notice("\u4FDD\u5B58\u5931\u8D25\uFF1A" + (e instanceof Error ? e.message : String(e)));
     } finally {
       this.saving = false;
       this.contentEl.inert = false;
@@ -6861,13 +8089,13 @@ var ProductEditorModal = class extends DraftModal {
     try {
       const report = await this.session.cancel(this.getExternalRefs());
       if (report.failed.length) {
-        new import_obsidian13.Notice("\u6E05\u7406\u9644\u4EF6\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.failed.map((f) => f.path).join("\u3001"));
+        new import_obsidian16.Notice("\u6E05\u7406\u9644\u4EF6\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.failed.map((f) => f.path).join("\u3001"));
       }
       if (report.ambiguous.length) {
-        new import_obsidian13.Notice("\u4EE5\u4E0B\u9644\u4EF6\u5F52\u5C5E\u4E0D\u660E\u786E\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.ambiguous.join("\u3001"));
+        new import_obsidian16.Notice("\u4EE5\u4E0B\u9644\u4EF6\u5F52\u5C5E\u4E0D\u660E\u786E\uFF0C\u5DF2\u4FDD\u7559\uFF1A" + report.ambiguous.join("\u3001"));
       }
     } catch (e) {
-      new import_obsidian13.Notice("\u6E05\u7406\u9644\u4EF6\u5F02\u5E38\uFF0C\u5DF2\u4FDD\u7559\u6587\u4EF6\uFF1A" + (e instanceof Error ? e.message : String(e)));
+      new import_obsidian16.Notice("\u6E05\u7406\u9644\u4EF6\u5F02\u5E38\uFF0C\u5DF2\u4FDD\u7559\u6587\u4EF6\uFF1A" + (e instanceof Error ? e.message : String(e)));
     }
   }
   onClose() {
@@ -6883,7 +8111,7 @@ var ProductEditorModal = class extends DraftModal {
     if (!files.length) return;
     if (this.saving) return;
     if (this.session.isClosed) {
-      new import_obsidian13.Notice("\u7F16\u8F91\u5668\u5DF2\u5173\u95ED\uFF0C\u65E0\u6CD5\u7EE7\u7EED\u4E0A\u4F20");
+      new import_obsidian16.Notice("\u7F16\u8F91\u5668\u5DF2\u5173\u95ED\uFF0C\u65E0\u6CD5\u7EE7\u7EED\u4E0A\u4F20");
       return;
     }
     const oldText = btn.textContent || "";
@@ -6904,10 +8132,10 @@ var ProductEditorModal = class extends DraftModal {
           const msg = e instanceof Error ? e.message : String(e);
           const name = file.name || "\u6587\u4EF6";
           this.uploadErrors.push({ name, message: msg });
-          new import_obsidian13.Notice(`\u4E0A\u4F20\u5931\u8D25\uFF08${name}\uFF09\uFF1A${msg}`);
+          new import_obsidian16.Notice(`\u4E0A\u4F20\u5931\u8D25\uFF08${name}\uFF09\uFF1A${msg}`);
         }
       }
-      if (ok) new import_obsidian13.Notice(files.length > 1 ? `\u5DF2\u4E0A\u4F20 ${ok} \u4E2A\u6587\u4EF6` : "\u5DF2\u4E0A\u4F20");
+      if (ok) new import_obsidian16.Notice(files.length > 1 ? `\u5DF2\u4E0A\u4F20 ${ok} \u4E2A\u6587\u4EF6` : "\u5DF2\u4E0A\u4F20");
     } finally {
       btn.disabled = false;
       btn.textContent = oldText;
@@ -6926,7 +8154,7 @@ var ProductEditorModal = class extends DraftModal {
     const body = field.createEl("div", { cls: "pl-field-body" });
     build(body);
   }
-  buildTiers() {
+  buildTiers(state) {
     if (!this.tiers) return;
     this.tiers.empty();
     this.skuFields = selected(this.settings.skuFields, this.template);
@@ -6937,7 +8165,13 @@ var ProductEditorModal = class extends DraftModal {
       this.skuFields,
       this.settings.config,
       this.template,
-      this.repo
+      this.repo,
+      this.repo ? this.manage : void 0,
+      state,
+      this.uploadLocalFiles.bind(this),
+      this.repo ? () => {
+        this.fieldsChanged = true;
+      } : void 0
     );
   }
   buildFields() {
@@ -6966,12 +8200,18 @@ var ProductEditorModal = class extends DraftModal {
     for (const g of grouped(this.fields, this.template)) {
       const parent = g.name ? root.createEl("details") : root;
       if (parent instanceof HTMLDetailsElement) {
-        parent.open = true;
+        const id = this.template.id + "-" + g.name;
+        parent.open = !this.collapsed.has(id);
+        parent.ontoggle = () => {
+          if (parent.open) this.collapsed.delete(id);
+          else this.collapsed.add(id);
+        };
         parent.createEl("summary", { text: g.name });
       }
       const grid = parent.createEl("div", { cls: "pl-form-grid" });
       for (const f of g.items) this.gridField(grid, f);
     }
+    if (this.repo) button(root, "\uFF0B \u6DFB\u52A0\u4EA7\u54C1\u5C5E\u6027", () => this.manage("product", "add"), "pl-field-more");
   }
   switchTemplate() {
     var _a;
@@ -7004,7 +8244,7 @@ var ProductEditorModal = class extends DraftModal {
         if (err) {
           if (previous[i] && v === valueOf(previous[i], f)) warnings.add(label + " " + err + "\uFF08\u65E7\u503C\uFF09");
           else {
-            new import_obsidian13.Notice(label + " " + err);
+            new import_obsidian16.Notice(label + " " + err);
             if ("scope" in f) (_d = this.skuEditor) == null ? void 0 : _d.focusField(o, f.key);
             else this.focusIssue(f.key);
             return false;
@@ -7023,8 +8263,9 @@ var ProductEditorModal = class extends DraftModal {
     const cell2 = grid.createEl(meta.format ? "div" : "label", {
       cls: "pl-grid-field" + (meta.wide ? " is-wide" : "")
     });
-    cell2.createEl("span", { cls: "pl-field-label", text: meta.label });
-    const input2 = meta.wide ? cell2.createEl("textarea", { cls: "pl-textarea", attr: { rows: "2" } }) : cell2.createEl("input", { type: "text" });
+    const title = cell2.createEl("span", { cls: "pl-field-label", text: meta.label });
+    if (this.repo) holdField(title, () => this.manage("product", meta.key));
+    const input2 = meta.wide || meta.format === "images" ? cell2.createEl("textarea", { cls: "pl-textarea", attr: { rows: "2" } }) : cell2.createEl("input", { type: "text" });
     const r = this.template.rules[meta.key];
     input2.dataset.field = meta.key;
     input2.setAttribute("aria-label", meta.label);
@@ -7038,24 +8279,24 @@ var ProductEditorModal = class extends DraftModal {
           this.switchTemplate();
       };
     input2.value = (_b = this.draft[meta.key]) != null ? _b : "";
-    attributeInput(cell2, input2, meta);
-    if (meta.format === "image")
-      button(
-        cell2,
-        "\u9009\u62E9\u4ED3\u5E93\u56FE\u7247",
-        () => new MediaPickerModal(this.app, IMAGE_EXT, (path) => {
-          input2.value = path;
-          input2.dispatchEvent(new Event("input", { bubbles: true }));
-        }).open()
-      );
+    attributeInput(
+      cell2,
+      input2,
+      meta,
+      false,
+      this.repo ? () => {
+        this.fieldsChanged = true;
+      } : void 0
+    );
+    fieldMedia(this.app, cell2, input2, meta, this.uploadLocalFiles.bind(this));
     input2.addEventListener("input", () => {
-      this.draft[meta.key] = input2.value;
+      this.draft[meta.key] = normalizedInput(meta, input2.value);
     });
   }
 };
 
 // src/ui/library.ts
-var ProductLibraryView = class extends import_obsidian14.ItemView {
+var ProductLibraryView = class extends import_obsidian17.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.fields = activeFields();
@@ -7216,14 +8457,14 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
   buildToolbar() {
     const bar = this.contentEl.createEl("div", { cls: "pl-toolbar" });
     const title = bar.createEl("div", { cls: "pl-toolbar-title" });
-    (0, import_obsidian14.setIcon)(title.createEl("span", { cls: "pl-toolbar-icon" }), "library-big");
+    (0, import_obsidian17.setIcon)(title.createEl("span", { cls: "pl-toolbar-icon" }), "library-big");
     title.createEl("span", { text: "\u4EA7\u54C1\u5E93" });
     this.countEl = title.createEl("span", { cls: "pl-count", attr: { "aria-live": "polite" } });
     this.viewsBar = bar.createEl("div", { cls: "pl-saved-views", attr: { "aria-label": "\u5DF2\u4FDD\u5B58\u89C6\u56FE" } });
     this.drawViews();
     const actions = bar.createEl("div", { cls: "pl-toolbar-actions" });
     const box = actions.createEl("div", { cls: "pl-search-box" });
-    (0, import_obsidian14.setIcon)(box.createEl("span"), "search");
+    (0, import_obsidian17.setIcon)(box.createEl("span"), "search");
     const search = box.createEl("input", {
       type: "search",
       cls: "pl-search",
@@ -7256,12 +8497,12 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       cls: "pl-btn pl-refresh",
       attr: { title: "\u4ECE\u78C1\u76D8\u5237\u65B0\u4EA7\u54C1\u5E93", "aria-label": "\u5237\u65B0\u4EA7\u54C1\u5E93" }
     });
-    (0, import_obsidian14.setIcon)(reload.createEl("span"), "refresh-cw");
+    (0, import_obsidian17.setIcon)(reload.createEl("span"), "refresh-cw");
     reload.createEl("span", { text: "\u5237\u65B0" });
     reload.onclick = async () => {
       if (reload.disabled) return;
       if (this.plugin.loadError) {
-        new import_obsidian14.Notice("\u542F\u52A8\u65F6\u672A\u80FD\u52A0\u8F7D\u4EA7\u54C1\u5E93\uFF0C\u8BF7\u4FEE\u590D\u6570\u636E\u540E\u91CD\u65B0\u52A0\u8F7D\u63D2\u4EF6");
+        new import_obsidian17.Notice("\u542F\u52A8\u65F6\u672A\u80FD\u52A0\u8F7D\u4EA7\u54C1\u5E93\uFF0C\u8BF7\u4FEE\u590D\u6570\u636E\u540E\u91CD\u65B0\u52A0\u8F7D\u63D2\u4EF6");
         return;
       }
       reload.disabled = true;
@@ -7269,9 +8510,9 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       const repo = this.plugin.repository;
       try {
         const ok = await repo.refresh(() => this.plugin.loadData());
-        if (ok) new import_obsidian14.Notice("\u5DF2\u5237\u65B0 \xB7 " + repo.data.products.length + " \u4EF6\u4EA7\u54C1");
+        if (ok) new import_obsidian17.Notice("\u5DF2\u5237\u65B0 \xB7 " + repo.data.products.length + " \u4EF6\u4EA7\u54C1");
         else
-          new import_obsidian14.Notice(
+          new import_obsidian17.Notice(
             "\u672A\u5237\u65B0\uFF0C\u4FDD\u7559\u5F53\u524D\u6570\u636E\u3002" + (repo.lastError instanceof Error ? repo.lastError.message : "\u8BF7\u68C0\u67E5\u6587\u4EF6")
           );
       } finally {
@@ -7283,7 +8524,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       cls: "pl-btn pl-open-settings",
       attr: { title: "\u4EA7\u54C1\u5E93\u8BBE\u7F6E", "aria-label": "\u4EA7\u54C1\u5E93\u8BBE\u7F6E", "aria-haspopup": "dialog" }
     });
-    (0, import_obsidian14.setIcon)(settings.createEl("span"), "settings");
+    (0, import_obsidian17.setIcon)(settings.createEl("span"), "settings");
     settings.createEl("span", { text: "\u8BBE\u7F6E" });
     settings.disabled = !!this.plugin.loadError;
     settings.onclick = async () => {
@@ -7292,21 +8533,21 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       this.plugin.openLibrarySettings();
     };
     const addBtn = title.createEl("button", { cls: "pl-btn pl-btn-primary" });
-    (0, import_obsidian14.setIcon)(addBtn.createEl("span"), "plus");
+    (0, import_obsidian17.setIcon)(addBtn.createEl("span"), "plus");
     addBtn.createEl("span", { text: "\u65B0\u589E\u4EA7\u54C1" });
     addBtn.onclick = () => this.openEditor(null);
     this.filterBtn = actions.createEl("button", {
       cls: "pl-btn",
       attr: { "aria-haspopup": "dialog", "aria-label": "\u7B5B\u9009\u4EA7\u54C1" }
     });
-    (0, import_obsidian14.setIcon)(this.filterBtn.createEl("span"), "sliders-horizontal");
+    (0, import_obsidian17.setIcon)(this.filterBtn.createEl("span"), "sliders-horizontal");
     this.filterBtn.createEl("span", { text: "\u7B5B\u9009" });
     this.filterBtn.onclick = () => this.openFilters();
     const prices = this.pricesButton = actions.createEl("button", {
       cls: "pl-btn pl-window-prices",
       attr: { title: "\u5F53\u524D\u7A97\u53E3\u4EF7\u683C", "aria-label": "\u5F53\u524D\u7A97\u53E3\u4EF7\u683C" }
     });
-    (0, import_obsidian14.setIcon)(prices.createEl("span"), "tags");
+    (0, import_obsidian17.setIcon)(prices.createEl("span"), "tags");
     prices.createEl("span", { text: "\u4EF7\u683C" });
     const refreshPrices = () => {
       this.syncPriceModes();
@@ -7377,7 +8618,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
           "aria-pressed": String(this.viewMode === m.key)
         }
       });
-      (0, import_obsidian14.setIcon)(b.createEl("span", { cls: "pl-mode-icon" }), m.icon);
+      (0, import_obsidian17.setIcon)(b.createEl("span", { cls: "pl-mode-icon" }), m.icon);
       b.createEl("span", { cls: "pl-mode-label", text: m.label });
       b.addEventListener("click", async () => {
         var _a, _b, _c;
@@ -7423,14 +8664,14 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       cls: "pl-btn pl-export",
       attr: { title: "\u5BFC\u51FA CSV", "aria-label": "\u5BFC\u51FA CSV" }
     });
-    (0, import_obsidian14.setIcon)(exportBtn.createEl("span"), "download");
+    (0, import_obsidian17.setIcon)(exportBtn.createEl("span"), "download");
     exportBtn.createEl("span", { text: "\u5BFC\u51FA" });
     exportBtn.onclick = () => this.exportCsv();
     const more = actions.createEl("button", {
       cls: "pl-btn pl-more",
       attr: { title: "\u66F4\u591A", "aria-label": "\u66F4\u591A" }
     });
-    (0, import_obsidian14.setIcon)(more, "more-horizontal");
+    (0, import_obsidian17.setIcon)(more, "more-horizontal");
     more.addEventListener("click", (e) => this.showMoreMenu(e));
     this.pickBar = bar.createEl("div", { cls: "pl-flex pl-x-pick" });
     this.pickCount = this.pickBar.createEl("span");
@@ -7443,7 +8684,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
     button(
       this.pickBar,
       "\u5BFC\u51FA\u6240\u9009",
-      () => this.picked.size ? this.exportCsv() : new import_obsidian14.Notice("\u8BF7\u5148\u9009\u62E9\u4EA7\u54C1"),
+      () => this.picked.size ? this.exportCsv() : new import_obsidian17.Notice("\u8BF7\u5148\u9009\u62E9\u4EA7\u54C1"),
       "mod-cta"
     );
     this.chips = bar.createEl("div", { cls: "pl-filters" });
@@ -7492,7 +8733,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
   }
   manageView(view) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
-    const modal = new import_obsidian14.Modal(this.app), el = modal.contentEl;
+    const modal = new import_obsidian17.Modal(this.app), el = modal.contentEl;
     modal.titleEl.setText(view ? "\u7BA1\u7406\u89C6\u56FE" : "\u4FDD\u5B58\u5F53\u524D\u89C6\u56FE");
     const draft = clone(this.settings), expected = JSON.stringify(this.settings);
     const list = (_b = (_a = draft.config).savedViews) != null ? _b : _a.savedViews = [];
@@ -7530,14 +8771,14 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       const next = action2 === "rename" && view ? clone(view) : snapshot;
       next.name = name.value.trim();
       if (action2 !== "delete" && (!next.name || next.name === "\u5168\u90E8\u4EA7\u54C1" || list.some((x) => x.id !== next.id && x.name === next.name)))
-        return void new import_obsidian14.Notice("\u8BF7\u586B\u5199\u4E0D\u91CD\u590D\u7684\u89C6\u56FE\u540D\u79F0");
+        return void new import_obsidian17.Notice("\u8BF7\u586B\u5199\u4E0D\u91CD\u590D\u7684\u89C6\u56FE\u540D\u79F0");
       if (action2 === "delete" && !confirm("\u5220\u9664\u89C6\u56FE\u300C" + view.name + "\u300D\uFF1F\u4EA7\u54C1\u8D44\u6599\u4F1A\u4FDD\u7559\u3002")) return;
       draft.config.savedViews = action2 === "delete" ? list.filter((x) => x.id !== next.id) : view ? list.map((v) => v.id === next.id ? next : v) : [...list, next];
       el.inert = true;
       const repo = this.plugin.repository;
       if (!await repo.saveSetup(draft, expected)) {
         el.inert = false;
-        new import_obsidian14.Notice(String(repo.lastError));
+        new import_obsidian17.Notice(String(repo.lastError));
         return;
       }
       modal.close();
@@ -7649,7 +8890,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
   }
   reviewData() {
     const repo = this.plugin.repository;
-    const modal = new import_obsidian14.Modal(this.app);
+    const modal = new import_obsidian17.Modal(this.app);
     modal.titleEl.setText("\u5168\u5E93\u89C4\u5219\u6838\u5BF9");
     const draw = () => {
       const root = modal.contentEl;
@@ -7687,7 +8928,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
     draw();
   }
   showMoreMenu(evt) {
-    const menu = new import_obsidian14.Menu();
+    const menu = new import_obsidian17.Menu();
     menu.addItem(
       (item) => item.setTitle("\u5168\u5E93\u89C4\u5219\u6838\u5BF9").setIcon("list-checks").onClick(() => this.reviewData())
     );
@@ -7710,9 +8951,9 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       draft.products = samples.concat(draft.products.filter((p) => !String(p.id).startsWith("sample-")));
     });
     if (ok) {
-      new import_obsidian14.Notice("\u5DF2\u8F7D\u5165\u793A\u4F8B\u6570\u636E");
+      new import_obsidian17.Notice("\u5DF2\u8F7D\u5165\u793A\u4F8B\u6570\u636E");
     } else {
-      new import_obsidian14.Notice("\u8F7D\u5165\u793A\u4F8B\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
+      new import_obsidian17.Notice("\u8F7D\u5165\u793A\u4F8B\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
     }
   }
   unavailableFilters() {
@@ -7776,7 +9017,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       (_d = this.table) == null ? void 0 : _d.call(this, products);
     } else {
       const active = (_e = this.settings.config.savedViews) == null ? void 0 : _e.find((x) => x.id === this.activeView);
-      const visible = new Set(products);
+      const visible2 = new Set(products);
       let index = 0;
       for (const product of all) {
         let card = this.cards.get(product);
@@ -7800,13 +9041,13 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
           }
           box.checked = this.picked.has(product.id);
         } else box == null ? void 0 : box.remove();
-        const hidden = !visible.has(product);
+        const hidden = !visible2.has(product);
         if (card.hidden !== hidden) card.hidden = hidden;
       }
     }
     if (products.length === 0) {
       const empty = this.grid.createEl("div", { cls: "pl-empty" });
-      (0, import_obsidian14.setIcon)(empty.createEl("div", { cls: "pl-empty-icon" }), "package-open");
+      (0, import_obsidian17.setIcon)(empty.createEl("div", { cls: "pl-empty-icon" }), "package-open");
       const hasFilter = !!this.query || isFilterActive(this.filter);
       empty.createEl("div", {
         cls: "pl-empty-title",
@@ -7863,7 +9104,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       () => {
         const latest = this.plugin.repository.data.products.find((p) => p.id === product.id);
         if (latest) this.openEditor(latest);
-        else new import_obsidian14.Notice("\u6B64\u4EA7\u54C1\u5DF2\u5220\u9664");
+        else new import_obsidian17.Notice("\u6B64\u4EA7\u54C1\u5DF2\u5220\u9664");
       },
       selected(fields, t, l),
       selected(skuFields, t, l),
@@ -7876,7 +9117,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
     const repository = this.plugin.repository;
     const original = product ? repository.data.products.find((p) => p.id === product.id) : void 0;
     if (skuId && JSON.stringify(original) !== JSON.stringify(product)) {
-      new import_obsidian14.Notice("\u6B64\u4EA7\u54C1\u5DF2\u53D8\u66F4\u6216\u5220\u9664\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00");
+      new import_obsidian17.Notice("\u6B64\u4EA7\u54C1\u5DF2\u53D8\u66F4\u6216\u5220\u9664\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00");
       return;
     }
     const modal = new ProductEditorModal(this.app, product, {
@@ -7885,17 +9126,23 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
       skuFields: this.plugin.repository.data.skuFields,
       isNew: !original,
       onSave: async (saved) => {
-        const ok = await repository.updateProduct(saved, original);
+        const ok = await repository.updateProduct(saved, original, setup(repository.data));
         if (!ok && repository.lastError instanceof Error) throw repository.lastError;
         return ok;
       },
       getExternalRefs: () => {
         const refs = [];
         this.plugin.repository.data.products.forEach((p) => {
-          var _a;
+          var _a, _b;
           collectProductMediaPaths(p).forEach((x) => refs.push(x));
-          for (const field of (_a = repository.data.fields) != null ? _a : [])
-            if (field.format === "image" && p[field.key]) refs.push(p[field.key]);
+          for (const f of [...(_a = repository.data.fields) != null ? _a : [], ...(_b = repository.data.skuFields) != null ? _b : []]) {
+            if (f.format !== "image" && f.format !== "images") continue;
+            const records = !("scope" in f) ? [p] : f.scope === "sku" ? p.skus : p.skus.flatMap((x) => x.rows);
+            for (const record of records) {
+              const paths = Reflect.get(record, f.key);
+              if (typeof paths === "string") refs.push(...paths.split("\n"));
+            }
+          }
         });
         return refs;
       }
@@ -7913,9 +9160,9 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
     if (!window.confirm(`\u786E\u5B9A\u5220\u9664\u300C${product.name || "\u672A\u547D\u540D\u4EA7\u54C1"}\u300D\u5417\uFF1F`)) return;
     const ok = await this.plugin.repository.deleteProduct(product.id);
     if (ok) {
-      new import_obsidian14.Notice("\u4EA7\u54C1\u5DF2\u5220\u9664");
+      new import_obsidian17.Notice("\u4EA7\u54C1\u5DF2\u5220\u9664");
     } else {
-      new import_obsidian14.Notice("\u5220\u9664\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
+      new import_obsidian17.Notice("\u5220\u9664\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6570\u636E\u6587\u4EF6\u662F\u5426\u53EF\u5199");
     }
   }
   importData() {
@@ -7932,7 +9179,7 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
             const parsed = JSON.parse(String(reader.result));
             const checked = checkProductData(Array.isArray(parsed) ? { products: parsed } : parsed);
             if (checked.status === "error") {
-              new import_obsidian14.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + checked.error);
+              new import_obsidian17.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + checked.error);
               return;
             }
             const incoming = checked.products.map((raw) => {
@@ -7948,12 +9195,12 @@ var ProductLibraryView = class extends import_obsidian14.ItemView {
             );
             if (!ok) {
               const error = this.plugin.repository.lastError;
-              new import_obsidian14.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + (error instanceof Error ? error.message : "\u6570\u636E\u6587\u4EF6\u5199\u5165\u5931\u8D25"));
+              new import_obsidian17.Notice("\u5BFC\u5165\u5931\u8D25\uFF1A" + (error instanceof Error ? error.message : "\u6570\u636E\u6587\u4EF6\u5199\u5165\u5931\u8D25"));
               return;
             }
-            new import_obsidian14.Notice(`\u5DF2\u5BFC\u5165 ${incoming.length} \u4EF6\u4EA7\u54C1`);
+            new import_obsidian17.Notice(`\u5DF2\u5BFC\u5165 ${incoming.length} \u4EF6\u4EA7\u54C1`);
           } catch (e) {
-            new import_obsidian14.Notice("\u5BFC\u5165\u5931\u8D25\uFF1AJSON \u683C\u5F0F\u4E0D\u6B63\u786E");
+            new import_obsidian17.Notice("\u5BFC\u5165\u5931\u8D25\uFF1AJSON \u683C\u5F0F\u4E0D\u6B63\u786E");
           }
         })();
       };
@@ -8007,7 +9254,7 @@ function createAdapterIO(adapter) {
     }
   };
 }
-var ProductLibraryPlugin = class extends import_obsidian15.Plugin {
+var ProductLibraryPlugin = class extends import_obsidian18.Plugin {
   constructor() {
     super(...arguments);
     this.loadError = "";
@@ -8022,7 +9269,7 @@ var ProductLibraryPlugin = class extends import_obsidian15.Plugin {
       }
     } catch (e) {
     }
-    new import_obsidian15.Notice("\u8BF7\u5728 Obsidian \u8BBE\u7F6E \u2192 \u7B2C\u4E09\u65B9\u63D2\u4EF6\u4E2D\u6253\u5F00\u4EA7\u54C1\u5E93\u8BBE\u7F6E");
+    new import_obsidian18.Notice("\u8BF7\u5728 Obsidian \u8BBE\u7F6E \u2192 \u7B2C\u4E09\u65B9\u63D2\u4EF6\u4E2D\u6253\u5F00\u4EA7\u54C1\u5E93\u8BBE\u7F6E");
   }
   async onload() {
     const adapter = this.app.vault.adapter;
@@ -8044,17 +9291,18 @@ var ProductLibraryPlugin = class extends import_obsidian15.Plugin {
       this.repository = new Repository(createDefaultData(), async () => {
         throw new Error(this.loadError);
       });
-      new import_obsidian15.Notice("\u4EA7\u54C1\u5E93\u52A0\u8F7D\u5931\u8D25\uFF1A" + this.loadError, 0);
+      new import_obsidian18.Notice("\u4EA7\u54C1\u5E93\u52A0\u8F7D\u5931\u8D25\uFF1A" + this.loadError, 0);
     } else {
-      this.repository = new Repository(result.data, (data) => this.saveData(data), async (previous) => {
-        const path = pluginDir + "/before-batch.json";
+      this.repository = new Repository(result.data, (data) => this.saveData(data), async (previous, category) => {
+        if (category && !await adapter.exists(backupsDir)) await adapter.mkdir(backupsDir);
+        const path = category ? backupsDir + "/before-" + category + "-change.json" : pluginDir + "/before-batch.json";
         const raw = JSON.stringify(previous);
         await adapter.write(path, raw);
-        if (await adapter.read(path) !== raw) throw new Error("\u6279\u91CF\u4FEE\u6539\u524D\u5907\u4EFD\u6821\u9A8C\u5931\u8D25");
+        if (await adapter.read(path) !== raw) throw new Error("\u64CD\u4F5C\u524D\u5907\u4EFD\u6821\u9A8C\u5931\u8D25\uFF0C\u672A\u4FDD\u5B58\u4FEE\u6539");
       });
       this.addSettingTab(new ProductSettings(this));
       if (result.status === "migrated") {
-        new import_obsidian15.Notice(
+        new import_obsidian18.Notice(
           "\u5DF2\u5347\u7EA7\u4EA7\u54C1\u5E93\u5E76\u5907\u4EFD\u539F\u6587\u4EF6\u3002\u4EF7\u683C\u3001\u6210\u672C\u548C\u5229\u6DA6\u8BF7\u624B\u52A8\u586B\u5199\u3002"
         );
       }
@@ -8080,7 +9328,7 @@ var ProductLibraryPlugin = class extends import_obsidian15.Plugin {
     });
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
-        if (!(file instanceof import_obsidian15.TFile)) return;
+        if (!(file instanceof import_obsidian18.TFile)) return;
         const ext = file.extension.toLowerCase();
         if (!IMAGE_EXT.includes(ext) && !VIDEO_EXT.includes(ext)) return;
         menu.addItem(

@@ -1,3 +1,4 @@
+import { normalizedInput } from './fields';
 import { allFields, ruleError, scope, templateFor, valueOf, type Setup } from './config';
 import { parseValue, structural } from './sku';
 import type { PriceRow, Product, Sku } from '../types';
@@ -20,7 +21,7 @@ export function planBatch(s: Setup, products: Product[], edit: BatchEdit, all: P
   if (/[\r\n]/.test(text)) throw Error('请输入单行内容');
   if (mode !== 'clear' && !text) throw Error('请输入新值');
   if (key === 'status' && !text) throw Error('状态不能为空');
-  const value = 'scope' in field ? parseValue(text, field) : text;
+  const value = 'scope' in field ? parseValue(text, field) : normalizedInput(field,text);
   const after = valueOf({ [key]: value }, field);
   const changes: { record: Target; path: string; before: unknown }[] = [];
   const affected = new Set<Product>();

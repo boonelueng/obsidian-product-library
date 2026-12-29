@@ -1,5 +1,5 @@
 import { tint } from './price-panel';
-import { dependencies, fieldUsage } from '../domain/config';
+import { manageFields, fieldKind } from './field-manager';
 import { flex, group, button, input, check, select, line, reorder } from './controls';
 import { exportSettings } from './export-settings';
 import { sizes, numeric, formats, mode, tones, copyModes } from '../domain/card-prices';
@@ -8,7 +8,6 @@ import type ProductLibraryPlugin from '../main';
 import { uid, emptyProduct, emptySku } from '../domain/product';
 import { structural } from '../domain/sku';
 import { filterFields } from '../domain/filter';
-import { productFormats, type ProductField } from '../types';
 import { isCustom, formatError } from '../domain/fields';
 import {
   selected,
@@ -28,13 +27,12 @@ import {
   type Setup,
   type View,
   type Layout,
-  type Rule,
 } from '../domain/config';
 import type { SkuScope, ViewMode } from '../types';
 import { renderCard } from './card';
 
 const scopes = { product: '产品属性', sku: '规格资料', row: '价格档' };
-const kinds = { text: '文本', number: '数字', count: '正整数', rate: '百分比', percent: '百分比', discount: '折' };
+
 function toggle(layout: Layout, key: string, show: boolean) {
   layout.hidden = (layout.hidden ?? []).filter((k) => k !== key);
   if (!show) layout.hidden.push(key);
@@ -96,13 +94,23 @@ export class ProductSettings extends PluginSettingTab {
         new Notice('设置没有变化');
         return;
       }
-      const previous=setup(this.repo.data);
-      for(const f of valid.fields) {
+      const previous = setup(this.repo.data);
+      for (const f of valid.fields) {
         if (!f.format || f.removed) continue;
-        const old=previous.fields.find(x=>x.key===f.key);
-        if(old?.format===f.format && JSON.stringify(old.options)===JSON.stringify(f.options)) continue;
-        const n=this.repo.data.products.filter(p=>formatError((p[f.key]??'').trim(),f)).length;
-        if(n && !confirm('「'+f.label+'」有 '+n+' 件产品的原值不符合新格式，将保留原值。保存后可通过全库规则核对定位。继续？')) return;
+        const old = previous.fields.find((x) => x.key === f.key);
+        if (old?.format === f.format && JSON.stringify(old.options) === JSON.stringify(f.options)) continue;
+        const n = this.repo.data.products.filter((p) => formatError((p[f.key] ?? '').trim(), f)).length;
+        if (
+          n &&
+          !confirm(
+            '「' +
+              f.label +
+              '」有 ' +
+              n +
+              ' 件产品的原值不符合新格式，将保留原值。保存后可通过全库规则核对定位。继续？',
+          )
+        )
+          return;
       }
       const changes = convertValues(this.repo.data.products, previous, valid);
       if (changes && !confirm('将转换 ' + changes + ' 个字段值，保存前会自动备份。继续？')) return;
@@ -233,7 +241,7 @@ export class ProductSettings extends PluginSettingTab {
       const list = selected(this.viewFields(v), t, l);
       const wrap = el.createEl('div', { cls: 'pl-sheet-scroll' });
       const table = wrap.createEl('table', { cls: 'pl-sheet' });
-      if(v==='table')table.dataset.density=l.density??'normal';
+      if (v === 'table') table.dataset.density = l.density ?? 'normal';
       const head = table.createEl('thead').createEl('tr');
       for (const f of list) head.createEl('th', { text: f.label });
       const body = table.createEl('tbody');
@@ -242,10 +250,10 @@ export class ProductSettings extends PluginSettingTab {
           const tr = body.createEl('tr');
           for (const f of list) {
             const target = 'scope' in f ? (f.scope === 'sku' ? sku : row) : p;
-            const value=target?valueOf(target,f):null;
-            const cell=tr.createEl('td',{text:String(value??'—')});
-            if(typeof value==='number')cell.addClass('pl-number');
-            if(v==='table'&&this.c.pricing?.styles?.[f.key])tint(cell,this.c.pricing,f.key);
+            const value = target ? valueOf(target, f) : null;
+            const cell = tr.createEl('td', { text: String(value ?? '—') });
+            if (typeof value === 'number') cell.addClass('pl-number');
+            if (v === 'table' && this.c.pricing?.styles?.[f.key]) tint(cell, this.c.pricing, f.key);
           }
         }
       el.createEl('p', { cls: 'pl-hint', text: '左右滚动检查列顺序。实际列宽可在表头拖动调整。' });
@@ -309,6 +317,8 @@ export class ProductSettings extends PluginSettingTab {
     const fields = this.fields.filter((f) => scope(f) === k);
     const tools = flex(el);
     button(tools, '＋ 添加字段', () => this.edit(k), 'mod-cta');
+    button(tools, '管理字段', () => this.edit(k, 'manage'));
+    button(tools, '批量添加', () => this.edit(k, 'batch'));
     button(tools, '＋ 添加分组', () =>
       this.prompt('添加模板分组', '', (name) => {
         if (t.groups.includes(name)) throw Error('分组重名');
@@ -364,7 +374,7 @@ export class ProductSettings extends PluginSettingTab {
           },
         );
         b.disabled = structural(f.key);
-        row.createEl('small', { text: 'kind' in f ? kinds[f.kind] : f.format ? productFormats[f.format] : f.wide ? '多行' : '单行' });
+        row.createEl('small', { text: fieldKind(f) });
         reorder(
           row,
           items.map((f) => f.key),
@@ -374,7 +384,7 @@ export class ProductSettings extends PluginSettingTab {
             this.draw();
           },
         );
-        button(row, '编辑', () => this.edit(k, f));
+        button(row, '编辑', () => this.edit(k, f.key));
       }
     }
     const inactive = fields.filter((f) => f.removed);
@@ -387,148 +397,21 @@ export class ProductSettings extends PluginSettingTab {
         });
     }
   }
-  private edit(k: 'product' | SkuScope, f?: Field) {
-    const m = this.modal((f ? '编辑' : '添加') + scopes[k]),
-      el = m.contentEl;
-    const t = this.t;
-    const r: Rule = clone(f ? (t.rules[f.key] ?? {}) : {});
-    let label = f?.label ?? '',
-      kind = f
-        ? 'kind' in f
-          ? f.kind
-          : f.format ?? (f.wide
-            ? 'long'
-            : 'short')
-        : k === 'product'
-          ? 'short'
-          : k === 'sku'
-            ? 'text'
-            : 'number';
-    const usage = (field: Field) => {
-      const n = fieldUsage(this.repo.data.products, field);
-      return n.products + ' 件产品' + (k === 'product' ? '' : ' · ' + n.skus + ' 个 SKU') +
-        (k === 'row' ? ' · ' + n.rows + ' 个价格档' : '');
-    };
-    if (f) el.createEl('small', { text: '全库已填写 · ' + usage(f) });
-    input(el, '全库字段名', label, (v) => (label = v));
-    const choice = select(
-      el,
-      '填写方式',
-      k === 'product'
-        ? { short: '单行文本', long: '多行文本', ...(!f || isCustom(f.key) ? productFormats : {}) }
-        : f && 'kind' in f && !f.key.startsWith('extra_')
-          ? { [kind]: kinds[f.kind] }
-          : { text: '文本', number: '数字' },
-      kind,
-      (v) => {
-        kind = v;
-        numeric.hidden = k === 'product' ? v !== 'number' : v === 'text';
-        options.hidden = !['single','multi'].includes(v);
+  private edit(level: 'product' | SkuScope, action = 'add') {
+    manageFields(
+      this.app,
+      this.draft,
+      this.t.id,
+      level,
+      this.repo.data.products,
+      async (next) => {
+        this.draft = next;
+        this.draw();
+        return true;
       },
+      action,
+      true,
     );
-    const options=el.createEl('div');
-    options.hidden=!['single','multi'].includes(kind);
-    const items=input(options,'选项（逗号分隔）',f && 'options' in f ? f.options?.join('，') : '',()=>{});
-    choice.disabled = !!f && k !== 'product' && !f.key.startsWith('extra_');
-    const box = group(el, '模板 · ' + t.name);
-    select(
-      box,
-      '分组',
-      Object.fromEntries(['', ...t.groups].map((n) => [n, n || '未分组'])),
-      r.group ?? '',
-      (v) => (r.group = v),
-    );
-    input(box, '默认值', r.initial, (v) => (r.initial = v));
-    input(box, '输入提示', r.hint, (v) => (r.hint = v));
-    input(box, '填写说明', r.help, (v) => (r.help = v));
-    check(box, '必填', !!r.required, (v) => (r.required = v));
-    check(box, '重复值提醒', !!r.duplicate, (v) => (r.duplicate = v));
-    const numeric = el.createEl('div');
-    numeric.hidden = k === 'product' ? kind !== 'number' : kind === 'text';
-    for (const key of ['min', 'max', 'digits'] as const)
-      if (k !== 'product' || key !== 'digits') input(
-        numeric,
-        { min: '最小值', max: '最大值', digits: '小数位数' }[key],
-        r[key],
-        (v) => (r[key] = v === '' ? undefined : Number(v)),
-        true,
-      );
-    if (k !== 'product' && (!f || kind === 'number' || f.key.startsWith('extra_')))
-      input(numeric, '固定显示单位', r.unit, (v) => (r.unit = v));
-    const bar = flex(el);
-    if (f && !structural(f.key))
-      button(
-        bar,
-        '全库停用',
-        () => {
-          const refs = dependencies(this.draft, f.key);
-          if (
-            !confirm(
-              (refs.length ? '涉及以下配置\n' + refs.join('\n') + '\n\n' : '') +
-                '已有 ' +
-                usage(f) +
-                ' 填写「' +
-                f.label +
-                '」。所有模板都将隐藏，保留数据，继续？',
-            )
-          )
-            return;
-          f.removed = true;
-          m.close();
-          this.draw();
-        },
-        'pl-btn-danger',
-      );
-    button(bar, '取消', () => m.close());
-    button(
-      bar,
-      '应用到草稿',
-      () => {
-        try {
-          const next = clone(this.draft),
-            key = f?.key ?? (k === 'product' ? 'custom_' : 'extra_') + uid();
-          const field = allFields(next).find((x) => x.key === key);
-          if (field) {
-            field.label = label;
-            if (!('scope' in field)) field.wide = kind === 'long';
-            else if (key.startsWith('extra_')) field.kind = kind === 'number' ? 'number' : 'text';
-          } else if (k === 'product')
-            next.fields.push({ key: key as `custom_${string}`, label, wide: kind === 'long' });
-          else next.skuFields.push({ key, label, kind: kind === 'text' ? 'text' : 'number', scope: k });
-          if(k==='product'){
-            const attr=next.fields.find(x=>x.key===key)!;
-            delete attr.options;
-            delete attr.format;
-            if(Object.prototype.hasOwnProperty.call(productFormats,kind)) attr.format=kind as ProductField['format'];
-            if(!options.hidden) attr.options=items.value.split(/[,，、]/).map(x=>x.trim());
-          }
-          if (numeric.hidden) {
-            delete r.min;
-            delete r.max;
-            delete r.digits;
-            delete r.unit;
-          }
-          next.config.templates.find((x) => x.id === t.id)!.rules[key] = r;
-          if (f && 'kind' in f && kind !== f.kind) {
-            for (const l of Object.values(next.config.layouts)) {
-              if (l.source === key) delete l.source;
-              if (l.appearance?.description === key) delete l.appearance.description;
-            }
-            if (next.config.pricing?.external === key) delete next.config.pricing.external;
-            convertValues(this.repo.data.products, setup(this.repo.data), next);
-          }
-          this.draft = validateSetup(next);
-          m.close();
-          this.draw();
-        } catch (e) {
-          let msg = el.querySelector('pre') ?? el.createEl('pre', { cls: 'pl-alert' });
-          msg.setText(String(e));
-          msg.scrollIntoView({ block: 'nearest' });
-        }
-      },
-      'mod-cta',
-    );
-    m.open();
   }
   private templates(el: HTMLElement) {
     const t = this.t,
@@ -1059,10 +942,13 @@ export class ProductSettings extends PluginSettingTab {
         check(el, '使用简洁模式', this.c.compact, (on) => (this.c.compact = on));
       }
     }
-    function density(parent:HTMLElement){
-      select(parent,'信息密度',{tight:'紧凑',normal:'标准',loose:'宽松'},l.density??'normal',x=>{l.density=x;update()});
+    function density(parent: HTMLElement) {
+      select(parent, '信息密度', { tight: '紧凑', normal: '标准', loose: '宽松' }, l.density ?? 'normal', (x) => {
+        l.density = x;
+        update();
+      });
     }
-    if(v==='table')density(el);
+    if (v === 'table') density(el);
     const fields = ordered(this.viewFields(v), l, true);
     const list = group(el, '显示字段 · 拖动排序');
     for (const f of fields) {
